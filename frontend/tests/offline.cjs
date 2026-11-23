@@ -5,6 +5,8 @@ const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const suites = [
   'tests/scam-game.cjs',
+  'tests/feature-help.cjs',
+  'tests/reward-ui.cjs',
   'tests/app-lock/store.cjs',
   'tests/app-lock/tokens.cjs',
   'tests/app-lock/pin-entry.cjs',

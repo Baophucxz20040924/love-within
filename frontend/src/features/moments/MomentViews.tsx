@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BottomSheet } from '../../components/BottomSheet';
+import { MomentHelp } from './MomentHelp';
 import { Icon } from '../../components/Icon';
 import { useToast } from '../../components/Toast';
 import { ApiRequestError, currentAccessEpoch } from '../../lib/apiClient';
@@ -188,10 +189,7 @@ export function PostMomentSheet({ file, target, rewardEndsAt, closesAt, valid, o
         <input className="input" value={caption} maxLength={MAX_MOMENT_CAPTION} onChange={(e) => setCaption(e.target.value)} placeholder="Bạn đang làm gì?" disabled={busy || needsCheck} />
         <span className="char-count">{caption.length}/{MAX_MOMENT_CAPTION}</span>
       </label>
-      <p className="text-sm text-muted">Mỗi người một ảnh mỗi ngày. {reward?.policyVersion === 2
-        ? 'Ảnh đầu ngày tự nhận 10 Xu cơ bản; cả hai đăng trong 30 phút đầu được thêm 10 Xu mỗi người. Nhiệm vụ chỉ nhận 5 EXP, không cộng thêm Xu.'
-        : reward?.policyVersion === 1 ? 'Cả hai chụp trong 30 phút đầu để nhận tổng 40 Xu (20 Xu mỗi người) qua nhiệm vụ theo chính sách cũ.'
-          : 'Chụp trong ngày để xem ảnh của nhau và giữ chuỗi. Phần thưởng được xác nhận sau khi ảnh đã lưu.'}</p>
+      <div className="row row--between"><p className="text-sm text-muted">Mỗi người một ảnh mỗi ngày.</p><MomentHelp reward={reward} /></div>
       <p className="text-sm text-muted" role="status">{rewardOpen
         ? 'Ảnh được tính đúng giờ khi máy chủ nhận bài đăng trước hạn thưởng. Ảnh xem trước vẫn được giữ sau hạn này.'
         : reward?.policyVersion === 2 ? 'Đã hết hạn thưởng đủ đôi đúng giờ; ảnh đầu ngày vẫn nhận 10 Xu cơ bản và giữ chuỗi khi cả hai chụp.'
@@ -232,15 +230,13 @@ export function MomentRewardStatus({ session, reward }: { session: MomentSession
   const late = (session.mine && !isMomentPhotoOnTime(session, session.mine.postedAt))
     || (session.partner.postedAt && !isMomentPhotoOnTime(session, session.partner.postedAt));
   if (reward?.policyVersion === 2) return <div className="stack" role="status">
-    <p className="text-sm text-muted">10 Xu cơ bản cho ảnh đầu ngày + 10 Xu thưởng khi cả hai đăng đúng giờ = tối đa 20 Xu của bạn. Xu tự cộng; nhiệm vụ chỉ nhận 5 EXP.</p>
     <p className="text-sm text-muted">{reward.status === 'pending'
       ? `Ảnh đã lưu. Đang xử lý thưởng; đã nhận ${reward.coinAwarded} Xu.`
-      : reward.status === 'awarded' ? `Đã nhận ${reward.coinAwarded} Xu của bạn (${reward.baseCoin} cơ bản + ${reward.bonusCoin} thưởng đủ đôi đúng giờ).`
+      : reward.status === 'awarded' ? `Đã nhận ${reward.coinAwarded} Xu của bạn.`
         : session.mine ? 'Ảnh đã lưu; đang chờ xác nhận thưởng.' : 'Bạn chưa đăng ảnh để nhận 10 Xu cơ bản.'}</p>
-    <p className="text-sm text-muted">{session.state === 'both' && !late
-      ? 'Cả hai đã đăng đúng giờ; thưởng đủ đôi được xác nhận theo trạng thái xử lý bên trên.'
-      : late || now >= Date.parse(session.rewardEndsAt) ? 'Không đủ hai ảnh đúng giờ: không có thêm 10 Xu thưởng đủ đôi. Ảnh đầu ngày vẫn có 10 Xu cơ bản.'
-        : 'Cần cả hai đăng trước hạn để mỗi người nhận thêm 10 Xu thưởng đủ đôi.'}</p>
+    {session.state !== 'both' || late ? <p className="text-sm text-muted">{late || now >= Date.parse(session.rewardEndsAt)
+      ? 'Không đủ hai ảnh đúng giờ để nhận thêm 10 Xu/người.'
+      : 'Cả hai đăng trước hạn để nhận thêm 10 Xu/người.'}</p> : null}
   </div>;
   if (reward?.policyVersion !== 1) return session.mine
     ? <p className="text-sm text-muted" role="status">Ảnh đã lưu. Phần thưởng đang chờ xác nhận.</p> : null;

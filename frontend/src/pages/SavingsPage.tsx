@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
+import { FeatureHelp } from '../components/FeatureHelp';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { EmptyState, ErrorState, Page, Skeleton } from '../components/StatusViews';
 import { savingsApi, savingsListOptions, SAVINGS_SUGGESTION_KEY } from '../features/savings/api';
@@ -16,13 +17,17 @@ export function SavingsPage() {
   // Private to the caller, never embedded in the shared goal or Home pulse.
   const suggestion = useQuery({ queryKey: SAVINGS_SUGGESTION_KEY, queryFn: savingsApi.suggest });
   const items = list.data?.pages.flatMap(page => page.items) ?? [];
-  return <Page title="Quỹ chung" subtitle="Cùng góp cho điều hai bạn mong muốn" back="/finance">
-    <p className="text-sm text-muted">App chỉ ghi lại, không giữ hay chuyển tiền. Không cần liên kết ngân hàng để góp thủ công.</p>
+  return <Page title="Quỹ chung" subtitle="Cùng góp cho điều hai bạn mong muốn" back="/finance" actions={<FeatureHelp title="Trợ giúp quỹ chung">
+    <section><h3>Tạo và góp quỹ</h3><p>Tạo đề xuất để hai bạn cùng đồng ý. Không cần liên kết ngân hàng để góp thủ công. Ứng dụng chỉ ghi lại, không giữ hay chuyển tiền.</p></section>
+    <section><h3>Gợi ý riêng</h3><p>Gợi ý chỉ dựa trên giao dịch đã đồng bộ của bạn, không dùng dòng tiền của người ấy. Chọn một quỹ để ghi khoản góp.</p></section>
+    <section><h3>Xem lại</h3><p>Đề xuất chờ duyệt nằm trong Cần duyệt. Quỹ đóng vẫn được giữ trong mục Đã đóng.</p></section>
+  </FeatureHelp>}>
+    <p className="text-sm text-muted">App chỉ ghi lại, không giữ hay chuyển tiền.</p>
     <div className="btn-row"><Link to="/notifications?filter=approvals" className="btn btn-outline">Cần duyệt</Link><button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" size={18} /> Tạo quỹ</button></div>
     {suggestion.data?.suggestion && <aside className="card stack" aria-label="Gợi ý riêng cho bạn">
       <p className="card__title">Gợi ý riêng cho bạn</p>
       <p>{suggestion.data.suggestion.message}</p>
-      <p className="text-sm text-muted">Chỉ dựa trên giao dịch đã đồng bộ của bạn, không dùng dòng tiền của người ấy. Chọn một quỹ bên dưới để góp.</p>
+      <p className="text-sm text-muted">Chỉ bạn xem được gợi ý này. Chọn quỹ bên dưới để góp.</p>
     </aside>}
     {suggestion.isError && <div className="row row--between"><p className="text-sm text-muted">Chưa tải được gợi ý riêng.</p><button type="button" className="btn btn-ghost" onClick={() => void suggestion.refetch()}>Thử lại gợi ý</button></div>}
     <SegmentedControl mode="radio" ariaLabel="Trạng thái quỹ" value={tab} onChange={setTab} options={[{ value: 'open', label: 'Đang mở' }, { value: 'closed', label: 'Đã đóng' }]} />

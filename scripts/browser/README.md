@@ -150,6 +150,19 @@ First browser run `1795162569542` failed on an enlarged-text scroll observation 
 
 Offline failures fixed during this change: safe-source harness needed the new time helper allowlisted; prompt context exceeded the old8500-character cap (explicitly raised to8800, observed max8720 across40×3); the no-private-field test matched `gate` inside a public character identifier and now checks JSON field keys instead. Neither a live provider nor a live Mongo deadline predicate was tested.
 
+## Contextual help and distinct game inputs (2026-11-23)
+
+Frontend-only UX/copy change; leaderboard remains the highest terminal-match amount including bonus, not cumulative earnings. Game chat now says “Nhắn cho nhân vật” / “Gửi tin”; the separate mint answer panel says “Đáp án nhận tiền” / “Nộp đáp án”. Detailed rules and reward formulas move into contextual help, while consent, money/privacy warnings and uncertain-result recovery remain at the action.
+
+Final production build and all **32 audited frontend offline suite files** passed, including help lifecycle, game drafts and legacy/current/unknown reward copy. No backend code changed or API regression ran in this change. Fully intercepted browser runs on the owned loopback preview5175:
+
+- Game: **26/26 groups**, `%TEMP%/lw_scam_browser/1795419495770`. Help retains independent chat/answer drafts, makes no game mutation, traps Tab/Shift+Tab and restores focus after Escape. Existing two/three-stage, money/bonus, deadline, pending/retry, reduced-motion, small-height and enlarged-text checks remain. JSON reviewed:16 injected faults,32 exactly budgeted HTTP/console errors, blocked list empty;82 screenshot inventory entries, not82 visually reviewed screens.
+- Daily rewards/water: **8/8 groups**, `%TEMP%/lw_pw/shots/daily-rewards-water-1795419602692`. Default formula reduction, accessible quest/moment help, and nested moment-composer help preserve the caption/photo and restore focus. Receipt/uncertain-post recovery and manual-water partner approval still pass. JSON reviewed:1 injected503,2 budgeted HTTP/console errors, blocked list empty;12 screenshot inventory entries.
+
+Images visually inspected include final desktop game workspace, mobile game help, quest help and moment receipt/refetch-held state. Earlier passing same-layout images at `1795419057158` / `daily-rewards-water-1795419126689` supplied mobile game workspace, quest default and moment-help review. This is a selected visual review, not an exhaustive before/after user study. Savings and outing help/copy were source-reviewed and included in the build, but were not browser-verified in these fixtures. The initial stale-consent-selector failure is retained at `%TEMP%/lw_scam_browser/1795418974871`; it is not counted as PASS.
+
+No API/Mongo/provider, real money, physical phone/native keyboard, Safari, deployment or production performance was tested. Browser checks are synthetic UI integration only. Stop only the owned preview after verification; leave any existing Vite listener untouched.
+
 ## Install external tooling
 
 PowerShell, from the repository root:

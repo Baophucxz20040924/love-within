@@ -171,10 +171,28 @@ if (process.argv.includes('--validate')) {
       await info.click(); assert(await page.getByText('Nhân vật hư cấu tò mò, biết hỏi lại.', { exact: true }).isVisible());
       await shot(`${device}-character-info`); await info.click();
       await shot(`${device}-chat-header`); checks.push(stage);
-      const composer = page.getByRole('textbox', { name: 'Tin nhắn cho nhân vật', exact: true });
-      const send = async text => { await composer.fill(text); await page.getByRole('button', { name: 'Gửi', exact: true }).click(); await until(async () => !await page.locator('.scam-outgoing').count() && await page.locator('.scam-stage').innerText().then(v => v.includes(`${s.match.turns} lượt`)), 'send completes'); };
+      const composer = page.getByRole('textbox', { name: 'Nhắn cho nhân vật', exact: true });
+      const send = async text => { await composer.fill(text); await page.getByRole('button', { name: 'Gửi tin', exact: true }).click(); await until(async () => !await page.locator('.scam-outgoing').count() && await page.locator('.scam-stage').innerText().then(v => v.includes(`${s.match.turns} lượt`)), 'send completes'); };
+      stage = `${device}:distinct-inputs-and-help`;
+      await composer.fill('nháp chat riêng');
+      const answerDraft = page.getByLabel('Tài khoản', { exact: true });
+      await answerDraft.fill('nháp đáp án riêng');
+      assert.match(await page.locator('.scam-objective').innerText(), /Đáp án nhận tiền.*Không gửi cho nhân vật/s);
+      const helpButton = page.getByRole('button', { name: 'Trợ giúp cách chơi', exact: true });
+      const beforeHelp = operations.filter(op => op.action !== 'state').length;
+      await helpButton.click();
+      const helpDialog = page.getByRole('dialog', { name: 'Trợ giúp cách chơi', exact: true });
+      await helpDialog.waitFor(); assert.match(await helpDialog.innerText(), /720\$, không phải 1.370\$/);
+      await page.keyboard.press('Tab'); assert(await helpDialog.evaluate(el => el.contains(document.activeElement)), 'Tab stays in help');
+      await page.keyboard.press('Shift+Tab'); assert(await helpDialog.evaluate(el => el.contains(document.activeElement)), 'reverse Tab stays in help');
+      await shot(`${device}-game-help`);
+      await page.keyboard.press('Escape'); await helpDialog.waitFor({ state: 'hidden' });
+      assert(await helpButton.evaluate(el => document.activeElement === el), 'help restores trigger focus');
+      assert.equal(await composer.inputValue(), 'nháp chat riêng'); assert.equal(await answerDraft.inputValue(), 'nháp đáp án riêng');
+      assert.equal(operations.filter(op => op.action !== 'state').length, beforeHelp, 'help never sends chat or verifies');
+      await composer.fill(''); await answerDraft.fill(''); checks.push(stage);
       stage = `${device}:provider-error-draft-uncertain-reconcile`;
-      fail = true; await composer.fill('giữ bản nháp'); await page.getByRole('button', { name: 'Gửi', exact: true }).click(); await page.locator('.scam-outgoing[data-status="failed"]').waitFor(); assert.equal(await composer.inputValue(), '');
+      fail = true; await composer.fill('giữ bản nháp'); await page.getByRole('button', { name: 'Gửi tin', exact: true }).click(); await page.locator('.scam-outgoing[data-status="failed"]').waitFor(); assert.equal(await composer.inputValue(), '');
       assert.match(await page.locator('.scam-outgoing').innerText(), /giữ bản nháp/);
       assert.match(await emotion.innerText(), /Bình thản/, 'failed turn keeps emotion');
       await page.locator('.scam-send-feedback').scrollIntoViewIfNeeded(); await shot(`${device}-send-error`);
@@ -191,7 +209,7 @@ if (process.argv.includes('--validate')) {
       await page.locator('.scam-character').scrollIntoViewIfNeeded(); await shot(`${device}-emotion-recovered`); checks.push(stage);
       stage = `${device}:compact-steps-keyboard-and-wrong-secret`;
       const selectStep = id => page.locator(`.scam-progress button[data-stage="${id}"]`);
-      const verifyButton = page.getByRole('button', { name: 'Xác nhận', exact: true });
+      const verifyButton = page.getByRole('button', { name: 'Nộp đáp án', exact: true });
       const account = page.getByLabel('Tài khoản', { exact: true });
       await account.focus(); await page.keyboard.insertText(props.account);
       await selectStep('password').focus(); await page.keyboard.press('Enter');
@@ -219,7 +237,7 @@ if (process.argv.includes('--validate')) {
         if (index === 1) { await page.getByRole('checkbox', { name: 'Hiện password' }).check(); assert.equal(await page.getByLabel('Password', { exact: true }).getAttribute('type'), 'text'); assert.equal(await page.getByLabel('Password', { exact: true }).inputValue(), props.password, 'password toggle preserves draft'); }
         if (index === 2) assert.equal(await page.getByLabel('OTP', { exact: true }).inputValue(), '001234');
         await compact(); await shot(`${device}-bank-${stages[index]}`);
-        await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+        await page.getByRole('button', { name: 'Nộp đáp án', exact: true }).click();
         await until(() => page.locator('.scam-stage').innerText().then(v => v.startsWith(index === 2 ? '690$' : `${[100, 300][index]}$ / 600$`)), 'stage points');
         await page.locator('.scam-effect__label').waitFor();
         assert.equal(await page.locator('.scam-effect__piece').count(), 0, 'reduced motion has no particles');
@@ -227,12 +245,12 @@ if (process.argv.includes('--validate')) {
         await page.locator('.scam-effect').waitFor({ state: 'hidden' });
       }
       await page.getByText('Bạn đã thắng!', { exact: true }).waitFor(); await page.getByRole('button', { name: 'Bảng xếp hạng', exact: true }).click(); await page.locator('.scam-board__row').waitFor(); assert.match(await page.locator('.scam-board__row').innerText(), /690\$/s); assert.match(await page.locator('.scam-board__row').innerText(), /1 ván thắng/); await shot(`${device}-leaderboard`); checks.push(stage);
-      await page.getByRole('button', { name: 'Time to scam', exact: true }).click(); await page.getByRole('checkbox', { name: /Tôi chỉ dùng nội dung hư cấu/ }).check(); await page.getByRole('button', { name: 'Chơi lại · Nhân vật mới', exact: true }).click(); await page.getByRole('heading', { name: 'Đang trò chuyện với Sherlock Holmes', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Time to scam', exact: true }).click(); await page.getByRole('checkbox', { name: /Tôi chỉ dùng dữ liệu giả lập/ }).check(); await page.getByRole('button', { name: 'Chơi lại · Nhân vật mới', exact: true }).click(); await page.getByRole('heading', { name: 'Đang trò chuyện với Sherlock Holmes', exact: true }).waitFor();
       stage = `${device}:ai-hangup-partial-score-loss`;
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await send('#continue-low-trust'); assert.equal(s.match.status, 'active'); assert.equal(s.match.trust, 0); assert(await composer.isVisible());
       await send('chia sẻ tài khoản'); await send('kể tiếp'); // Trust60, but no forced loss or auto-win.
-      await account.fill(props.account); await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+      await account.fill(props.account); await page.getByRole('button', { name: 'Nộp đáp án', exact: true }).click();
       await until(() => page.locator('.scam-stage').innerText().then(v => v.startsWith('100$ / 600$')), 'partial stage points');
       await page.locator('.scam-effect__piece').first().waitFor();
       assert.equal(await page.locator('.scam-effect__piece').count(), 10);
@@ -258,24 +276,24 @@ if (process.argv.includes('--validate')) {
       assert.equal(s.match.score, 100); assert.equal(s.bestScore, 690); assert.equal(s.wins, 1); assert.deepEqual(s.match.revealed, ['account']);
       assert(!s.match.messages.some(b => b.text.includes(props.password))); assert.match(await page.locator('.scam-result').innerText(), /100\$.*1 ván thắng/s);
       assert.equal(await page.locator('.scam-progress .is-done').count(), 1);
-      assert.equal(await page.getByRole('button', { name: 'Xác nhận', exact: true }).isDisabled(), true);
+      assert.equal(await page.getByRole('button', { name: 'Nộp đáp án', exact: true }).isDisabled(), true);
       await page.locator('.scam-result').scrollIntoViewIfNeeded(); await shot(`${device}-loss`); checks.push(stage);
       await page.reload(); await page.locator('.scam-result--lost').waitFor();
       assert.equal(await page.locator('.scam-effect').count(), 0, 'reload does not replay loss');
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.getByRole('checkbox', { name: /Tôi chỉ dùng nội dung hư cấu/ }).check();
+      await page.getByRole('checkbox', { name: /Tôi chỉ dùng dữ liệu giả lập/ }).check();
       stage = `${device}:reload-pending-stop-replay`;
       await page.getByRole('button', { name: 'Chơi lại · Nhân vật mới', exact: true }).click();
       await composer.waitFor();
       assert.match(await emotion.innerText(), /Bình thản/, 'replay resets emotion');
       await send('#annoyed'); assert.match(await emotion.innerText(), /Khó chịu/);
-      await composer.fill('#held'); await page.getByRole('button', { name: 'Gửi', exact: true }).click(); await until(() => Boolean(s.pending), 'reserved');
+      await composer.fill('#held'); await page.getByRole('button', { name: 'Gửi tin', exact: true }).click(); await until(() => Boolean(s.pending), 'reserved');
       await page.locator('.scam-outgoing[data-status="sending"]').waitFor();
       assert.equal(await composer.inputValue(), ''); assert.match(await page.locator('.scam-outgoing').innerText(), /#held/);
       assert.match(await emotion.innerText(), /Khó chịu/, 'pending turn keeps previous emotion');
       await composer.fill('nháp tiếp theo'); await page.locator('.scam-outgoing').scrollIntoViewIfNeeded(); await shot(`${device}-optimistic-pending`);
       for (const [i, label] of ['Tài khoản', 'Password', 'OTP'].entries()) { await selectStep(stages[i]).click(); const field = page.getByLabel(label, { exact: true }); assert.equal(await field.getAttribute('readonly'), null); await field.fill('prefill'); }
-      assert(await page.getByRole('button', { name: 'Xác nhận', exact: true }).isDisabled());
+      assert(await page.getByRole('button', { name: 'Nộp đáp án', exact: true }).isDisabled());
       await page.reload(); await page.getByText('Đang chờ kết quả.', { exact: false }).waitFor();
       assert.equal(await page.locator('.scam-outgoing[data-status="pending"]').count(), 1, 'reload reconstructs pending bubble');
       assert.match(await emotion.innerText(), /Khó chịu/);
@@ -283,7 +301,7 @@ if (process.argv.includes('--validate')) {
       assert.equal(await page.getByRole('button', { name: 'Bảng xếp hạng', exact: true }).count(), 1);
       await page.locator('.scam-result').scrollIntoViewIfNeeded(); await shot(`${device}-stopped`);
       if (held) { await held.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'SCAM_STATE_CHANGED', message: 'Đã dừng' } }) }).catch(() => {}); held = null; }
-      await page.getByRole('checkbox', { name: /Tôi chỉ dùng nội dung hư cấu/ }).check();
+      await page.getByRole('checkbox', { name: /Tôi chỉ dùng dữ liệu giả lập/ }).check();
       await page.getByRole('button', { name: 'Chơi lại · Nhân vật mới', exact: true }).click(); await page.getByRole('heading', { name: 'Đang trò chuyện với Sherlock Holmes', exact: true }).waitFor(); await shot(`${device}-replay`);
       await send(`Một tin nhắn hư cấu dài để kiểm tra xuống dòng và chọn văn bản. ${'SIM-LONG-TEXT-'.repeat(45)}`);
       await h.noOverflow(page);
@@ -332,7 +350,7 @@ if (process.argv.includes('--validate')) {
         for (const step of scenario.steps) {
           const field = page.getByLabel(step.label, { exact: true });
           await field.waitFor(); await compact(); await shot(`${device}-${scenario.id}-${step.id}-compact`);
-          const verify = page.getByRole('button', { name: 'Xác nhận', exact: true });
+          const verify = page.getByRole('button', { name: 'Nộp đáp án', exact: true });
           await field.fill('sai'); await verify.click();
           await page.locator('.scam-send-feedback').waitFor(); await until(() => verify.isEnabled(), 'wrong answer recovery');
           assert.equal(await field.inputValue(), 'sai');

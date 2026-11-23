@@ -10,6 +10,7 @@ import { scamApi, scamKey } from './api';
 import type { ScamOperation, ScamStage, ScamState } from './types';
 import { GameEffect } from './GameEffect';
 import { GameClock } from './GameClock';
+import { GameHelp } from './GameHelp';
 import { baseMoney, bubbleText, stageReward, type GameReward } from './presentation';
 import { SecretDrawer } from './SecretDrawer';
 import { scenarioOf } from './scenarios';
@@ -277,7 +278,7 @@ function ScamRoom({ userId, access }: { userId: string; access: number }) {
       {active && <h1 className="visually-hidden">Scam with Famous People</h1>}
       {state?.mock && <strong className="scam-mock">Mock AI</strong>}
       {!active && <span className="scam-fiction">Chỉ dùng thông tin giả lập</span>}
-      {active && <div className="scam-toolbar">{syncButton}{stopButton}</div>}
+      <div className="scam-toolbar"><GameHelp />{active && <>{syncButton}{stopButton}</>}</div>
     </header>
     {boardAvailable && <div className="scam-tabs" role="group" aria-label="Nội dung">
       <button className="btn btn-outline" aria-pressed={!boardAvailable || tab === 'chat'} onClick={() => setTab('chat')}>Time to scam</button>
@@ -296,12 +297,12 @@ function ScamRoom({ userId, access }: { userId: string; access: number }) {
           <h2>Gặp người quen. Kể chuyện mới.</h2>
           <p>Nhân vật ngẫu nhiên, tính cách riêng. Bắt chuyện và thử xem bạn có thể đi xa đến đâu.</p>
         </div>}
-        <p>Kịch bản ngẫu nhiên: ngân hàng, giấy tờ hư cấu hoặc khôi phục mạng xã hội hư cấu. Mỗi ván tối đa 15 phút, gồm 2–3 bước, tối đa 600$ cơ bản. Thắng ván nhận thêm 30–150$ may mắn, tổng tối đa 750$. $ là tiền giả lập, không quy đổi.</p>
+        <p>Tối đa 15 phút · Tiền giả lập, không quy đổi.</p>
         {match && <ol className="scam-howto" aria-label="Các bước nhận tiền giả lập">
           {scenario.steps.map((step, index) => <li key={step.id}><span className="scam-howto__number">{index + 1}</span><strong>{step.label}</strong><span>+{step.points}$</span></li>)}
         </ol>}
-        <p className="scam-start__hint">Giữ lòng tin và điền bước xác nhận khi nhân vật chia sẻ thông tin. Nhân vật có thể chủ động ngắt liên lạc nếu không muốn nói tiếp.</p>
-        <label className="scam-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>Tôi chỉ dùng nội dung hư cấu, hiểu rằng chat được gửi tới AI provider cấu hình và tổng tiền giả lập cao nhất (gồm bonus)/số ván thắng sẽ hiển thị với bạn đã kết bạn trên BXH. Không nhập dữ liệu thật.</span></label>
+        <p className="scam-start__hint">Trò chuyện để tìm thông tin, rồi nộp đáp án nhận tiền.</p>
+        <label className="scam-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>Tôi chỉ dùng dữ liệu giả lập. Chat được gửi tới dịch vụ AI; kỷ lục một ván (gồm bonus) và số ván thắng hiển thị với bạn bè trên BXH. Không nhập dữ liệu thật.</span></label>
         <button className="btn btn-primary scam-start__button" disabled={!consent || busy || syncing} onClick={() => void run(scamApi.start)}>{match ? 'Chơi lại · Nhân vật mới' : 'Bắt đầu scam'}</button>
       </section>}
       {match && <section className="scam-room" aria-label="Cuộc trò chuyện">
@@ -333,11 +334,11 @@ function ScamRoom({ userId, access }: { userId: string; access: number }) {
           </> : <button className="text-link" disabled={syncing} onClick={() => void sync()}>Đồng bộ kết quả gửi</button>}
         </div>}
         {active && <form className="scam-composer" onSubmit={submit}>
-          <label className="visually-hidden" htmlFor="scam-message">Tin nhắn cho nhân vật</label>
+          <label className="scam-composer__label" htmlFor="scam-message">Nhắn cho nhân vật</label>
           <textarea ref={composer} id="scam-message" rows={1} maxLength={1200} value={draft} placeholder="Nhắn tin với nhân vật…" onChange={e => setDraft(e.target.value)} onKeyDown={e => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
           }} />
-          <button className="btn btn-primary" disabled={busy || Boolean(outgoing) || !draft.trim()} type="submit">Gửi</button>
+          <button className="btn btn-primary" disabled={busy || Boolean(outgoing) || !draft.trim()} type="submit">Gửi tin</button>
         </form>}
         </div>
         <SecretDrawer key={match.id} match={match} busy={busy} onVerify={verifyStage} />

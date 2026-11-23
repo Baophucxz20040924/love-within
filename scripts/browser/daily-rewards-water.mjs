@@ -196,6 +196,16 @@ async function main() {
     const dialog = page.getByRole('dialog', { name: selectors.composer, exact: true });
     await dialog.getByRole('img', { name: 'Ảnh bạn vừa chụp', exact: true }).waitFor();
     await dialog.getByPlaceholder('Bạn đang làm gì?').fill('Khoảnh khắc synthetic');
+    const helpButton = dialog.getByRole('button', { name: 'Trợ giúp Khoảnh khắc', exact: true });
+    await helpButton.click();
+    const help = page.getByRole('dialog', { name: 'Trợ giúp Khoảnh khắc', exact: true });
+    await help.waitFor();
+    await page.keyboard.press('Tab');
+    assert(await help.evaluate(el => el.contains(document.activeElement)), 'Nested help traps focus');
+    await page.keyboard.press('Escape'); await help.waitFor({ state: 'hidden' });
+    assert(await helpButton.evaluate(el => document.activeElement === el), 'Nested help restores composer focus');
+    assert.equal(await dialog.getByPlaceholder('Bạn đang làm gì?').inputValue(), 'Khoảnh khắc synthetic');
+    await dialog.getByRole('img', { name: 'Ảnh bạn vừa chụp', exact: true }).waitFor();
     return dialog;
   }
   try {
@@ -223,16 +233,22 @@ async function main() {
     await a.goto(`${h.baseURL}/quests`);
     const checkinCard = a.locator('.checkin-card');
     await checkinCard.getByRole('button', { name: selectors.checkin, exact: true }).waitFor();
-    assert.match(await checkinCard.innerText(), /5\s*Xu/, 'New daily check-in base copy');
-    assert.match(await checkinCard.innerText(), /chuỗi/i, 'Streak policy copy');
+    assert.match(await checkinCard.innerText(), /Đến lượt bạn/, 'Immediate next step stays visible');
+    assert.doesNotMatch(await checkinCard.innerText(), /EXP riêng|ngày 1: 5 Xu/, 'Formula is not on default screen');
+    const questHelpButton = checkinCard.getByRole('button', { name: 'Trợ giúp nhiệm vụ và điểm danh', exact: true });
+    await questHelpButton.click();
+    const questHelp = a.getByRole('dialog', { name: 'Trợ giúp nhiệm vụ và điểm danh', exact: true });
+    await questHelp.waitFor(); assert.match(await questHelp.innerText(), /5 Xu cơ bản.*ngày 2 là 6/s);
+    await shot(a, '01a-quest-help'); await a.keyboard.press('Escape'); await questHelp.waitFor({ state: 'hidden' });
+    assert(await questHelpButton.evaluate(el => document.activeElement === el));
     const questCard = a.locator('article.quest-card').filter({ has: a.getByRole('heading', { name: f.quest.title, exact: true }) });
-    assert.match(await questCard.innerText(), /0\s*Xu từ nhiệm vụ.*Xu tự cộng riêng/, 'Explicit activity coins separate from quest EXP');
+    assert.doesNotMatch(await questCard.innerText(), /0\s*Xu|Xu tự cộng riêng/, 'Activity mechanics live in help, not quest card');
     assert(!/chia đều/.test(await questCard.innerText()), 'EXP-only quest must not advertise shared coin splitting');
     assert.match(await questCard.innerText(), /5\s*EXP/);
     await shot(a, '01-daily-policy');
     await checkinCard.getByRole('button', { name: selectors.checkin, exact: true }).click();
     await a.getByRole('button', { name: 'Đã điểm danh hôm nay', exact: true }).waitFor();
-    await checkinCard.getByText('5 cơ bản + 2 thưởng chuỗi = 7 Xu của bạn', { exact: true }).waitFor();
+    await checkinCard.getByText('Đã cộng 7 Xu vào ví của bạn.', { exact: true }).waitFor();
     for (const close of await a.getByRole('button', { name: 'Đóng thông báo', exact: true }).all()) await close.click();
     await questCard.getByRole('button', { name: selectors.claim, exact: true }).click();
     await questCard.getByText('Đã nhận', { exact: true }).waitFor();
@@ -243,6 +259,11 @@ async function main() {
 
     stage = 'receipt-closes-before-refetch'; states[0].mode = 'receipt-held';
     await a.goto(`${h.baseURL}/moments`);
+    const momentHelpButton = a.getByRole('button', { name: 'Trợ giúp Khoảnh khắc', exact: true }).first();
+    await momentHelpButton.click();
+    const momentHelp = a.getByRole('dialog', { name: 'Trợ giúp Khoảnh khắc', exact: true });
+    await momentHelp.waitFor(); assert.match(await momentHelp.innerText(), /10 Xu cơ bản.*20 Xu\/người\/ngày/s);
+    await shot(a, '02a-moment-help'); await a.keyboard.press('Escape'); await momentHelp.waitFor({ state: 'hidden' });
     const receiptSheet = await capture(a);
     await receiptSheet.getByRole('button', { name: selectors.post, exact: true }).click();
     await receiptSheet.waitFor({ state: 'hidden', timeout: 5000 });

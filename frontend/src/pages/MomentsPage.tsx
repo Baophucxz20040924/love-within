@@ -8,6 +8,7 @@ import { ErrorState, Page, Skeleton } from '../components/StatusViews';
 import { useToast } from '../components/Toast';
 import { MOMENT_TODAY_KEY, momentMonthKey, momentsApi, refreshMoments } from '../features/moments/api';
 import { canCapture, CaptureButton, MomentPair, MomentRewardStatus, MomentTimer, useMomentNow } from '../features/moments/MomentViews';
+import { MomentHelp } from '../features/moments/MomentHelp';
 import { useCouplePeople } from '../features/questions/useCouplePeople';
 import { STORY_FEED_KEY } from '../features/stories/api';
 import { ApiRequestError, currentAccessEpoch } from '../lib/apiClient';
@@ -79,13 +80,8 @@ function DayPanel({ day, partnerName, onOpenPhoto, selectedSession, captureEnabl
   const now = useMomentNow(day.sessions.find((s) => !s.closed)?.closesAt);
   const active = day.sessions.some((s) => !s.closed && now < Date.parse(s.closesAt));
   return <div className="stack">
-    {day.scheduleVersion !== 3 && <p className="text-sm text-muted">Ngày theo lịch cũ chỉ để xem; ảnh và Story vẫn được giữ. Lịch một lần mỗi ngày bắt đầu từ ngày địa phương tiếp theo.</p>}
-    {day.reward && <p className="text-sm text-muted">Chính sách Xu mới từ {formatDay(day.reward.effectiveDate)}. {day.reward.policyVersion === 1 ? 'Ngày này giữ chính sách thưởng cũ.' : 'Xu tự cộng vào ví mỗi người; nhiệm vụ chỉ nhận thêm EXP.'}</p>}
-    {day.scheduleVersion === 3 && !active && <div className="card"><h2 className="card__title">{day.sessions.length ? 'Ngày chụp đã kết thúc' : 'Chưa đến giờ chụp hôm nay'}</h2><p className="text-sm text-muted">Một thông báo bất ngờ mỗi ngày. {day.reward?.policyVersion === 2
-      ? 'Ảnh hợp lệ đầu ngày của bạn nhận 10 Xu cơ bản, kể cả sau 30 phút. Cả hai chụp trong 30 phút đầu: thêm 10 Xu/người, tối đa 20 Xu/người/ngày.'
-      : day.reward?.policyVersion === 1
-        ? 'Theo chính sách cũ: cả hai chụp trong 30 phút đầu để đủ điều kiện nhận tổng 40 Xu (20 Xu mỗi người); sau đó vẫn chụp đến hết ngày để giữ chuỗi.'
-        : 'Cả hai chụp trong ngày để giữ chuỗi. Thưởng được xác nhận theo chính sách của ngày.'}</p></div>}
+    <div className="row row--between"><span className="text-sm text-muted">{day.scheduleVersion !== 3 ? 'Lịch cũ · Chỉ xem lại' : 'Một ảnh mỗi người mỗi ngày'}</span><MomentHelp reward={day.reward} legacy={day.scheduleVersion !== 3} /></div>
+    {day.scheduleVersion === 3 && !active && <div className="card"><h2 className="card__title">{day.sessions.length ? 'Ngày chụp đã kết thúc' : 'Chưa đến giờ chụp hôm nay'}</h2><p className="text-sm text-muted">{day.sessions.length ? 'Xem lại ảnh của hai bạn bên dưới.' : 'Chờ thông báo chụp hôm nay nhé.'}</p></div>}
     {selectedSession && !day.sessions.some((s) => s.sessionId === selectedSession) && <p className="text-sm text-muted">Lượt này chưa có hoặc chưa mở. Không thể chụp từ liên kết này.</p>}
     {day.sessions.filter((s) => !selectedSession || s.sessionId === selectedSession).map((s) => <SessionPanel key={s.sessionId} session={s} reward={day.reward} partnerName={partnerName} onOpenPhoto={onOpenPhoto} highlighted={s.sessionId === selectedSession} captureEnabled={captureEnabled} onPendingChange={onPendingChange} />)}
   </div>;
@@ -152,7 +148,7 @@ export function MomentsPage() {
   const sheetDay = retained?.source === 'picked' ? (pickedDay?.localDate === retained.day.localDate ? pickedDay : retained.day) : pickedDay;
   const streak = data?.streak;
   const closeDay = () => { if (retained?.source === 'picked') return; setPicked(null); if (validDate) setSearch({}, { replace: true }); };
-  return <Page title="Khoảnh khắc" subtitle="Một ảnh mỗi người mỗi ngày · Thưởng theo hoạt động" onBack={() => {
+  return <Page title="Khoảnh khắc" subtitle="Giữ lại một chút hôm nay" onBack={() => {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (idx > 0) navigate(-1); else navigate('/', { replace: true });
   }}>
@@ -165,7 +161,7 @@ export function MomentsPage() {
         onPendingChange={(pending) => retain(day, 'today', pending)} />
     </div>)}
     {streak && <div className="card mo-streak"><span className="grow"><span className="mo-streak__num">{streak.current > 0 ? `${streak.current} ngày liên tiếp` : 'Chưa có chuỗi ngày nào'}</span>
-      <span className="text-sm text-muted mo-streak__hint">Cả hai chụp trong ngày là giữ chuỗi, kể cả sau 30 phút. Chuỗi ảnh độc lập với chuỗi thưởng điểm danh. Mức Xu xem theo chính sách của từng ngày.{streak.best > streak.current ? ` Kỷ lục ${streak.best} ngày.` : ''}</span>
+      <span className="text-sm text-muted mo-streak__hint">Cả hai chụp hôm nay để giữ chuỗi.{streak.best > streak.current ? ` Kỷ lục ${streak.best} ngày.` : ''}</span>
     </span></div>}
     <section className="card mo-month" aria-labelledby="mo-month-title"><div className="mo-month__head">
       <button type="button" className="icon-btn" aria-label="Tháng trước" disabled={!data || month <= data.minMonth} onClick={() => setMonth((m) => shiftMonth(m, -1))}><Icon name="chevronLeft" /></button>

@@ -44,10 +44,10 @@ test('first check-in waits for pair without claiming coins', () => {
   const message = q.checkinSuccessMessage({ reward, coinAwarded: 0, expAwarded: 5 });
   assert.match(message, /Chờ cả hai/); assert.match(message, /\+5 EXP/); assert.doesNotMatch(message, /Đã cộng/);
 });
-test('pair day three shows personal 5+2=7', () => {
+test('pair day three shows confirmed personal seven without formula clutter', () => {
   const r = { ...reward, status: 'awarded', bonusCoin: 2, coinAwarded: 7, commonStreak: 3 };
   const copy = text(q.CheckinReward({ status: { ...status, reward: r } }));
-  assert.match(copy, /5 cơ bản \+ 2 thưởng chuỗi = 7 Xu của bạn/); assert.match(copy, /Đã cộng 7/); assert.doesNotMatch(copy, /14 Xu/);
+  assert.match(copy, /Đã cộng 7 Xu vào ví của bạn/); assert.doesNotMatch(copy, /14 Xu|cơ bản|EXP riêng/);
 });
 test('pending settlement never says paid', () => {
   const copy = text(q.CheckinReward({ status: { ...status, reward: { ...reward, status: 'pending', commonStreak: 2, bonusCoin: 1 } } }));
@@ -55,16 +55,20 @@ test('pending settlement never says paid', () => {
 });
 test('legacy status does not fabricate zero or double old amounts', () => {
   const copy = text(q.CheckinReward({ status: { ...status, checkedInToday: true, reward: { ...reward, policyVersion: 1, status: 'legacy' } } }));
-  assert.match(copy, /chính sách cũ/); assert.match(copy, /18\/11\/2026/); assert.doesNotMatch(copy, /Đã nhận 0|5 cơ bản/);
+  assert.match(copy, /lịch sử ví/); assert.doesNotMatch(copy, /Đã nhận 0|5 cơ bản/);
+  const help = load('features/quests/QuestHelp.tsx');
+  const details = text(help.QuestHelp({ status: { ...status, reward: { ...reward, policyVersion: 1 } } }));
+  assert.match(details, /mức cũ/); assert.match(details, /18\/11\/2026/);
   assert.match(q.checkinSuccessMessage({ coinAwarded: 14, expAwarded: 5, reward: { ...reward, policyVersion: 1 } }), /\+14 Xu/);
 });
 test('new activity quests have zero coins; legacy and water unchanged', () => {
   for (const type of ['checkin', 'duo_moment']) {
     const v = { type, rewardPolicy: { version: 2 }, coinReward: 0, expReward: 5 };
-    assert.match(text(q.RewardChips({ q: v })), /0 Xu từ nhiệm vụ.*5 EXP chung/);
+    assert.match(text(q.RewardChips({ q: v })), /5 EXP chung/);
+    assert.doesNotMatch(text(q.RewardChips({ q: v })), /Xu/);
     assert.equal(q.isActivityExpQuest({ ...v, rewardPolicy: { version: 1 } }), false);
   }
-  assert.match(text(q.RewardChips({ q: { type: 'water_goal', rewardPolicy: { version: 2 }, coinReward: 20, expReward: 10 } })), /20 Xu tổng/);
+  assert.match(text(q.RewardChips({ q: { type: 'water_goal', rewardPolicy: { version: 2 }, coinReward: 20, expReward: 10 } })), /20 Xu chung/);
 });
 const p = load('pages/ProfilePage.tsx');
 const entry = { id: 'one', delta: 14, type: 'coin', reason: 'checkin', scope: 'personal', createdAt: '2026-11-18' };
@@ -86,9 +90,15 @@ test('closed v3 keeps capture mounted with CTA disabled and reward forwarded', (
   assert.ok(capture); assert.equal(capture.props.available, false); assert.equal(capture.props.reward, reward); assert.equal(find(tree, n => n.type === 'Reward').props.reward, reward);
 });
 test('legacy session has no capture', () => assert.equal(find(render(m.SessionPanel, { session: { ...session, scheduleVersion: 2 }, partnerName: 'Partner' }), n => n.type === 'Capture'), undefined));
-test('new moment day says 10 base +10 pair, not legacy total40', () => {
-  const copy = text(render(m.DayPanel, { day: { localDate: session.localDate, scheduleVersion: 3, sessions: [], reward }, partnerName: 'P' }));
-  assert.match(copy, /10 Xu cơ bản.*thêm 10 Xu\/người/); assert.doesNotMatch(copy, /40 Xu/);
+test('moment formulas move to help with the viewed day policy', () => {
+  const tree = render(m.DayPanel, { day: { localDate: session.localDate, scheduleVersion: 3, sessions: [], reward }, partnerName: 'P' });
+  assert.doesNotMatch(text(tree), /10 Xu cơ bản|40 Xu|Chính sách Xu/);
+  assert.equal(find(tree, n => n.type === 'MomentHelp').props.reward, reward);
+  const help = load('features/moments/MomentHelp.tsx');
+  const current = text(help.MomentHelp({ reward }));
+  assert.match(current, /10 Xu cơ bản.*thêm 10 Xu\/người/); assert.doesNotMatch(current, /40 Xu/);
+  const legacy = text(help.MomentHelp({ reward: { ...reward, policyVersion: 1 }, legacy: true }));
+  assert.match(legacy, /40 Xu \(20 Xu mỗi người\)/); assert.match(legacy, /chỉ để xem/); assert.doesNotMatch(legacy, /10 Xu cơ bản/);
 });
 const h = load('pages/HomePage.tsx', {}, ['HomeMoment']);
 const pulse = { ...session, windowEndsAt: session.rewardEndsAt, partnerPosted: false };

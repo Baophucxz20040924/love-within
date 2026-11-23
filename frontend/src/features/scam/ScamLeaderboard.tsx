@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Avatar } from '../../components/Avatar';
+import { GameHelp } from './GameHelp';
 import { scamApi, scamKey } from './api';
 import { ApiRequestError } from '../../lib/apiClient';
 
@@ -21,8 +22,8 @@ export function ScamLeaderboard({ userId }: { userId: string }) {
   });
   const reference = board.error instanceof ApiRequestError ? board.error.requestId : undefined;
   return <section className="scam-board" aria-label="Bảng xếp hạng bạn bè">
-    <header className="scam-board__header"><span className="scam-board__trophy" aria-hidden="true">🏆</span><div><p className="scam-eyebrow">Ai thuyết phục khéo hơn?</p><h2>Bảng xếp hạng bạn bè</h2></div></header>
-    <p className="text-sm text-muted">Chỉ gồm bạn và những người đã kết bạn. Xếp theo tổng tiền giả lập cao nhất trong một ván (gồm bonus), rồi số ván thắng; bằng cả hai được đồng hạng. Kết quả cập nhật khi ván kết thúc; nhân vật và tin nhắn luôn riêng tư.</p>
+    <header className="scam-board__header"><span className="scam-board__trophy" aria-hidden="true">🏆</span><div><p className="scam-eyebrow">Ai thuyết phục khéo hơn?</p><h2>Bảng xếp hạng bạn bè</h2></div><GameHelp board /></header>
+    <p className="text-sm text-muted">Kỷ lục một ván · Không cộng dồn</p>
     {board.isPending && <p role="status">Đang tải bảng xếp hạng…</p>}
     {board.isError && <p role="alert">{boardError(board.error)} {reference && <small>Mã tham chiếu: {reference}. </small>}<button className="text-link" onClick={() => void (board.isFetchNextPageError ? board.fetchNextPage() : board.refetch())}>Thử lại</button></p>}
     <ol className="scam-board__list">

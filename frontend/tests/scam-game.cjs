@@ -120,7 +120,7 @@ async function tests() {
   const page = load('features/scam/ScamGamePage.tsx', { '../realtime/verification': { subscribeVerification: () => () => {} }, '../appLock/store': { subscribeAppLock: () => () => {} }, react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-router-dom': { Link: 'Link' },
     '@tanstack/react-query': { useQueryClient: () => ({ invalidateQueries: async () => {} }) }, '../auth/AuthContext': { useAuth: () => ({ me: { user: { id: 'u' } } }) },
     '../../lib/apiClient': { ApiRequestError, currentAccessEpoch: () => epoch }, '../../lib/tokenStore': { tokenStore: { generation: () => generation } },
-    './GameEffect': { GameEffect: 'Effect' }, './GameClock': { GameClock: 'Clock' }, './presentation': presentation,
+    './GameEffect': { GameEffect: 'Effect' }, './GameClock': { GameClock: 'Clock' }, './GameHelp': { GameHelp: 'Help' }, './presentation': presentation,
     './scenarios': scenarios, './emotions': emotions, './outgoing': outgoingHelpers, './api': { scamApi: api, scamKey: wrappers.scamKey }, './SecretDrawer': { SecretDrawer: 'Drawer', stageLabels: { account: 'Tài khoản', password: 'Password', otp: 'OTP' } }, './ScamLeaderboard': { ScamLeaderboard: 'Board' }, './scam.css': {},
   }, { document: { visibilityState: 'visible' }, window: { confirm: () => true, matchMedia: () => ({ matches: true }) } });
   const boundary = page.ScamGamePage(); const room = boundary.type, roomProps = boundary.props;
@@ -182,7 +182,7 @@ async function tests() {
   api.state = async () => ({ ...state, revision: state.revision - 1, recentOperations: [] });
   nodes(tree).find(n => n.type === 'button' && n.props['aria-label'] === 'Đồng bộ ván').props.onClick(); await new Promise(r => setImmediate(r)); tree = render(room, roomProps);
   assert(nodes(tree).some(n => n.props?.['data-status'] === 'uncertain'));
-  assert(nodes(tree).find(n => n.type === 'button' && text(n) === 'Gửi').props.disabled);
+  assert(nodes(tree).find(n => n.type === 'button' && text(n) === 'Gửi tin').props.disabled);
   api.state = normalRead;
   // A terminal state settles uncertainty without reposting the message.
   state.revision++; state.match.status = 'stopped';
@@ -258,7 +258,7 @@ async function tests() {
   reset();
   let boardResult = { isSuccess: true, data: { pages: [{ items: [{ player: { id: 'u', displayName: 'Người chơi' }, bestScore: 600, wins: 2, rank: 1 }], nextCursor: 'next' }] }, hasNextPage: true };
   let query;
-  const boardUI = load('features/scam/ScamLeaderboard.tsx', { 'react/jsx-runtime': { jsx, jsxs: jsx }, '@tanstack/react-query': { useInfiniteQuery: o => { query = o; return boardResult; } }, '../../components/Avatar': { Avatar: 'Avatar' }, '../../lib/apiClient': { ApiRequestError: class extends Error {} }, './api': { scamApi: { board() {} }, scamKey: wrappers.scamKey } });
+  const boardUI = load('features/scam/ScamLeaderboard.tsx', { './GameHelp': { GameHelp: 'Help' }, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@tanstack/react-query': { useInfiniteQuery: o => { query = o; return boardResult; } }, '../../components/Avatar': { Avatar: 'Avatar' }, '../../lib/apiClient': { ApiRequestError: class extends Error {} }, './api': { scamApi: { board() {} }, scamKey: wrappers.scamKey } });
   tree = boardUI.ScamLeaderboard({ userId: 'u' }); assert.equal(query.queryKey.join('/'), 'friends/scam/u/board/friends-v2'); assert(text(tree).includes('600')); assert(text(tree).includes('2 ván thắng'));
   boardResult = { ...boardResult, isError: true, isSuccess: false }; tree = boardUI.ScamLeaderboard({ userId: 'u' }); assert(!text(tree).includes('Người chơi'), 'hide cached private board on failed revalidation');
   let retries = 0, nextRetries = 0;

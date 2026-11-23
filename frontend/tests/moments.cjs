@@ -32,7 +32,7 @@ function harness(){
   const jsx=(type,props,key)=>({type,props:props||{},key});
   const api={...helpers,cacheConfirmedMoment:(...a)=>calls.cache.push(a),uploadMomentPhoto:(...a)=>{calls.upload.push(a);return upload.promise;},momentsApi:{post:input=>{calls.post.push(input);return post.promise;},reconcile:input=>{calls.reconcile.push(input);return reconcile.promise;}},refreshMoments:async()=>calls.refresh.push(1),MAX_MOMENT_CAPTION:100};
   const mocks={react,'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},'@tanstack/react-query':{useQueryClient:()=>({}),useQuery:()=>({data:null})},
-    '../../components/BottomSheet':{BottomSheet:'Sheet'},'../../components/Icon':{Icon:'Icon'},'../../components/Toast':{useToast:()=>({success:s=>calls.toast.push(s),error:s=>calls.toast.push(s)})},
+    './MomentHelp':{MomentHelp:'Help'},'../../components/BottomSheet':{BottomSheet:'Sheet'},'../../components/Icon':{Icon:'Icon'},'../../components/Toast':{useToast:()=>({success:s=>calls.toast.push(s),error:s=>calls.toast.push(s)})},
     '../../lib/apiClient':{ApiRequestError:ApiError,currentAccessEpoch:()=>epoch},'../../lib/format':{formatTime:String},
     '../../lib/tokenStore':{tokenStore:{generation:()=>generation,isCurrent:g=>g===generation}},'../appLock/store':{appLockEpoch:()=>lock,appLockState:()=>({discard}),isAppLocked:()=>discard},'./api':api};
   const win={setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout(){},setInterval:fn=>{timers.push(fn);return timers.length;},clearInterval(){},addEventListener:(name,fn)=>events[name]=fn,removeEventListener(){}};
@@ -163,7 +163,7 @@ test('v3 page uses one daily panel; old multi-session history/deep links remain 
     '@tanstack/react-query':{useQueryClient:()=>({}),useMutation:()=>({isPending:false})},
     '../components/BottomSheet':{},'../components/GalleryViewer':{},'../components/Icon':{},'../components/StatusViews':{},
     '../components/Toast':{useToast:()=>({})},'../features/moments/api':{},'../features/moments/MomentViews':h.views,
-    '../features/questions/useCouplePeople':{},'../features/stories/api':{},
+    '../features/moments/MomentHelp':{MomentHelp:'Help'},'../features/questions/useCouplePeople':{},'../features/stories/api':{},
     '../lib/apiClient':h.mocks['../../lib/apiClient'],'../lib/tokenStore':h.mocks['../../lib/tokenStore'],
     '../features/appLock/store':h.mocks['../appLock/store'],'../lib/format':{formatTime:String},
   },h.globals,['SessionPanel','DayPanel','StoryButton']);
@@ -187,9 +187,9 @@ test('new-policy rewards separate automatic base, pair bonus, pending receipt an
   const reward={policyVersion:2,effectiveDate:target.localDate,localDate:target.localDate,status:'pending',baseCoin:10,bonusCoin:10,coinAwarded:10,commonStreak:null};
   const saved={...session,mine:{postedAt:promptAt}};
   let copy=text(h.render(h.views.MomentRewardStatus,{session:saved,reward}));
-  assert.match(copy,/Đang xử lý thưởng; đã nhận 10 Xu/);assert.match(copy,/chỉ nhận 5 EXP/);assert.doesNotMatch(copy,/40 Xu|Đã nhận 20/);
+  assert.match(copy,/Đang xử lý thưởng; đã nhận 10 Xu/);assert.doesNotMatch(copy,/40 Xu|Đã nhận 20|chỉ nhận 5 EXP/);
   copy=text(h.render(h.views.MomentRewardStatus,{session:saved,reward:{...reward,status:'awarded',bonusCoin:0}}));
-  assert.match(copy,/Đã nhận 10 Xu của bạn \(10 cơ bản \+ 0 thưởng/);
+  assert.match(copy,/Đã nhận 10 Xu của bạn/);assert.doesNotMatch(copy,/cơ bản \+/);
   h.setNow(rewardEndsAt);h.events.focus();
   copy=text(h.render(h.views.MomentTimer,{rewardEndsAt,closesAt,reward}));assert.match(copy,/ảnh đầu ngày vẫn nhận 10 Xu/);
   assert.doesNotMatch(text(h.render(h.views.MomentTimer,{rewardEndsAt,closesAt})),/40 Xu|20 Xu|10 Xu/);

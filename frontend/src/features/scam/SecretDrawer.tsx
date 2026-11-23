@@ -28,8 +28,8 @@ export function SecretDrawer({ match, busy, onVerify }: {
     const submitted = values[stage]!;
     if (await onVerify(stage, submitted)) setValues(v => v[stage] === submitted ? { ...v, [stage]: '' } : v);
   };
-  return <section ref={panel} className="scam-drawer" aria-label="Xác nhận thông tin">
-    <div className="scam-objective"><strong>{scenario.title}</strong><span>Chỉ dùng thông tin giả lập</span></div>
+  return <section ref={panel} className="scam-drawer" aria-label="Đáp án nhận tiền">
+    <div className="scam-objective"><strong><span aria-hidden="true">🎯 </span>Đáp án nhận tiền</strong><span>Không gửi cho nhân vật</span></div>
     <ol className="scam-progress" aria-label="Tiến độ xác nhận" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))` }}>
       {stages.map((item, i) => {
         const completed = i < current || match.status === 'won';
@@ -50,9 +50,9 @@ export function SecretDrawer({ match, busy, onVerify }: {
         <input id={`${id}-answer`} name={`prop-${stage}`} type={step.inputKind === 'password' && !showPassword ? 'password' : 'text'}
           autoComplete={step.inputKind === 'password' ? 'new-password' : 'off'} inputMode={step.inputKind === 'numeric' ? 'numeric' : 'text'}
           maxLength={100} readOnly={!editable} value={values[stage] ?? ''} aria-describedby={`${id}-format`}
-          placeholder={done ? 'Đã xác nhận' : editable ? 'Nhập thông tin trong chat' : 'Ván đã kết thúc'}
+          placeholder={done ? 'Đã xác nhận' : editable ? 'Điền đáp án…' : 'Ván đã kết thúc'}
           onChange={e => setValues(v => ({ ...v, [stage]: e.target.value }))} />
-        <button className="btn btn-primary" disabled={!enabled || busy || !values[stage]} type="submit">Xác nhận</button>
+        <button className="btn scam-answer-submit" disabled={!enabled || busy || !values[stage]} type="submit">Nộp đáp án</button>
       </div>
       <small id={`${id}-format`}>{step.format}</small>
       {step.inputKind === 'password' && <label className="scam-password-toggle"><input type="checkbox" checked={showPassword} onChange={e => setShowPassword(e.target.checked)} /> Hiện password</label>}
