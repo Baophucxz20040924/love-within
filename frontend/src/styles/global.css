@@ -1120,6 +1120,12 @@ textarea.input {
   margin-top: 1px;
 }
 
+.feature-help { flex-shrink: 0; min-width: 44px; min-height: 44px; font-size: 23px; }
+.feature-help__content { font-size: 14px; line-height: 1.65; }
+.feature-help__content h3 { font-size: 15px; margin-bottom: 6px; }
+.feature-help__content p + p { margin-top: 8px; }
+.feature-help__content summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+
 /* ── Bottom sheet & image viewer ──────────────────────── */
 .sheet-backdrop {
   position: fixed;

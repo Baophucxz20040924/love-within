@@ -16,7 +16,8 @@ import { WATER_KEY, waterApi } from '../features/water/api';
 import { WaterPhotoFlow } from '../features/water/WaterPhotoFlow';
 import { ManualWaterSheet, WaterGoalSheet } from '../features/water/WaterSheets';
 import { ApiRequestError } from '../lib/apiClient';
-import { formatDay, formatMl, formatNumber, formatToday, shortName } from '../lib/format';
+import { formatMl, formatNumber, formatToday, shortName } from '../lib/format';
+import { QuestHelp } from '../features/quests/QuestHelp';
 import type { CheckinResult, CheckinStatus, Quest } from '../lib/types';
 
 function StatusChip({ status }: { status: Quest['status'] }) {
@@ -38,7 +39,7 @@ export function isActivityExpQuest(q: Quest): boolean {
 export function RewardChips({ q }: { q: Quest }) {
   return (
     <div className="quest-card__rewards">
-      <span className="chip">{isActivityExpQuest(q) ? '0 Xu từ nhiệm vụ · Xu tự cộng riêng' : `${formatNumber(q.coinReward)} Xu tổng · chia đều hai ví`}</span>
+      {!isActivityExpQuest(q) && <span className="chip">{formatNumber(q.coinReward)} Xu chung</span>}
       <span className="chip">+{formatNumber(q.expReward)} EXP chung</span>
     </div>
   );
@@ -58,16 +59,8 @@ export function checkinSuccessMessage(r: CheckinResult): string {
 
 export function CheckinReward({ status: s }: { status: CheckinStatus }) {
   const r = s.reward;
-  if (!r) return <p className="text-sm text-muted">Xu điểm danh theo chính sách của ngày; xem số thực nhận trong lịch sử ví.</p>;
-  if (r.policyVersion === 1) return <div className="stack">
-    <p className="text-sm">Ngày này dùng chính sách cũ: Xu điểm danh cá nhân và thưởng nhiệm vụ theo mức cũ. Xem số thực nhận trong lịch sử ví.</p>
-    <p className="text-sm text-muted">Chính sách mới từ {formatDay(r.effectiveDate)}: chỉ cộng Xu khi cả hai điểm danh. Lịch sử trước đó giữ nguyên.</p>
-  </div>;
-  const settledStreak = r.commonStreak !== null;
+  if (!r || r.policyVersion === 1) return <p className="text-sm text-muted">Số Xu thực nhận có trong lịch sử ví.</p>;
   return <div className="stack" aria-live="polite">
-    <p className="text-sm strong">{settledStreak
-      ? `${formatNumber(r.baseCoin)} cơ bản + ${formatNumber(r.bonusCoin)} thưởng chuỗi = ${formatNumber(r.baseCoin + r.bonusCoin)} Xu của bạn`
-      : 'Mỗi người: 5 Xu cơ bản + thưởng chuỗi chung khi cả hai điểm danh.'}</p>
     <p className="text-sm">{r.status === 'awarded'
       ? `Đã cộng ${formatNumber(r.coinAwarded)} Xu vào ví của bạn.`
       : r.status === 'pending'
@@ -77,9 +70,6 @@ export function CheckinReward({ status: s }: { status: CheckinStatus }) {
           : !s.checkedInToday
             ? 'Người ấy đã điểm danh. Đến lượt bạn để cả hai nhận Xu.'
             : 'Bạn đã điểm danh. Chờ người ấy để cả hai nhận Xu.'}</p>
-    <p className="text-sm text-muted">Chuỗi chung ngày 1: 5 Xu/người; ngày 2: 6; ngày 3: 7… Thiếu một ngày đủ đôi thì bắt đầu lại.</p>
-    <p className="text-sm text-muted">EXP riêng luồng Xu: mỗi lần điểm danh +5 EXP; nhiệm vụ đủ đôi nhận thêm 5 EXP chung, không thêm Xu.</p>
-    <p className="text-sm text-muted">Áp dụng từ {formatDay(r.effectiveDate)}. Chuỗi thưởng chung mới không cộng bù ngày cũ.</p>
   </div>;
 }
 
@@ -91,8 +81,8 @@ function useClaim() {
     mutationFn: questsApi.claim,
     onSuccess: (q) => {
       toast.success(isActivityExpQuest(q)
-        ? `Đã nhận +${q.expReward} EXP chung. Xu hoạt động được tự cộng riêng, nhiệm vụ không cộng thêm Xu.`
-        : `Đã nhận ${q.coinReward} Xu tổng chia đều hai ví, +${q.expReward} EXP chung.`);
+        ? `Đã nhận +${q.expReward} EXP chung.`
+        : `Đã nhận ${q.coinReward} Xu chung (chia hai ví), +${q.expReward} EXP chung.`);
       refreshQuestRewards(qc);
       void refreshMe().catch(() => undefined);
     },
@@ -151,6 +141,7 @@ function CheckinCard() {
           </div>
         )}
       </div>
+      <div className="row row--between"><strong className="text-sm">Thưởng hôm nay</strong><QuestHelp status={s} /></div>
       {s && <CheckinReward status={s} />}
       <button
         type="button"
@@ -195,7 +186,7 @@ function WaterQuestCard({ quest }: { quest: Quest | undefined }) {
           <h3 id="water-quest-title" className="card__title">
             Uống đủ nước
           </h3>
-          <p className="text-sm text-muted">Người yêu xác nhận ảnh thì mới được cộng</p>
+          <p className="text-sm text-muted">Người ấy duyệt lượt uống mới được cộng</p>
         </div>
         {quest && <StatusChip status={quest.status} />}
       </div>
@@ -272,8 +263,8 @@ function QuestCard({ quest }: { quest: Quest }) {
   const expOnly = isActivityExpQuest(quest);
   const description = expOnly
     ? quest.type === 'checkin'
-      ? 'Cả hai điểm danh để nhận EXP chung. Xu đủ đôi và thưởng chuỗi tự cộng riêng vào mỗi ví.'
-      : 'Cả hai chụp đúng giờ để hoàn thành nhiệm vụ EXP. Mỗi ảnh đầu ngày tự cộng 10 Xu; đủ đôi đúng giờ thêm 10 Xu/người.'
+      ? 'Cả hai điểm danh hôm nay.'
+      : 'Cả hai chụp trước hạn thưởng.'
     : quest.description;
   const pct = (quest.progress / quest.target) * 100;
   const icon = quest.type === 'checkin' ? 'heart' : quest.type === 'daily_question' ? 'messageCircle' : quest.type === 'duo_moment' ? 'camera' : 'star';
@@ -324,12 +315,10 @@ export function QuestsPage() {
   const water = quests.data?.find((q) => q.type === 'water_goal');
   const others = quests.data?.filter((q) => q.type !== 'water_goal') ?? [];
   const done = quests.data?.filter((q) => q.status !== 'in_progress').length ?? 0;
-  const policy = quests.data?.find((q) => q.rewardPolicy)?.rewardPolicy;
 
   return (
     <Page title="Nhiệm vụ" subtitle={formatToday()} actions={<CoinChip />}>
       <CheckinCard />
-      {policy && <p className="text-sm text-muted">Chính sách Xu mới {policy.version === 2 ? 'áp dụng' : 'bắt đầu'} từ {formatDay(policy.effectiveDate)} ({policy.timezone}). Điểm danh và Khoảnh khắc tự cộng Xu theo hoạt động; nhiệm vụ tương ứng chỉ nhận EXP từ ngày này. Nước và các nhiệm vụ khác giữ nguyên thưởng.</p>}
 
       <div className="section">
         <h2 className="section__title">
