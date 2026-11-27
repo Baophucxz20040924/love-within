@@ -1,0 +1,219 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Avatar } from '../../components/Avatar';
+import { Icon } from '../../components/Icon';
+import { ErrorState, Page, Skeleton } from '../../components/StatusViews';
+import { useAuth } from '../auth/AuthContext';
+import { cardsApi } from './api';
+import { DIFFICULTY_ICON, EMBER, canMerge, formatCountdown } from './presentation';
+import type { Catalog, Difficulty, PlayerView } from './types';
+import { useCardOps, useCardState, useCatalog } from './useCardGame';
+import './cards.css';
+
+export function EmberPill({ ember, big = false }: { ember: number; big?: boolean }) {
+  return <span className={`ember-pill${big ? ' ember-pill--big' : ''}`} aria-label={`${ember} Ember`}><span aria-hidden="true">{EMBER}</span><strong>{ember.toLocaleString('vi-VN')}</strong><small>Ember</small></span>;
+}
+
+/** /friends/cards: the game's home. Onboarding, daily rewards, start/continue a match and links to the other screens. */
+export function CardsHubPage() {
+  const state = useCardState();
+  const { catalog, isLoading: catalogLoading, refetch: refetchCatalog } = useCatalog();
+  const navigate = useNavigate();
+  if (state.isLoading || (catalogLoading && !catalog)) return <Page title="Ember Duel" subtitle="Đấu bài · Dark Within" back="/friends/me" bell={false}><Skeleton height={140} count={3} /></Page>;
+  if (state.isError || !state.data || !catalog) {
+    return <Page title="Ember Duel" subtitle="Đấu bài · Dark Within" back="/friends/me" bell={false}><ErrorState onRetry={() => { void state.refetch(); void refetchCatalog(); }} /></Page>;
+  }
+  const p = state.data;
+  return (
+    <Page title="Ember Duel" subtitle="Đấu bài theo lượt · Dark Within" back="/friends/me" bell={false} className="cards-page" actions={p.onboarded ? <EmberPill ember={p.ember} /> : undefined}>
+      {!p.onboarded ? <Onboarding catalog={catalog} onDone={() => navigate('/friends/cards/packs')} /> : <>
+        <BattleCard p={p} catalog={catalog} />
+        <DailyCard p={p} catalog={catalog} />
+        <nav className="cards-tiles" aria-label="Các mục của game">
+          <Link to="/friends/cards/collection" className="cards-tile">
+            <span className="cards-tile__icon" aria-hidden="true">🗂️</span>
+            <strong>Bộ sưu tập</strong>
+            <span>{Object.values(p.collection).filter(e => e.copies > 0).length}/{catalog.cards.filter(c => !c.token).length} lá · xem từng lá và luật</span>
+          </Link>
+          <Link to="/friends/cards/upgrade" className="cards-tile cards-tile--gold">
+            <span className="cards-tile__icon" aria-hidden="true">⚒️</span>
+            <strong>Ép thẻ</strong>
+            <span>{(() => { const n = catalog.cards.filter(c => !c.token && canMerge(catalog, c, p.collection[c.id], p.ember)).length; return n > 0 ? `${n} lá ghép được ngay` : 'thẻ chính + 1 thẻ +0 cùng tên'; })()} · tới +{catalog.rules.maxLevel}</span>
+          </Link>
+          <Link to="/friends/cards/decks" className="cards-tile">
+            <span className="cards-tile__icon" aria-hidden="true">🃏</span>
+            <strong>Bộ bài</strong>
+            <span>{p.decks.length} bộ · {p.decks.find(d => d.id === p.activeDeckId)?.name ?? 'chưa chọn bộ chính'}</span>
+          </Link>
+          <Link to="/friends/cards/packs" className="cards-tile cards-tile--ember">
+            <span className="cards-tile__icon" aria-hidden="true">🎁</span>
+            <strong>Mở pack</strong>
+            <span>{(() => { const n = Object.values(p.packs).reduce((s, x) => s + x, 0); return n > 0 ? `${n} pack chưa mở` : `${Math.floor(p.ember / (catalog.packs[0]?.price ?? 100))} pack mua được`; })()} · từ {Math.min(...catalog.packs.map(x => x.price))} {EMBER}</span>
+          </Link>
+        </nav>
+        <StatsRow p={p} />
+        <Leaderboard />
+        <p className="cards-credit text-sm text-muted">Biểu tượng lá bài: <a href="https://game-icons.net" target="_blank" rel="noreferrer">game-icons.net</a> (CC BY 3.0). Luật và nội dung: Dark Within.</p>
+      </>}
+    </Page>
+  );
+}
+
+function Onboarding({ catalog, onDone }: { catalog: Catalog; onDone: () => void }) {
+  const { run } = useCardOps();
+  const [busy, setBusy] = useState(false);
+  async function start() {
+    setBusy(true);
+    try { const r = await run(op => cardsApi.onboard(op)); if (r) onDone(); }
+    catch { /* toasted */ }
+    finally { setBusy(false); }
+  }
+  return (
+    <section className="card cards-onboard">
+      <div className="cards-onboard__cast" aria-hidden="true"><span>🛡️</span><span>🔥</span><span>⛵</span></div>
+      <h2>Trò chơi đấu bài của Dark Within</h2>
+      <p>Thu thập lá bài, dựng bộ 20 lá rồi đấu theo lượt với AI. Thắng để nhận Ember, mua pack, nâng cấp lá bài. Không có nạp tiền.</p>
+      <ol className="cards-howto">
+        <li><span className="cards-howto__n">1</span><strong>Đấu theo luật Yu-Gi-Oh</strong>Hạ tướng địch từ {catalog.rules.heroHp} máu về 0. Chỉ đánh thẳng tướng khi sân địch trống; sinh vật có thế công và thế thủ; bẫy úp sấp chờ địch.</li>
+        <li><span className="cards-howto__n">2</span><strong>Nhận Ember</strong>Thắng, điểm danh và nhiệm vụ ngày đều cho {EMBER}. Từ {Math.min(...catalog.packs.map(x => x.price))} {EMBER} một pack 5 lá, có pack riêng cho từng phe.</li>
+        <li><span className="cards-howto__n">3</span><strong>Ép thẻ kiểu FIFA</strong>Ghép thẻ chính với 1 thẻ +0 cùng tên để lên 1 cấp, tới +{catalog.rules.maxLevel}. Lá càng hiếm, mỗi cấp càng mạnh thêm. Hụt thì mất thẻ +0 và thẻ chính có thể rớt cấp; tỉ lệ không công khai.</li>
+      </ol>
+      <div className="cards-onboard__gift">
+        <strong>Quà tân thủ</strong>
+        <span>Bộ khởi đầu 20 lá · {catalog.rewards.onboardingEmber} {EMBER} · {catalog.rewards.onboardingPacks} pack (mở ở mục Mở pack)</span>
+      </div>
+      <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={start}>
+        {busy && <span className="spinner" aria-hidden="true" />}Nhận bộ khởi đầu
+      </button>
+    </section>
+  );
+}
+
+function BattleCard({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
+  const navigate = useNavigate();
+  const { run } = useCardOps();
+  const [difficulty, setDifficulty] = useState<Difficulty>(() => (localStorage.getItem('lw.cards.difficulty') as Difficulty) || 'easy');
+  const [busy, setBusy] = useState(false);
+  const active = p.match?.status === 'active' ? p.match : null;
+  const deck = p.decks.find(d => d.id === p.activeDeckId) ?? null;
+  const deckOk = Boolean(deck && deck.problems.length === 0);
+  useEffect(() => { localStorage.setItem('lw.cards.difficulty', difficulty); }, [difficulty]);
+  async function start() {
+    setBusy(true);
+    try { const r = await run(op => cardsApi.startMatch(op, difficulty)); if (r) navigate('/friends/cards/battle', { state: { events: r.result.events } }); }
+    catch { /* toasted */ }
+    finally { setBusy(false); }
+  }
+  const info = catalog.difficulties[difficulty];
+  const wins = p.daily.fullRewardWins;
+  return (
+    <section className="card cards-battle">
+      {active ? <>
+        <p className="cards-eyebrow">Trận đang diễn ra</p>
+        <h2>Bạn vs {active.ai.deckName} · {catalog.difficulties[active.difficulty].label}</h2>
+        <p className="text-sm text-muted">Lượt {active.player.turns}/{active.turnsPerSide} · Bạn {active.player.hp} máu · AI {active.ai.hp} máu · trận hết hạn nếu bỏ quá 30 phút.</p>
+        <Link to="/friends/cards/battle" className="btn btn-primary btn-lg btn-block">Tiếp tục trận</Link>
+      </> : <>
+        <p className="cards-eyebrow">Đấu với AI</p>
+        <div className="segmented cards-difficulty" role="radiogroup" aria-label="Độ khó">
+          {(Object.keys(catalog.difficulties) as Difficulty[]).map(d => (
+            <button key={d} type="button" role="radio" aria-checked={difficulty === d} className={`segmented__item${difficulty === d ? ' is-active' : ''}`} onClick={() => setDifficulty(d)}>
+              <span aria-hidden="true">{DIFFICULTY_ICON[d]}</span> {catalog.difficulties[d].label}
+              {p.stats.firstWin[d] && <Icon name="check" size={14} className="cards-difficulty__won" />}
+            </button>
+          ))}
+        </div>
+        <p className="text-sm text-muted cards-difficulty__desc">{info.description}</p>
+        <p className="text-sm text-muted cards-difficulty__decks">Bộ bài AI có thể gặp: {(catalog.aiDecks[difficulty] ?? []).map(d => d.name).join(' · ')}.</p>
+        <dl className="cards-kv">
+          <div><dt>Thắng</dt><dd>+{Math.round(catalog.rewards.winBase * info.rewardMultiplier)} {EMBER}{!p.stats.firstWin[difficulty] && <> · lần đầu +{catalog.rewards.firstWinPerDifficulty}</>}</dd></div>
+          <div><dt>Hôm nay</dt><dd>{wins}/{catalog.rewards.fullRewardWinsPerDay} trận thắng thưởng đủ{wins >= catalog.rewards.fullRewardWinsPerDay ? ` · từ giờ +${catalog.rewards.winReduced}` : ''}</dd></div>
+          <div><dt>Bộ bài</dt><dd>{deck ? <>{deck.name} {deckOk ? <span className="chip chip--success">Sẵn sàng</span> : <Link to={`/friends/cards/decks/${deck.id}`} className="chip chip--warning">Cần sửa</Link>}</> : <Link to="/friends/cards/decks">Chọn bộ bài</Link>}</dd></div>
+        </dl>
+        <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy || !deckOk} onClick={start}>
+          {busy && <span className="spinner" aria-hidden="true" />}Bắt đầu trận {info.label.toLowerCase()}
+        </button>
+      </>}
+    </section>
+  );
+}
+
+function DailyCard({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
+  const { run } = useCardOps();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
+  async function act(id: string, fn: Parameters<typeof run>[0]) {
+    setBusy(id);
+    try { await run(fn); } catch { /* toasted */ } finally { setBusy(null); }
+  }
+  const questText = (id: string) => catalog.quests.find(q => q.id === id)?.text ?? id;
+  return (
+    <section className="card cards-daily">
+      <header className="cards-daily__head">
+        <div><p className="cards-eyebrow">Hôm nay</p><h2>Thưởng ngày</h2></div>
+        <span className="text-sm text-muted">Làm mới sau {formatCountdown(p.daily.resetsAt - now)}</span>
+      </header>
+      <ul className="cards-quests">
+        <li className={p.daily.loginClaimed ? 'is-done' : ''}>
+          <div className="cards-quest__body"><strong>Điểm danh</strong><span>Mỗi ngày một lần</span></div>
+          <button type="button" className="btn btn-sm btn-primary" disabled={p.daily.loginClaimed || busy !== null} onClick={() => act('login', op => cardsApi.claimLogin(op))}>
+            {p.daily.loginClaimed ? 'Đã nhận' : `+${catalog.rewards.dailyLogin} ${EMBER}`}
+          </button>
+        </li>
+        {p.daily.quests.map(q => (
+          <li key={q.id} className={q.claimed ? 'is-done' : ''}>
+            <div className="cards-quest__body">
+              <strong>{questText(q.id)}</strong>
+              <span className="progress cards-quest__bar" aria-label={`${q.progress}/${q.target}`}><span className="progress__fill" style={{ width: `${Math.min(100, (q.progress / q.target) * 100)}%` }} /></span>
+              <span>{Math.min(q.progress, q.target)}/{q.target}</span>
+            </div>
+            <button type="button" className="btn btn-sm btn-primary" disabled={q.claimed || q.progress < q.target || busy !== null} onClick={() => act(q.id, op => cardsApi.claimQuest(op, q.id))}>
+              {q.claimed ? 'Đã nhận' : `+${catalog.rewards.quest} ${EMBER}`}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="text-sm text-muted">Nhiệm vụ chỉ tính các trận chơi hết (không bỏ cuộc). Thua cũng được +{catalog.rewards.loss} {EMBER} cho {catalog.rewards.lossRewardsPerDay} trận đầu mỗi ngày.</p>
+    </section>
+  );
+}
+
+function StatsRow({ p }: { p: PlayerView }) {
+  const total = p.stats.wins + p.stats.losses + p.stats.draws;
+  return (
+    <ul className="cards-stats" aria-label="Thống kê">
+      <li><strong>{p.stats.wins}</strong><span>thắng</span></li>
+      <li><strong>{total ? Math.round((p.stats.wins / total) * 100) : 0}%</strong><span>tỉ lệ thắng</span></li>
+      <li><strong>{p.stats.packsOpened}</strong><span>pack đã mở</span></li>
+      <li><strong>{p.stats.upgradesOk}</strong><span>nâng cấp</span></li>
+    </ul>
+  );
+}
+
+function Leaderboard() {
+  const { me } = useAuth();
+  const [open, setOpen] = useState(false);
+  const board = useQuery({ queryKey: ['friends', 'cards', 'board'], queryFn: ({ signal }) => cardsApi.board(undefined, signal), enabled: open, staleTime: 60_000 });
+  return (
+    <section className="card cards-board">
+      <button type="button" className="cards-board__toggle" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        <span><p className="cards-eyebrow">Bạn bè</p><h2>Bảng xếp hạng số trận thắng</h2></span>
+        <Icon name={open ? 'chevronLeft' : 'chevronRight'} className="text-muted" />
+      </button>
+      {open && (board.isLoading ? <Skeleton height={48} count={3} /> : board.isError || !board.data ? <ErrorState onRetry={() => void board.refetch()} /> : board.data.items.length === 0 ? <p className="text-sm text-muted">Chưa có bạn bè nào chơi. Mời bạn vào hội để cùng so tài.</p> : (
+        <ol className="cards-board__list">
+          {board.data.items.map(item => (
+            <li key={item.player.id} className={item.player.id === me?.user.id ? 'is-me' : ''}>
+              <span className="cards-board__rank">#{item.rank}</span>
+              <Avatar name={item.player.displayName} src={item.player.avatarUrl} size={32} />
+              <span className="cards-board__name">{item.player.displayName}{item.player.id === me?.user.id ? ' (bạn)' : ''}</span>
+              <strong>{item.wins} thắng</strong>
+            </li>
+          ))}
+        </ol>
+      ))}
+    </section>
+  );
+}

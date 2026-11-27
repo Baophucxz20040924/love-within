@@ -121,6 +121,9 @@ export const assistantChatLimiter = make(60 * 60_000, 30, 'Bạn đã hỏi tr�
 /** Short-window abuse controls, not a total-turn or per-game limit. */
 export const scamMessageLimiter = make(60_000, 20, 'Bạn gửi quá nhanh, đợi một chút rồi tiếp tục nhé.', true);
 export const scamWriteLimiter = make(60_000, 30, 'Bạn thao tác quá nhanh, đợi một chút nhé.', true);
+/** Card game: economy writes (packs, upgrades, decks, claims) and in-match actions, per user. */
+export const cardWriteLimiter = make(60_000, 30, 'Bạn thao tác quá nhanh, đợi một chút nhé.', true);
+export const cardActionLimiter = make(60_000, 90, 'Bạn đi bài quá nhanh, đợi một chút nhé.', true);
 
 /** Finance assistant insights: 10 / hour per user (cached results also count). */
 export const assistantInsightsLimiter = make(60 * 60_000, 10, 'Bạn làm mới phân tích quá nhiều lần, thử lại sau.', true);

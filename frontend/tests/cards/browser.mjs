@@ -1,0 +1,249 @@
+// Ember Duel browser smoke test on a phone-sized viewport against a real local backend (loopback MongoDB, mock providers).
+// Spawns backend (port 4000) and the Vite dev server (port 5173), registers a throwaway account, then plays through
+// onboarding → daily claim → collection → decks → packs → a whole match. Screenshots land in %TEMP%\lw_cards_screens.
+// Usage (from repo root):  node frontend/tests/cards/browser.mjs --local-mock-runtime
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+if (process.argv[2] !== '--local-mock-runtime') throw new Error('Explicit --local-mock-runtime opt-in required');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../../..');
+const require = createRequire(import.meta.url);
+const tooling = process.env.LW_PW_HOME || path.join(os.tmpdir(), 'lw_pw');
+const { chromium } = createRequire(path.join(tooling, 'package.json'))('playwright-core');
+const executablePath = process.env.CHROME || path.join(process.env.LOCALAPPDATA || '', 'ms-playwright', 'chromium-1243', 'chrome-win64', 'chrome.exe');
+const API = 'http://127.0.0.1:4000/api';
+const UI = 'http://localhost:5173';
+const shots = path.join(os.tmpdir(), 'lw_cards_screens');
+await mkdir(shots, { recursive: true });
+
+const children = [];
+function run(cmd, args, cwd) {
+  const child = spawn(cmd, args, { cwd, env: { ...process.env, BROWSER: 'none' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  child.logs = '';
+  child.stdout.on('data', d => { child.logs += d; });
+  child.stderr.on('data', d => { child.logs += d; });
+  children.push(child);
+  return child;
+}
+function stopAll() {
+  for (const child of children) {
+    try { if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/f', '/t']); else child.kill('SIGTERM'); } catch { /* gone */ }
+  }
+}
+async function waitFor(url, label, ms = 90_000) {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    try { const r = await fetch(url); if (r.ok) return; } catch { /* not yet */ }
+    if (Date.now() > deadline) throw new Error(`${label} did not start`);
+    await new Promise(r => setTimeout(r, 500));
+  }
+}
+
+let browser;
+try {
+  const backend = run(process.execPath, [require.resolve('tsx/cli', { paths: [path.join(root, 'backend')] }), 'src/server.ts'], path.join(root, 'backend'));
+  const vite = run(process.execPath, [path.join(root, 'frontend', 'node_modules', 'vite', 'bin', 'vite.js'), '--port', '5173', '--strictPort'], path.join(root, 'frontend'));
+  await waitFor(`${API}/health`, 'backend').catch(e => { throw new Error(`${e.message}\n${backend.logs.slice(-1500)}`); });
+  await waitFor(UI, 'vite').catch(e => { throw new Error(`${e.message}\n${vite.logs.slice(-1500)}`); });
+
+  const email = `cards-ui-${Date.now()}@test.local`;
+  let r = await fetch(`${API}/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'CardsUi!2026pass', displayName: 'UI Tester' }) });
+  const registered = await r.json();
+  assert.equal(r.status, 201, JSON.stringify(registered));
+  const tokens = registered.data;
+  r = await fetch(`${API}/friends/join`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tokens.accessToken}` }, body: '{}' });
+  assert(r.status < 300, `join ${r.status}`);
+
+  browser = await chromium.launch({ executablePath, headless: process.env.LW_HEADED !== '1' });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'vi-VN' });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  const shot = (name) => page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: false });
+
+  await page.goto(`${UI}/login`);
+  await page.evaluate((t) => {
+    localStorage.setItem('lw.sessionGeneration', JSON.stringify({ id: crypto.randomUUID(), tokens: t }));
+    localStorage.setItem('lw.accessToken', t.accessToken);
+    localStorage.setItem('lw.refreshToken', t.refreshToken);
+    localStorage.setItem('lw.space', 'friends');
+  }, tokens);
+  await page.goto(`${UI}/friends/cards`);
+  await page.getByRole('button', { name: 'Nhận bộ khởi đầu' }).waitFor({ timeout: 30_000 });
+  await shot('01-onboarding');
+  await page.getByRole('button', { name: 'Nhận bộ khởi đầu' }).click();
+  // Onboarding lands on the pack page with two sealed starter packs in the inventory.
+  await page.getByText('2 pack chưa mở').waitFor({ timeout: 30_000 });
+  await shot('02-pack-inventory');
+  await page.getByRole('button', { name: 'Mở' }).first().click();
+  await page.getByRole('dialog', { name: /Mở Pack/ }).waitFor();
+  const stack = page.locator('.pack-stack');
+  await stack.waitFor();
+  assert.equal(await page.locator('.pack-stack__back').count(), 4, 'four sealed cards wait under the top card');
+  await shot('02b-pack-stack');
+  for (let i = 0; i < 5; i++) {
+    await page.locator('.pack-stack:not(.is-flying)').waitFor();
+    await stack.click();
+    await page.waitForTimeout(450);
+  }
+  await page.locator('.pack-open__summary').waitFor();
+  assert.equal(await page.locator('.pack-open__got').count(), 5, 'all five cards collected');
+  await shot('02c-pack-summary');
+  await page.getByRole('button', { name: /Mở pack tiếp/ }).click();
+  await page.locator('.pack-stack').waitFor();
+  await page.getByRole('button', { name: 'Lấy hết' }).click();
+  await page.getByRole('button', { name: 'Xong' }).click();
+  await page.getByText('Chưa có pack nào').waitFor();
+  await page.goto(`${UI}/friends/cards`);
+  await page.getByText('Ember', { exact: true }).first().waitFor();
+  assert.equal(await page.locator('.ember-pill strong').first().textContent(), '300');
+  await shot('03-hub');
+  await page.getByRole('button', { name: /\+40/ }).click();
+  await page.locator('.ember-pill strong').filter({ hasText: '340' }).first().waitFor();
+  await page.locator('.cards-quests li.is-done').first().waitFor();
+
+  await page.goto(`${UI}/friends/cards/collection`);
+  await page.locator('.cards-grid li').first().waitFor();
+  assert.equal(await page.locator('.cards-grid li').count(), 122);
+  // Artwork actually resolves: every visible glyph has its SVG mask URL and the file is served.
+  const artUrl = await page.locator('.cards-grid .card-art').first().evaluate(el => getComputedStyle(el).getPropertyValue('--card-icon'));
+  assert.match(artUrl, /card-art\/[a-z0-9-]+\.svg/);
+  const artRes = await page.request.get(UI + artUrl.match(/\/card-art\/[a-z0-9-]+\.svg/)[0]);
+  assert.equal(artRes.status(), 200);
+  await page.locator('.cards-theme--alley').first().click();
+  assert.equal(await page.locator('.cards-grid li').count(), 27, 'theme filter');
+  await page.locator('.cards-theme--alley').first().click();
+  await shot('04-collection');
+  await page.locator('.cards-grid li button').first().click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByRole('heading', { name: 'Ép thẻ' }).waitFor();
+  await shot('05-card-detail');
+  await page.getByRole('button', { name: 'Đóng' }).click();
+
+  await page.goto(`${UI}/friends/cards/decks`);
+  await page.getByText('Bộ khởi đầu').waitFor();
+  await page.getByText('Sẵn sàng').first().waitFor();
+  await shot('06-decks');
+  await page.getByRole('button', { name: 'Bộ mới' }).click();
+  // Tap a card to add it, tap the tray row to remove it, then autofill.
+  await page.locator('.deck-grid li .cardface').first().click();
+  await page.locator('.deck-tray__count strong').filter({ hasText: '1' }).waitFor();
+  await page.locator('.deck-entries__row').first().click();
+  await page.locator('.deck-tray__count strong').filter({ hasText: '0' }).waitFor();
+  await page.getByRole('button', { name: 'Tự điền cho đủ' }).click();
+  await page.locator('.deck-tray__count strong').filter({ hasText: '20' }).waitFor();
+  await page.getByText('Đủ 20 lá').waitFor();
+  await shot('07-deck-builder');
+  await page.getByRole('button', { name: 'Lưu' }).click();
+  await page.getByText('Đã lưu bộ bài. Sẵn sàng đấu.').waitFor();
+
+  await page.goto(`${UI}/friends/cards/packs`);
+  await page.getByRole('button', { name: /Mua 1 · 100/ }).click();
+  await page.locator('.ember-pill strong').filter({ hasText: '240' }).first().waitFor();
+  await page.getByText('1 pack chưa mở').waitFor();
+  await shot('08-packs');
+  await page.getByRole('button', { name: 'Mở' }).first().click();
+  await page.locator('.pack-stack').waitFor();
+  await page.getByRole('button', { name: 'Lấy hết' }).click();
+  await page.getByRole('button', { name: 'Xong' }).click();
+
+  // Merge bench ("ép thẻ"): main card + one +0 copy of the same card; the ladder lists +0…+8 for that card; no odds anywhere.
+  await page.goto(`${UI}/friends/cards/upgrade`);
+  await page.locator('.merge-bench').waitFor();
+  await page.locator('.upgrade-table tbody tr').first().waitFor();
+  const rows = page.locator('.upgrade-table tbody tr');
+  assert.equal(await rows.count(), 9, 'ladder rows +0…+8');
+  assert.match(await rows.first().innerText(), /\+0[\s\S]*Giữ \+0/);
+  assert.match(await rows.nth(1).innerText(), /\+1[\s\S]*Rớt về \+0/);
+  assert.match(await rows.nth(7).innerText(), /\+7[\s\S]*Giữ \+7 hoặc rớt về \+0…\+6/);
+  assert.match(await rows.last().innerText(), /\+8[\s\S]*Tối đa/);
+  for (const sel of ['.merge-bench', '.upgrade-table', '.upgrade-picker']) assert.doesNotMatch(await page.locator(sel).innerText(), /\d\s?%/, `no odds in ${sel}`);
+  await shot('09-upgrade');
+  const go = page.locator('.merge-go');
+  const mainCaption = () => page.locator('.merge-slot').first().locator('figcaption strong').innerText();
+  let upgraded = null;
+  if (await go.count()) {
+    const mainLevel = Number((await mainCaption()).match(/\+(\d)/)[1]);
+    await go.click();
+    await page.locator('.merge-result-panel').waitFor({ timeout: 15_000 });
+    const text = await page.locator('.merge-result-panel').innerText();
+    assert.doesNotMatch(text, /\d\s?%/, 'the result never reveals the odds');
+    upgraded = /Thành công/.test(text);
+    if (upgraded) assert.match(text, new RegExp(`\\+${mainLevel} → \\+${mainLevel + 1}`)); else assert.match(text, /Hụt/);
+    await shot('09b-upgrade-result');
+    await page.getByRole('button', { name: 'Tiếp tục' }).click();
+    await page.locator('.merge-result-panel').waitFor({ state: 'detached' });
+    if (upgraded) assert.match(await mainCaption(), new RegExp(`\\+${mainLevel + 1}`), 'the bench follows the main card to its new level');
+    await shot('09c-upgrade-after');
+  }
+  await page.goto(`${UI}/friends/cards`);
+  await page.getByRole('button', { name: /Bắt đầu trận/ }).click();
+  await page.locator('.battle').waitFor();
+  await page.locator('.battle__hand .cardface').first().waitFor();
+  await shot('09-battle-start');
+  let turns = 0, ended = false, screenshotTaken = false, positionShot = false, switched = false;
+  while (turns++ < 60) {
+    if (await page.locator('.battle-end').count()) { ended = true; break; }
+    await page.locator('.battle:not(.is-narrating)').waitFor({ timeout: 30_000 });
+    await page.locator('.battle__end:not([disabled])').waitFor({ timeout: 30_000 }).catch(() => undefined);
+    if (await page.locator('.battle-end').count()) { ended = true; break; }
+    // Play every highlighted card, resolving targets by tapping the first glowing enemy.
+    for (let guard = 0; guard < 8; guard++) {
+      const card = page.locator('.battle__hand .cardface.is-highlight').first();
+      if (!(await card.count())) break;
+      await card.click();
+      const drop = page.getByRole('button', { name: /Thả ở thế công|Thả ở thế thủ|Dùng phép|Úp bẫy/ });
+      if (await drop.count()) await drop.click();
+      else {
+        const target = page.locator('.board--ai .minion.is-targetable, .duel-hero--ai .duel-hero__portrait').first();
+        const targetable = page.locator('.board--ai .minion.is-targetable, .duel-hero--ai.is-targetable .duel-hero__portrait');
+        if (await targetable.count()) await target.click(); else { await page.getByRole('button', { name: 'Hủy' }).click(); break; }
+      }
+      await page.locator('.battle:not([aria-busy="true"])').waitFor();
+      if (!screenshotTaken && await page.locator('.board--player .minion').count()) { screenshotTaken = true; await shot('10-battle-mid'); }
+    }
+    for (let guard = 0; guard < 6; guard++) {
+      const attacker = page.locator('.board--player .minion.can-attack').first();
+      if (!(await attacker.count()) || await page.locator('.battle-end').count()) break;
+      await attacker.click();
+      const target = page.locator('.duel-hero--ai.is-targetable .duel-hero__portrait, .board--ai .minion.is-targetable').first();
+      if (await target.count()) { if (!positionShot) { positionShot = true; await shot('10b-battle-targeting'); } await target.click(); } else { await page.getByRole('button', { name: 'Hủy' }).click(); break; }
+      await page.locator('.battle:not([aria-busy="true"])').waitFor();
+    }
+    // Exercise the position change once: the first idle minion that may switch goes to defense (unless the match just ended under us).
+    if (!switched && !(await page.locator('.battle-end').count())) {
+      const idle = page.locator('.board--player .minion:not(.can-attack)').first();
+      if (await idle.count()) {
+        await idle.click();
+        const sw = page.getByRole('button', { name: /Sang thế thủ/ });
+        if (await sw.count()) { await sw.click(); switched = true; await page.locator('.battle:not([aria-busy="true"])').waitFor(); await page.locator('.minion--defense').first().waitFor(); await shot('10c-battle-defense'); }
+        else { const cancel = page.getByRole('button', { name: 'Hủy' }); if (await cancel.count()) await cancel.click(); }
+      }
+    }
+    if (await page.locator('.battle-end').count()) { ended = true; break; }
+    const end = page.locator('.battle__end');
+    if (await end.count() && await end.isEnabled()) await end.click();
+    await page.locator('.battle:not([aria-busy="true"])').waitFor({ timeout: 60_000 });
+  }
+  assert(ended, 'the match ended within 60 turns');
+  await page.waitForTimeout(500); // let the overlay fade in before the screenshot
+  await shot('11-battle-end');
+  const outcome = await page.locator('#battle-end-title').textContent();
+  await page.getByRole('button', { name: 'Về trang game' }).click();
+  await page.getByRole('button', { name: /Bắt đầu trận/ }).waitFor();
+  await shot('12-hub-after');
+  const ember = await page.locator('.ember-pill strong').first().textContent();
+  const fatal = errors.filter(e => !/favicon|sw\.js|manifest|ERR_CONNECTION|Failed to load resource/.test(e));
+  console.log(JSON.stringify({ ok: true, outcome, ember, turns, upgraded, screenshots: shots, consoleErrors: fatal }));
+  assert.equal(fatal.length, 0, `console errors: ${fatal.join(' | ')}`);
+} finally {
+  await browser?.close().catch(() => undefined);
+  stopAll();
+}

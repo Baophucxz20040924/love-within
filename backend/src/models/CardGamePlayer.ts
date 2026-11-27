@@ -1,0 +1,56 @@
+import { Schema, model, type Types } from 'mongoose';
+import type { Difficulty } from '../config/cardGame/rules.js';
+import type { MatchState } from '../services/cardGame/engine/types.js';
+
+/**
+ * One entry per card id. Every physical copy has its own level (FIFA-Online style): `byLevel[l]` is how many copies
+ * you own at +l (fixed length maxLevel + 1), so updates stay O(1) however many copies pile up. Decks always use the
+ * best copies. Pre-v5 documents stored `{ copies, level, pity }` (one shared level); `normalizeEntry` in
+ * services/cardGame/economy.ts reads every older shape and `settled()` rewrites it once.
+ */
+export interface CollectionEntry { byLevel: number[] }
+export interface Deck { id: string; name: string; cardIds: string[]; updatedAt: string }
+export interface QuestState { id: string; progress: number; target: number; claimed: boolean }
+export interface Daily { dayKey: string; loginClaimed: boolean; fullRewardWins: number; lossRewards: number; quests: QuestState[] }
+export interface PlayerStats {
+  wins: number; losses: number; draws: number; conceded: number; packsOpened: number; packsBought: number; upgradesOk: number; upgradesFail: number;
+  firstWin: Record<Difficulty, boolean>;
+}
+export interface CardReceipt { operationId: string; fingerprint: string; result: unknown }
+/** One bounded document per friends member. All writes go through the revision fence (CAS). No couple wallet link. */
+export interface CardPlayer {
+  _id: Types.ObjectId;
+  revision: number;
+  ruleVersion: number;
+  onboardedAt: string | null;
+  ember: number;
+  collection: Record<string, CollectionEntry>;
+  /** Unopened packs by pack id. Cards stay inside until the player opens the pack. */
+  packs: Record<string, number>;
+  decks: Deck[];
+  activeDeckId: string | null;
+  packsSinceLegendary: number;
+  stats: PlayerStats;
+  daily: Daily;
+  match: MatchState | null;
+  receipts: CardReceipt[];
+}
+
+const schema = new Schema<CardPlayer>({
+  _id: { type: Schema.Types.ObjectId, required: true },
+  revision: { type: Number, required: true },
+  ruleVersion: { type: Number, required: true },
+  onboardedAt: { type: String, default: null },
+  ember: { type: Number, required: true, min: 0 },
+  collection: { type: Schema.Types.Mixed, default: {} },
+  packs: { type: Schema.Types.Mixed, default: {} },
+  decks: { type: Schema.Types.Mixed, default: [] },
+  activeDeckId: { type: String, default: null },
+  packsSinceLegendary: { type: Number, required: true },
+  stats: { type: Schema.Types.Mixed, required: true },
+  daily: { type: Schema.Types.Mixed, required: true },
+  match: { type: Schema.Types.Mixed, default: null },
+  receipts: { type: [new Schema<CardReceipt>({ operationId: { type: String, required: true }, fingerprint: { type: String, required: true }, result: { type: Schema.Types.Mixed, default: null } }, { _id: false })], default: [] },
+}, { versionKey: false, minimize: false });
+schema.index({ ruleVersion: 1, 'stats.wins': -1, _id: 1 });
+export const CardGamePlayer = model<CardPlayer>('CardGamePlayer', schema);

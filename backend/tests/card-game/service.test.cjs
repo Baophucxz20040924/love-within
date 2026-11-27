@@ -1,0 +1,261 @@
+'use strict';
+// Service layer with an in-memory CAS repository: idempotency, revision fence, onboarding, economy and whole matches.
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { randomUUID } = require('node:crypto');
+const { Types } = require('mongoose');
+const { loader } = require('./harness.cjs');
+
+const plain = (v) => JSON.parse(JSON.stringify(v));
+const user = new Types.ObjectId('000000000000000000000001');
+
+function fixture(nowFn = () => Date.now()) {
+  let stored = null;
+  const logs = [];
+  const base = loader();
+  const { RULE_VERSION } = base('config/cardGame/rules.ts');
+  const freshPlayer = (id, dayKey) => ({ _id: id, revision: 0, ruleVersion: RULE_VERSION, onboardedAt: null, ember: 0, collection: {}, packs: {}, decks: [], activeDeckId: null, packsSinceLegendary: 0,
+    stats: { wins: 0, losses: 0, draws: 0, conceded: 0, packsOpened: 0, packsBought: 0, upgradesOk: 0, upgradesFail: 0, firstWin: { easy: false, normal: false, hard: false } },
+    daily: { dayKey, loginClaimed: false, fullRewardWins: 0, lossRewards: 0, quests: [] }, match: null, receipts: [] });
+  const repository = {
+    get: async (id, dayKey) => { if (!stored) stored = freshPlayer(id, dayKey); return structuredClone(stored); },
+    cas: async (old, next) => { if (stored.revision !== old.revision) return false; stored = structuredClone({ ...next, revision: old.revision + 1 }); return true; },
+    log: async (id, kind, operationId, payload) => { logs.push({ kind, operationId, payload }); },
+    leaderboard: async () => [],
+  };
+  const FakeDate = class extends Date { constructor(...a) { super(...(a.length ? a : [nowFn()])); } static now() { return nowFn(); } };
+  const load = loader({
+    'repositories/cardGame.repository.ts': { cardGameRepository: repository },
+    'repositories/friendSafety.repository.ts': { friendBlockRepository: { blockedIdsFor: async () => new Set() } },
+    'services/profile.service.ts': { profileService: { load: async () => new Map() }, profileOf: () => null },
+  }, { Date: FakeDate });
+  const service = load('services/cardGame.service.ts').cardGameService;
+  const engine = base('services/cardGame/engine/engine.ts');
+  const op = (extra = {}) => ({ operationId: randomUUID(), expectedRevision: stored?.revision ?? 0, ...extra });
+  return { service, engine, op, get: () => stored, set: fn => { fn(stored); }, logs };
+}
+const code = (c) => (e) => { assert.equal(e.code, c, e.message); return true; };
+
+test('state creates the player lazily and hides nothing it should show', async () => {
+  const { service, get } = fixture();
+  const s = await service.state(user);
+  assert.equal(s.onboarded, false); assert.equal(s.ember, 0); assert.equal(s.revision, 0);
+  assert.equal(get().revision, 0);
+  assert.equal(s.setVersion, 'core-v4');
+});
+
+test('onboarding grants starter deck, ember and two unopened packs; replay returns the same result; a second onboarding is refused', async () => {
+  const { service, op, get, logs } = fixture();
+  const first = op();
+  const r = await service.onboard(user, first);
+  assert.equal(r.player.onboarded, true);
+  assert.equal(r.player.decks.length, 1); assert.deepEqual(plain(r.player.decks[0].problems), []);
+  assert.equal(r.player.activeDeckId, r.player.decks[0].id);
+  assert.equal(r.result.packs, 2); assert.equal(r.result.packId, 'core'); assert.deepEqual(plain(r.player.packs), { core: 2 });
+  assert.equal(r.player.ember, 300);
+  assert.equal(Object.values(r.player.collection).reduce((s, e) => s + e.copies, 0), 20, 'cards stay inside the packs until opened');
+  assert.equal(r.player.daily.quests.length, 3);
+  assert.equal(get().revision, 1);
+  const again = await service.onboard(user, first);
+  assert.deepEqual(plain(again.result), plain(r.result), 'replay returns the stored result');
+  assert.equal(get().revision, 1, 'replay writes nothing');
+  await assert.rejects(service.onboard(user, { ...first, expectedRevision: 1, operationId: randomUUID() }), code('CARD_ALREADY_ONBOARDED'));
+  await assert.rejects(service.onboard(user, { operationId: first.operationId, expectedRevision: 5 }), code('CONFLICT'), 'same operation id with a different fingerprint');
+  assert.equal(logs.filter(l => l.kind === 'onboard').length, 1);
+});
+
+test('revision fence: a stale expectedRevision is rejected without side effects', async () => {
+  const { service, op, get } = fixture();
+  await service.onboard(user, op());
+  const stale = { operationId: randomUUID(), expectedRevision: 0 };
+  await assert.rejects(service.claimLogin(user, stale), code('CARD_STATE_CHANGED'));
+  assert.equal(get().daily.loginClaimed, false);
+  const fresh = await service.claimLogin(user, op());
+  assert.equal(fresh.player.ember, 340); assert.equal(fresh.result.ember, 40);
+  await assert.rejects(service.claimLogin(user, op()), code('CARD_ALREADY_CLAIMED'));
+});
+
+test('everything but state and onboarding requires onboarding', async () => {
+  const { service, op } = fixture();
+  await service.state(user);
+  await assert.rejects(service.claimLogin(user, op()), code('CARD_NOT_ONBOARDED'));
+  await assert.rejects(service.buyPacks(user, op(), 'core', 1), code('CARD_NOT_ONBOARDED'));
+  await assert.rejects(service.openPack(user, op(), 'core'), code('CARD_NOT_ONBOARDED'));
+  await assert.rejects(service.startMatch(user, op(), 'easy'), code('CARD_NOT_ONBOARDED'));
+});
+
+test('packs and upgrades through the service are idempotent and logged', async () => {
+  const { service, op, get, set, logs } = fixture();
+  await service.onboard(user, op());
+  const buy = op();
+  const b = await service.buyPacks(user, buy, 'ember', 1);
+  assert.equal(b.player.ember, 300 - 130); assert.deepEqual(plain(b.player.packs), { core: 2, ember: 1 });
+  const buyReplay = await service.buyPacks(user, buy, 'ember', 1);
+  assert.deepEqual(plain(buyReplay.result), plain(b.result)); assert.equal(buyReplay.player.ember, 170, 'replay charges nothing');
+  await assert.rejects(service.buyPacks(user, op(), 'core', 10), code('CARD_INSUFFICIENT_EMBER'));
+  const open = op();
+  const r = await service.openPack(user, open, 'ember');
+  assert.equal(r.result.cards.length, 5); assert.equal(r.result.remaining, 0); assert(r.result.cards.every(c => c.rarity));
+  assert.deepEqual(plain(r.player.packs), { core: 2 });
+  const replay = await service.openPack(user, open, 'ember');
+  assert.deepEqual(plain(replay.result), plain(r.result), 'replay returns the same five cards');
+  assert.equal(replay.player.stats.packsOpened, 1);
+  await assert.rejects(service.openPack(user, op(), 'ember'), code('CARD_NO_PACK'));
+  await service.openPack(user, op(), 'core'); await service.openPack(user, op(), 'core');
+  const one = [1, 0, 0, 0, 0, 0, 0, 0, 0], two = [2, 0, 0, 0, 0, 0, 0, 0, 0];
+  assert.deepEqual(plain(get().packs), {});  set(p => { p.collection.c001 = { byLevel: [...one] }; }); // packs may have added copies: pin a single copy
+  const quote = await service.upgradeQuote(user, 'c001');
+  assert.equal(quote.chance, undefined, 'odds never leave the server'); assert.equal(quote.nextLevel, 1); assert.equal(quote.failFloor, 0); assert.equal(quote.materials, 0, 'one copy is the main card, nothing to eat');
+  assert.equal(quote.canAfford, false);
+  await assert.rejects(service.upgrade(user, op(), 'c001'), code('CARD_UPGRADE_BLOCKED'));
+  // One single copy still backs the starter deck's two slots.
+  assert.deepEqual(plain(get().decks[0].cardIds.filter(id => id === 'c001')).length, 2); assert.deepEqual(plain((await service.state(user)).decks[0].problems), []);
+  // Give the player a second +0 copy, then the merge goes through; the main copy is chosen by level.
+  set(p => { p.collection.c001 = { byLevel: [...two] }; });
+  await assert.rejects(service.upgrade(user, op(), 'c001', 3), code('CARD_UPGRADE_BLOCKED'));
+  const up = await service.upgrade(user, op(), 'c001', 0);
+  assert.equal(up.result.chance, undefined); assert.equal(up.result.roll, undefined); assert.deepEqual(plain(up.player.collection.c001.byLevel.slice(0, 2)), up.result.success ? [0, 1] : [1, 0], '+1 can miss (95%); a miss at +0 stays at base'); assert.equal(up.player.collection.c001.copies, 1, 'the +0 material is consumed either way'); assert.equal(typeof logs.find(l => l.kind === 'upgrade').payload.roll, 'number', 'the roll is logged server-side');
+  assert.equal(logs.find(l => l.kind === 'upgrade').payload.fromLevel, 0);
+  assert.equal(logs.filter(l => l.kind === 'pack').length, 4); assert.equal(logs.filter(l => l.kind === 'upgrade').length, 1);
+  assert.equal(get().receipts.length, 6);
+});
+
+test('decks: save drafts, reject unowned cards, limit five, activate and delete', async () => {
+  const { service, op } = fixture();
+  await service.onboard(user, op());
+  const id = randomUUID();
+  const draft = await service.saveDeck(user, op(), id, 'Thử', ['c001', 'c002']);
+  assert.match(draft.result.problems[0], /đúng 20 lá/);
+  assert.equal(draft.player.decks.length, 2);
+  await assert.rejects(service.saveDeck(user, op(), id, 'Thử', ['c046']), code('CARD_DECK_INVALID'));
+  await assert.rejects(service.saveDeck(user, op(), id, 'Thử', ['c001', 'c001', 'c001']), code('CARD_DECK_INVALID'));
+  await assert.rejects(service.startMatch(user, op(), 'easy', id), code('CARD_DECK_INVALID'), 'drafts cannot start a match');
+  for (let i = 0; i < 3; i++) await service.saveDeck(user, op(), randomUUID(), `Bộ ${i}`, []);
+  await assert.rejects(service.saveDeck(user, op(), randomUUID(), 'Bộ 6', []), code('CARD_DECK_LIMIT'));
+  const activated = await service.activateDeck(user, op(), id);
+  assert.equal(activated.player.activeDeckId, id);
+  const deleted = await service.deleteDeck(user, op(), id);
+  assert.notEqual(deleted.player.activeDeckId, id);
+  assert.equal(deleted.player.decks.length, 4);
+  await assert.rejects(service.deleteDeck(user, op(), id), code('NOT_FOUND'));
+});
+
+async function playOut(service, engine, op, get, pick) {
+  let guard = 0, last = null;
+  while (get().match.status === 'active' && guard++ < 400) {
+    const view = (await service.state(user)).match;
+    assert.equal(view.whoseTurn, 'player', 'the service always returns on the player turn');
+    const legal = view.legal;
+    const action = pick(legal, view);
+    last = await service.action(user, op({ matchId: view.id }), action);
+    assert.equal(last.player.match.ai.hand, undefined);
+    assert(Array.isArray(last.result.events) && last.result.events.length > 0, 'actions always report events');
+  }
+  return last;
+}
+const aggressive = (legal) => {
+  if (legal.playable.length) { const i = legal.playable[0]; const t = legal.targets[i]; return { type: 'play', handIndex: i, position: 'attack', ...(t ? { targetId: t.includes('h:ai') ? 'h:ai' : t[0] } : {}) }; }
+  if (legal.positions.length) return { type: 'position', iid: legal.positions[0] };
+  const attackers = Object.entries(legal.attackers);
+  if (attackers.length) { const [iid, targets] = attackers[0]; return { type: 'attack', attackerIid: Number(iid), targetId: targets.includes('h:ai') ? 'h:ai' : targets[0] }; }
+  return { type: 'endTurn' };
+};
+
+test('a full match through the service: start, actions, AI replies, settlement and reward', async () => {
+  const { service, engine, op, get, logs } = fixture();
+  await service.onboard(user, op());
+  const emberBefore = get().ember;
+  const start = await service.startMatch(user, op(), 'easy');
+  assert.equal(start.player.match.status, 'active');
+  assert.equal(start.player.match.whoseTurn, 'player');
+  assert(start.result.events.length > 0);
+  await assert.rejects(service.startMatch(user, op(), 'easy'), code('CARD_MATCH_ACTIVE'));
+  await assert.rejects(service.action(user, op({ matchId: randomUUID() }), { type: 'endTurn' }), code('CARD_STATE_CHANGED'));
+  await assert.rejects(service.action(user, op({ matchId: start.result.matchId }), { type: 'attack', attackerIid: 999, targetId: 'h:ai' }), code('CARD_ILLEGAL_ACTION'));
+  const last = await playOut(service, engine, op, get, aggressive);
+  const match = get().match;
+  assert(['won', 'lost', 'draw'].includes(match.status), match.status);
+  assert(last.result.reward, 'the final action carries the reward');
+  assert.equal(last.result.reward.outcome, match.status);
+  const expected = match.status === 'won' ? 30 + 100 : 10;
+  assert.equal(get().ember, emberBefore + expected);
+  assert.equal(logs.filter(l => l.kind === 'matchEnd').length, 1);
+  assert.equal(match.endedAt !== null, true);
+  await assert.rejects(service.action(user, op({ matchId: match.id }), { type: 'endTurn' }), code('CARD_MATCH_OVER'));
+  const next = await service.startMatch(user, op(), 'normal');
+  assert.equal(next.player.match.status, 'active', 'a finished match does not block the next one');
+});
+
+test('concede pays nothing and idle matches expire on the next read', async () => {
+  let now = Date.UTC(2026, 0, 10, 3, 0);
+  const { service, op, get } = fixture(() => now);
+  await service.onboard(user, op());
+  const start = await service.startMatch(user, op(), 'hard');
+  const ember = get().ember;
+  const c = await service.action(user, op({ matchId: start.result.matchId }), { type: 'concede' });
+  assert.equal(c.player.match.status, 'conceded'); assert.equal(c.result.reward.ember, 0); assert.equal(get().ember, ember);
+  assert.equal(get().stats.conceded, 1);
+  await service.startMatch(user, op(), 'easy');
+  now += 31 * 60_000;
+  const s = await service.state(user);
+  assert.equal(s.match.status, 'expired');
+  assert.equal(get().ember, ember, 'expiry pays nothing');
+  assert.equal(get().stats.losses, 0);
+  const again = await service.startMatch(user, op(), 'easy');
+  assert.equal(again.player.match.status, 'active');
+});
+
+test('the daily block resets with the Vietnam day and quests can be claimed', async () => {
+  let now = Date.UTC(2026, 0, 10, 16, 0); // 23:00 in Vietnam
+  const { service, op, get, set } = fixture(() => now);
+  await service.onboard(user, op());
+  await service.claimLogin(user, op());
+  assert.equal(get().daily.dayKey, '2026-01-10');
+  set(p => { p.daily.quests[0].progress = p.daily.quests[0].target; });
+  const q = await service.claimQuest(user, op(), get().daily.quests[0].id);
+  assert.equal(q.result.ember, 30);
+  await assert.rejects(service.claimQuest(user, op(), get().daily.quests[0].id), code('CARD_ALREADY_CLAIMED'));
+  now += 2 * 3600_000; // 01:00 next day
+  const s = await service.state(user);
+  assert.equal(s.daily.dayKey, '2026-01-11'); assert.equal(s.daily.loginClaimed, false);
+  assert.equal(s.daily.quests.every(x => x.progress === 0 && !x.claimed), true);
+  assert.equal(s.daily.resetsAt, Date.UTC(2026, 0, 11, 17, 0));
+});
+
+test('v5 collection migration: an old shared level is kept on every copy, decks play the best copies, nothing is lost', async () => {
+  const { service, op, get, set } = fixture();
+  await service.onboard(user, op());
+  set(p => { p.ruleVersion = 4; p.collection.c001 = { copies: 3, level: 2, pity: 0 }; p.collection.c002 = { copies: 2, level: 0, pity: 0 }; });
+  const s = await service.state(user);
+  assert.deepEqual(plain(s.collection.c001), { copies: 3, byLevel: [0, 0, 3, 0, 0, 0, 0, 0, 0] });
+  assert.deepEqual(plain(get().collection.c001), { byLevel: [0, 0, 3, 0, 0, 0, 0, 0, 0] }, 'stored in the new shape');
+  assert.equal(get().ruleVersion, s.ruleVersion);
+  const start = await service.startMatch(user, op(), 'easy');
+  const levels = [...start.player.match.player.hand, ...get().match.player.deck].filter(c => c.cardId === 'c001').map(c => c.level);
+  assert.deepEqual(levels, [2, 2], 'every deck slot plays the best level you own');
+});
+test('rule change: a player stored under an older rule set with an old-shape match reads fine; the match is dropped without reward', async () => {
+  const { service, op, get, set } = fixture();
+  await service.onboard(user, op());
+  const start = await service.startMatch(user, op(), 'easy');
+  assert.equal(start.player.match.ruleVersion, undefined, 'the view does not need to expose it');
+  assert.equal(typeof get().match.ruleVersion, 'number');
+  const ember = get().ember;
+  // Simulate what production had: rule 1 player, minions without keywords, no 	raps, no match rule stamp.
+  set(p => {
+    p.ruleVersion = 1;
+    delete p.match.ruleVersion;
+    p.match.player.board = [{ iid: 1, cardId: 'c001', attack: 2, health: 3, maxHealth: 3 }];
+    delete p.match.player.traps; delete p.match.ai.traps;
+  });
+  const s = await service.state(user);
+  assert.equal(s.ruleVersion, get().ruleVersion);
+  assert.equal(s.match, null, 'the foreign match is gone');
+  assert.equal(get().ember, ember, 'nothing paid');
+  assert.equal(get().stats.losses + get().stats.conceded, 0);
+  const again = await service.startMatch(user, op(), 'easy');
+  assert.equal(again.player.match.status, 'active');
+  // A finished match from another rule set is dropped too, and the view survives an old-shape board on a current-rule player.
+  set(p => { p.match.ruleVersion = 3; });
+  assert.equal((await service.state(user)).match, null);
+});

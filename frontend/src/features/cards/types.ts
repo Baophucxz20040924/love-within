@@ -1,0 +1,94 @@
+export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
+export type Keyword = 'taunt' | 'rush' | 'charge' | 'lifesteal' | 'shield' | 'poison' | 'stealth' | 'windfury' | 'spellPower';
+export type Theme = 'harbor' | 'alley' | 'lantern' | 'ember' | 'mist';
+export type Condition = 'combo' | 'heroBelowHalf' | 'enemyBoardEmpty' | 'friendlyTaunt' | 'enemyHas3' | 'handEmpty';
+export type Difficulty = 'easy' | 'normal' | 'hard';
+export type Side = 'player' | 'ai';
+export type Position = 'attack' | 'defense';
+export type TrapTrigger = 'enemyAttack' | 'enemySummon' | 'enemySpell' | 'allyDestroyed';
+export type Effect = (
+  | { k: 'damage'; target: string; n: number }
+  | { k: 'randomDamage'; n: number }
+  | { k: 'heal'; target: string; n: number }
+  | { k: 'draw'; n: number }
+  | { k: 'discard'; side: 'self' | 'enemy'; n: number }
+  | { k: 'buff'; target: string; attack: number; health: number }
+  | { k: 'grant'; target: string; keyword: Keyword }
+  | { k: 'silence'; target: string }
+  | { k: 'summon'; cardId: string; count: number }
+  | { k: 'summonCopy'; target: string }
+  | { k: 'transform'; target: string; cardId: string }
+  | { k: 'swapStats'; target: string }
+  | { k: 'destroy'; target: string }
+  | { k: 'freeze'; target: string }
+  | { k: 'shield'; target: string }
+  | { k: 'gainMana'; n: number }) & { if?: Condition };
+export interface CardDef {
+  id: string; name: string; theme: Theme; type: 'minion' | 'spell' | 'trap'; rarity: Rarity; cost: number; attack?: number; health?: number;
+  keywords?: Keyword[]; effects?: Effect[]; onDeath?: Effect[]; onTurnEnd?: Effect[]; trigger?: TrapTrigger; targetFilter?: { minAttack?: number; maxAttack?: number; damaged?: boolean };
+  text: string; art: string; token?: boolean;
+}
+/** No odds here: like FIFA Online, the server keeps the numbers. ailFloor = lowest level a miss can land on. */
+export interface UpgradeStep { to: number; ember: number; copies: Record<Rarity, number>; failFloor: number; canStay: boolean }
+export interface QuestDef { id: string; kind: string; target: number; text: string }
+export interface PackDef { id: string; name: string; tagline: string; colors: [string, string]; art: string; price: number; price10: number; theme: Theme | null; slots: Partial<Record<Rarity, number>>[]; legendaryPity: number; set: string; poolSize: number }
+export interface Catalog {
+  setVersion: string;
+  cards: CardDef[];
+  themes: Record<Theme, { label: string; blurb: string }>;
+  packs: PackDef[];
+  trapTriggers: Record<TrapTrigger, { label: string; help: string }>;
+  aiDecks: Record<Difficulty, { name: string; theme: string }[]>;
+  upgradeSteps: UpgradeStep[];
+  rewards: { onboardingEmber: number; onboardingPacks: number; dailyLogin: number; winBase: number; fullRewardWinsPerDay: number; winReduced: number; loss: number; draw: number; lossRewardsPerDay: number; firstWinPerDifficulty: number; quest: number; questsPerDay: number };
+  rules: { heroHp: number; deckSize: number; maxDecks: number; deckNameMax: number; handMax: number; manaMax: number; boardMax: number; trapMax: number; turnsPerSide: number; idleTimeoutMs: number; maxLevel: number };
+  difficulties: Record<Difficulty, { label: string; description: string; aiLevel: number; rewardMultiplier: number }>;
+  quests: QuestDef[];
+  maxCopiesInDeck: Record<Rarity, number>;
+  /** Total cards of a rarity a deck may hold (epic 4, legendary 2); rarities without a key are uncapped. */
+  maxRarityInDeck: Partial<Record<Rarity, number>>;
+  /** Server copy of the level bonus table; presentation.ts mirrors it and checks the two match in dev builds. */
+  levelBonus: LevelBonus;
+}
+export interface LevelBonus { minion: Record<Rarity, { attack: number; health: number }>; spell: Record<Rarity, number>; cheaperAt: number[] }
+
+/** Every copy has its own level: `byLevel[l]` = copies you own at +l (length maxLevel + 1); `copies` = their sum. */
+export interface CollectionEntry { copies: number; byLevel: number[] }
+export interface Deck { id: string; name: string; cardIds: string[]; updatedAt: string; problems: string[] }
+export interface QuestState { id: string; progress: number; target: number; claimed: boolean }
+export interface CardInstance { iid: number; cardId: string; level: number }
+export interface Minion extends CardInstance { attack: number; health: number; maxHealth: number; keywords: Keyword[]; silenced: boolean; shield: boolean; frozen: boolean; stealth: boolean; attacksLeft: number; summonedTurn: number; position: Position; canSwitch: boolean }
+export interface TrapInstance extends CardInstance { setTurn: number }
+export interface LegalMoves { playable: number[]; targets: Record<number, string[]>; attackers: Record<number, string[]>; positions: number[] }
+export type MatchStatus = 'active' | 'won' | 'lost' | 'draw' | 'conceded' | 'expired';
+export interface MatchView {
+  id: string; difficulty: Difficulty; status: MatchStatus; turn: number; whoseTurn: Side; first: Side; startedAt: string; expiresAt: number; endedAt: string | null;
+  winner: Side | 'draw' | null; endReason: string | null; turnsPerSide: number;
+  player: { hp: number; maxHp: number; mana: number; maxMana: number; deckCount: number; hand: CardInstance[]; board: Minion[]; traps: TrapInstance[]; fatigue: number; turns: number; deckName: string };
+  ai: { hp: number; maxHp: number; mana: number; maxMana: number; deckCount: number; handCount: number; board: Minion[]; trapCount: number; fatigue: number; turns: number; deckName: string };
+  legal: LegalMoves;
+}
+export interface PlayerView {
+  revision: number; serverNow: number; setVersion: string; ruleVersion: number; onboarded: boolean; ember: number;
+  collection: Record<string, CollectionEntry>; packs: Record<string, number>; decks: Deck[]; activeDeckId: string | null;
+  packsSinceLegendary: number; legendaryPityIn: number;
+  stats: { wins: number; losses: number; draws: number; conceded: number; packsOpened: number; packsBought: number; upgradesOk: number; upgradesFail: number; firstWin: Record<Difficulty, boolean> };
+  daily: { dayKey: string; loginClaimed: boolean; fullRewardWins: number; lossRewards: number; quests: QuestState[]; resetsAt: number };
+  match: MatchView | null;
+  recentOperations: string[];
+}
+export interface LogEvent { t: string; text: string; side?: Side; iids?: number[]; hero?: Side; amount?: number; cardId?: string; attack?: number; health?: number; position?: Position }
+export interface PackCard { cardId: string; rarity: Rarity; wasDuplicate: boolean; copies: number }
+export interface BuyResult { packId: string; count: number; emberSpent: number; owned: number }
+export interface OpenResult { packId: string; cards: PackCard[]; packsSinceLegendary: number; remaining: number }
+export interface UpgradeResult { cardId: string; success: boolean; fromLevel: number; level: number; dropped: number; copiesSpent: number; emberSpent: number; copies: number; byLevel: number[]; invalidDeckIds: string[] }
+export interface MatchReward { ember: number; firstWinBonus: number; reducedRate: boolean; outcome: MatchStatus }
+export interface MatchResult { matchId?: string; events: LogEvent[]; reward: MatchReward | null }
+export interface WriteResult<T> { player: PlayerView; result: T }
+export type Action =
+  | { type: 'play'; handIndex: number; targetId?: string; position?: Position }
+  | { type: 'attack'; attackerIid: number; targetId: string }
+  | { type: 'position'; iid: number }
+  | { type: 'endTurn' }
+  | { type: 'concede' };
+export interface Board { items: { player: { id: string; displayName: string; avatarUrl: string | null }; wins: number; packs: number; rank: number }[]; nextCursor: string | null }

@@ -1,0 +1,158 @@
+import type { CardDef, Catalog, CollectionEntry, Difficulty, Keyword, LevelBonus, Rarity, Theme } from './types';
+
+export const RARITY_LABEL: Record<Rarity, string> = { common: 'Thường', rare: 'Hiếm', epic: 'Sử thi', legendary: 'Huyền thoại' };
+export const RARITY_ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
+export const THEME_ORDER: Theme[] = ['harbor', 'alley', 'lantern', 'ember', 'mist'];
+export const THEME_LABEL: Record<Theme, string> = { harbor: 'Bến tàu', alley: 'Hẻm tối', lantern: 'Đèn lồng', ember: 'Than hồng', mist: 'Sương mù' };
+export const KEYWORD_LABEL: Record<Keyword, string> = { taunt: 'Chắn', rush: 'Xông', charge: 'Lao', lifesteal: 'Hút máu', shield: 'Khiên', poison: 'Độc', stealth: 'Ẩn thân', windfury: 'Song kích', spellPower: 'Phép mạnh' };
+export const KEYWORD_HELP: Record<Keyword, string> = {
+  taunt: 'Đối thủ phải tấn công lá này trước khi đánh lá khác hoặc tướng.',
+  rush: 'Đánh ngay lượt vào sân, nhưng chỉ đánh sinh vật.',
+  charge: 'Đánh ngay lượt vào sân, kể cả tướng.',
+  lifesteal: 'Gây bao nhiêu sát thương thì hồi cho tướng của bạn bấy nhiêu.',
+  shield: 'Chặn toàn bộ sát thương của một lần bị đánh.',
+  poison: 'Sinh vật bị lá này gây sát thương sẽ chết.',
+  stealth: 'Không thể bị chọn làm mục tiêu cho đến khi tấn công.',
+  windfury: 'Có thể tấn công hai lần mỗi lượt.',
+  spellPower: 'Mỗi lá Phép mạnh của bạn trên sân cộng +10 sát thương cho phép bạn dùng.',
+};
+/** Short glyphs for the tiny badge row on board minions. */
+export const KEYWORD_BADGE: Record<Keyword, string> = { taunt: '🛡', rush: '»', charge: '⚡', lifesteal: '💗', shield: '🔰', poison: '☠', stealth: '👁', windfury: '🌀', spellPower: '✨' };
+export const DIFFICULTY_ICON: Record<Difficulty, string> = { easy: '🌙', normal: '⚓', hard: '🔥' };
+export const EMBER = '🔥';
+/** Rule words used in card text that deserve a one-line explanation in the detail sheet. */
+export const RULE_TERMS: { match: RegExp; label: string; help: string }[] = [
+  { match: /Combo/, label: 'Combo', help: 'Chỉ có hiệu lực nếu lượt này bạn đã chơi một lá khác trước đó.' },
+  { match: /Cuối lượt của bạn/, label: 'Cuối lượt', help: 'Kích hoạt khi bạn bấm Kết thúc lượt, trước khi AI đi. Lá bị Im lặng không kích hoạt.' },
+  { match: /Khi chết/, label: 'Khi chết', help: 'Kích hoạt khi lá này rời sân vì hết máu hoặc bị tiêu diệt.' },
+  { match: /mất hết từ khóa/, label: 'Im lặng', help: 'Xóa mọi từ khóa, Khiên, Ẩn thân và tắt hiệu ứng Khi chết / Cuối lượt của mục tiêu.' },
+  { match: /chia ngẫu nhiên/, label: 'Chia ngẫu nhiên', help: 'Từng điểm sát thương rơi ngẫu nhiên vào tướng địch hoặc sinh vật địch còn sống.' },
+  { match: /biến .* thành/i, label: 'Biến hình', help: 'Lá bị biến mất hẳn các chỉ số và hiệu ứng cũ, giữ nguyên vị trí trên sân.' },
+  { match: /bản sao/, label: 'Bản sao', help: 'Sao chép chỉ số hiện tại và từ khóa; không kích hoạt lại hiệu ứng Khi vào sân.' },
+];
+
+/**
+ * Mirrors backend config/cardGame/rules.ts (v5). Rarer cards gain more per level; spells/traps with numbers grow every
+ * number; every other spell/trap gets cheaper. useCatalog() logs an error in dev builds if this drifts from catalog.levelBonus.
+ */
+export const MAX_LEVEL = 8;
+export const LEVEL_BONUS: LevelBonus = {
+  minion: { common: { attack: 1, health: 2 }, rare: { attack: 2, health: 3 }, epic: { attack: 3, health: 4 }, legendary: { attack: 4, health: 5 } },
+  spell: { common: 2, rare: 3, epic: 4, legendary: 5 },
+  cheaperAt: [4, 8],
+};
+const clampLevel = (level: number) => Math.max(0, Math.min(MAX_LEVEL, Math.floor(level)));
+export function minionBonus(level: number, rarity: Rarity): { attack: number; health: number } {
+  const l = clampLevel(level), per = LEVEL_BONUS.minion[rarity];
+  return { attack: l * per.attack, health: l * per.health };
+}
+export function spellBonus(level: number, rarity: Rarity): number {
+  return clampLevel(level) * LEVEL_BONUS.spell[rarity];
+}
+export type UpgradeKind = 'stats' | 'numbers' | 'cost';
+const NUMBER_EFFECTS: ReadonlySet<string> = new Set(['damage', 'randomDamage', 'heal', 'buff']);
+export function upgradeKind(def: CardDef): UpgradeKind {
+  if (def.type === 'minion') return 'stats';
+  return (def.effects ?? []).some(effect => NUMBER_EFFECTS.has(effect.k)) ? 'numbers' : 'cost';
+}
+export function costReduction(level: number): number {
+  return LEVEL_BONUS.cheaperAt.filter(at => clampLevel(level) >= at).length;
+}
+export function cardCost(def: CardDef, level: number): number {
+  return upgradeKind(def) === 'cost' ? Math.max(0, def.cost - costReduction(level)) : def.cost;
+}
+export function scaledStats(def: CardDef, level: number): { attack: number; health: number } {
+  const bonus = minionBonus(level, def.rarity);
+  return { attack: (def.attack ?? 0) + bonus.attack, health: (def.health ?? 0) + bonus.health };
+}
+/** Badge text: empty at +0. */
+export const levelLabel = (level: number) => (level > 0 ? `+${level}` : '');
+/** Always shows the level, +0 included. */
+export const plusLevel = (level: number) => `+${level}`;
+/** What leveling gives this card, as a short sentence: "Mỗi cấp +1 công / +2 máu", "Rẻ hơn 1 mana ở +4 và +8". */
+export function levelPerk(def: CardDef): string {
+  const kind = upgradeKind(def);
+  if (kind === 'stats') { const per = LEVEL_BONUS.minion[def.rarity]; return `Mỗi cấp +${per.attack} công / +${per.health} máu`; }
+  if (kind === 'numbers') return `Mỗi cấp +${LEVEL_BONUS.spell[def.rarity]} vào mọi số`;
+  return `Rẻ hơn 1 mana ở ${LEVEL_BONUS.cheaperAt.map(plusLevel).join(' và ')}`;
+}
+/** The card at a level, in a few characters: "22/59", "+6 vào các số", "2 mana". */
+export function levelSummary(def: CardDef, level: number): string {
+  const kind = upgradeKind(def);
+  if (kind === 'stats') { const s = scaledStats(def, level); return `${s.attack}/${s.health}`; }
+  if (kind === 'numbers') return level > 0 ? `+${spellBonus(level, def.rarity)} vào các số` : 'số gốc';
+  return `${cardCost(def, level)} mana`;
+}
+
+// ------------------------------------------------------------------ copies and merging ("ghép thẻ")
+
+export const copiesOf = (entry?: CollectionEntry) => entry?.copies ?? 0;
+export function bestLevel(entry?: CollectionEntry): number {
+  const byLevel = entry?.byLevel ?? [];
+  for (let level = byLevel.length - 1; level >= 0; level--) if ((byLevel[level] ?? 0) > 0) return level;
+  return 0;
+}
+/** Copies grouped by level, highest first: [{ level: 2, count: 1 }, { level: 0, count: 2 }]. */
+export function levelGroups(entry?: CollectionEntry): { level: number; count: number }[] {
+  return (entry?.byLevel ?? []).map((count, level) => ({ level, count })).filter(g => g.count > 0).reverse();
+}
+/** Decks that contain this card at least once. */
+export function decksUsing(decks: { cardIds: string[] }[], cardId: string): number {
+  return decks.filter(deck => deck.cardIds.includes(cardId)).length;
+}
+
+// ------------------------------------------------------------------ deck rules (mirror of services/cardGame/economy.ts deckProblems)
+
+/** How many copies of this card the deck may hold: the rarity limit as soon as you own one copy, else 0. */
+export function deckLimit(catalog: Catalog, def: CardDef, entry: CollectionEntry | undefined): number {
+  return copiesOf(entry) > 0 ? catalog.maxCopiesInDeck[def.rarity] : 0;
+}
+/** Total cards of a rarity a deck may hold, or Infinity when that rarity has no cap. */
+export function rarityCap(catalog: Catalog, rarity: Rarity): number {
+  return catalog.maxRarityInDeck[rarity] ?? Infinity;
+}
+
+export interface UpgradeQuote { level: number; nextLevel: number | null; needed: number; materials: number; failFloor: number; canStay: boolean; reason: string | null }
+/**
+ * Mirrors services/cardGame/economy.ts upgradeQuote: main copy at `level` + one +0 copy of the same card.
+ * Decks only need one owned copy and the main copy always stays, so every other +0 copy is usable material.
+ */
+export function upgradeQuote(catalog: Catalog, def: CardDef, entry: CollectionEntry | undefined, level: number, ember = 0): UpgradeQuote {
+  const byLevel = entry?.byLevel ?? [], copies = entry?.copies ?? 0;
+  const stuck = (reason: string): UpgradeQuote => ({ level, nextLevel: null, needed: 1, materials: 0, failFloor: level, canStay: true, reason });
+  if (!copies) return stuck('Bạn chưa sở hữu lá này.');
+  if (!((byLevel[level] ?? 0) > 0)) return stuck(`Bạn không có thẻ ${def.name} ${plusLevel(level)}.`);
+  const step = catalog.upgradeSteps[level];
+  if (!step || level >= catalog.rules.maxLevel) return stuck(`${def.name} ${plusLevel(level)} đã đạt cấp tối đa.`);
+  const needed = step.copies[def.rarity];
+  const materials = Math.max(0, (byLevel[0] ?? 0) - (level === 0 ? 1 : 0));
+  let reason: string | null = null;
+  if (materials < needed) reason = `Cần ${needed} thẻ ${def.name} +0 làm nguyên liệu. Mở pack để có thêm.`;
+  else if (ember < step.ember) reason = `Cần ${step.ember} Ember, bạn còn ${ember}.`;
+  return { level, nextLevel: step.to, needed, materials, failFloor: step.failFloor, canStay: step.canStay, reason };
+}
+/** The copy the bench starts on: the best copy that can merge now, else the best copy below max. Same rule as the server. */
+export function defaultMainLevel(catalog: Catalog, def: CardDef, entry: CollectionEntry | undefined): number {
+  const levels = levelGroups(entry).map(g => g.level);
+  return levels.find(level => upgradeQuote(catalog, def, entry, level, Infinity).reason === null)
+    ?? levels.find(level => level < catalog.rules.maxLevel) ?? levels[0] ?? 0;
+}
+/** True when some copy of this card can merge right now. */
+export function canMerge(catalog: Catalog, def: CardDef, entry: CollectionEntry | undefined, ember = 0): boolean {
+  return levelGroups(entry).some(g => upgradeQuote(catalog, def, entry, g.level, ember).reason === null);
+}
+/** Short label of what a miss does to the main copy, without any number for the odds. */
+export function missShort(level: number, quote: Pick<UpgradeQuote, 'failFloor' | 'canStay'>): string {
+  if (quote.failFloor >= level) return `Giữ ${plusLevel(level)}`;
+  const range = quote.failFloor === level - 1 ? plusLevel(level - 1) : `${plusLevel(quote.failFloor)}…${plusLevel(level - 1)}`;
+  return quote.canStay ? `Giữ ${plusLevel(level)} hoặc rớt về ${range}` : `Rớt về ${range}`;
+}
+/** One sentence on what a miss does, for the bench and the detail sheet. */
+export function missText(level: number, quote: Pick<UpgradeQuote, 'failFloor' | 'canStay'>): string {
+  return `Hụt: mất thẻ nguyên liệu, thẻ chính ${missShort(level, quote).toLowerCase()}.`;
+}
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 60_000));
+  const h = Math.floor(total / 60), m = total % 60;
+  return h > 0 ? `${h} giờ ${m} phút` : `${m} phút`;
+}
