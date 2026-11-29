@@ -4,9 +4,9 @@ import type { CardDef, Rarity } from './cards.js';
  * Battle constants for Ember Duel. Changing a value that alters outcomes bumps RULE_VERSION.
  * v4: stats in tens, +8 upgrades. v5: every copy has its own level (merge two copies), rarity-scaled level bonus,
  * spells/traps without numbers get cheaper. v6: one owned copy lets a deck run the full copy limit, every copy plays at the
- * best level you own, and decks hold at most 4 epic + 2 legendary cards.
+ * best level you own, and decks hold at most 4 epic + 2 legendary cards. v7: unbounded mana pool with threshold bonuses.
  */
-export const RULE_VERSION = 6;
+export const RULE_VERSION = 7;
 /** Every attack/health/damage number is a multiple of this; upgrades add small flat amounts on top. */
 export const STAT_SCALE = 10;
 
@@ -19,8 +19,8 @@ export const RULES = {
   secondPlayerBonusCards: 1,
   drawPerTurn: 1,
   handMax: 7,
-  manaStart: 1,
-  manaMax: 8,
+  /** Fixed mana added at the start of every own turn in v7. */
+  manaPerTurn: 3,
   boardMax: 5,
   /** Face-down traps per side. */
   trapMax: 2,
@@ -29,6 +29,17 @@ export const RULES = {
   idleTimeoutMs: 30 * 60_000,
   maxLevel: 8,
 } as const;
+
+/** Highest bonus awarded from mana held before the new turn starts. */
+export function manaThresholdBonus(preTurnMana: number): number {
+  if (!Number.isSafeInteger(preTurnMana) || preTurnMana < 0) throw new Error('Mana must be a non-negative safe integer.');
+  if (preTurnMana > 25) return 5;
+  if (preTurnMana > 20) return 4;
+  if (preTurnMana > 15) return 3;
+  if (preTurnMana > 10) return 2;
+  if (preTurnMana > 5) return 1;
+  return 0;
+}
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export const DIFFICULTIES: Difficulty[] = ['easy', 'normal', 'hard'];

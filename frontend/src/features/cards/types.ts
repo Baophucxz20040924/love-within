@@ -41,7 +41,7 @@ export interface Catalog {
   aiDecks: Record<Difficulty, { name: string; theme: string }[]>;
   upgradeSteps: UpgradeStep[];
   rewards: { onboardingEmber: number; onboardingPacks: number; dailyLogin: number; winBase: number; fullRewardWinsPerDay: number; winReduced: number; loss: number; draw: number; lossRewardsPerDay: number; firstWinPerDifficulty: number; quest: number; questsPerDay: number };
-  rules: { heroHp: number; deckSize: number; maxDecks: number; deckNameMax: number; handMax: number; manaMax: number; boardMax: number; trapMax: number; turnsPerSide: number; idleTimeoutMs: number; maxLevel: number };
+  rules: { heroHp: number; deckSize: number; maxDecks: number; deckNameMax: number; handMax: number; manaPerTurn: number; boardMax: number; trapMax: number; turnsPerSide: number; idleTimeoutMs: number; maxLevel: number };
   difficulties: Record<Difficulty, { label: string; description: string; aiLevel: number; rewardMultiplier: number }>;
   quests: QuestDef[];
   maxCopiesInDeck: Record<Rarity, number>;
@@ -64,8 +64,8 @@ export type MatchStatus = 'active' | 'won' | 'lost' | 'draw' | 'conceded' | 'exp
 export interface MatchView {
   id: string; difficulty: Difficulty; status: MatchStatus; turn: number; whoseTurn: Side; first: Side; startedAt: string; expiresAt: number; endedAt: string | null;
   winner: Side | 'draw' | null; endReason: string | null; turnsPerSide: number;
-  player: { hp: number; maxHp: number; mana: number; maxMana: number; deckCount: number; hand: CardInstance[]; board: Minion[]; traps: TrapInstance[]; fatigue: number; turns: number; deckName: string };
-  ai: { hp: number; maxHp: number; mana: number; maxMana: number; deckCount: number; handCount: number; board: Minion[]; trapCount: number; fatigue: number; turns: number; deckName: string };
+  player: { hp: number; maxHp: number; mana: number; deckCount: number; hand: CardInstance[]; board: Minion[]; traps: TrapInstance[]; fatigue: number; turns: number; deckName: string };
+  ai: { hp: number; maxHp: number; mana: number; deckCount: number; handCount: number; board: Minion[]; trapCount: number; fatigue: number; turns: number; deckName: string };
   legal: LegalMoves;
 }
 export interface PlayerView {

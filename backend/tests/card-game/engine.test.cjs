@@ -37,7 +37,7 @@ function match(seed, player = starter(), ai = starter(), difficulty = 'normal') 
 function position({ playerBoard = [], aiBoard = [], hand = [], mana = 8, aiHp = HP, playerHp = HP, playerDeck = [], aiHand = [], playerTraps = [], aiTraps = [] } = {}) {
   const s = match(1);
   s.whoseTurn = 'player'; s.status = 'active'; s.turn = 10; s.player.turns = 5; s.ai.turns = 5; s.player.playedThisTurn = 0;
-  s.player.mana = mana; s.player.maxMana = mana; s.ai.hp = aiHp; s.player.hp = playerHp;
+  s.player.mana = mana; s.ai.hp = aiHp; s.player.hp = playerHp;
   const mk = (cardId, extra = {}) => {
     const def = cards.cardDef(cardId), stats = engine.minionStats(def, 0), keywords = [...(def.keywords ?? [])];
     return { iid: s.nextIid++, cardId, level: 0, attack: stats.attack, health: stats.health, maxHealth: stats.health, keywords, silenced: false,
@@ -151,9 +151,24 @@ test('setup: opening hands, first player, mana, 250 hp', () => {
   const second = s.first === 'player' ? 'ai' : 'player';
   assert.equal(s[s.first].hand.length, 3 + 1, 'first player drew the turn card');
   assert.equal(s[second].hand.length, 4);
-  assert.equal(s[s.first].mana, 1); assert.equal(s[s.first].maxMana, 1);
+  assert.equal(s[s.first].mana, 3);
   assert.equal(s.player.hp, 250); assert.equal(s.turn, 1);
   assert.equal(s.player.stats.drawn + s.ai.stats.drawn, 1, 'opening hands do not count toward draw quests');
+});
+
+test('v7 mana thresholds use pre-turn pool and retain unused mana', () => {
+  for (const [pool, expected] of [[0, 3], [5, 3], [6, 4], [10, 4], [11, 5], [15, 5], [16, 6], [20, 6], [21, 7], [25, 7], [26, 8]]) {
+    const s = position({ mana: pool });
+    s.whoseTurn = 'ai'; s.ai.mana = 0; s.player.mana = pool;
+    end(s, 'ai');
+    assert.equal(s.player.mana, pool + expected, `pool ${pool}`);
+  }
+  const s = position({ mana: 6 });
+  s.whoseTurn = 'ai'; s.ai.mana = 0; s.player.mana = 6;
+  end(s, 'ai'); assert.equal(s.player.mana, 10);
+  end(s); assert.equal(s.ai.mana, 3, 'the other side receives its first turn mana');
+  s.player.mana = 6; s.whoseTurn = 'ai'; end(s, 'ai'); assert.equal(s.player.mana, 10, 'unused mana persists and receives the threshold bonus only at turn start');
+  s.whoseTurn = 'player'; end(s, 'player'); assert.equal(s.ai.mana, 6, 'unused mana persists and receives +3 on the next turn');
 });
 
 test('determinism: same seed, same match', () => {
@@ -420,9 +435,9 @@ test('traps: set face-down (cost, max 2), hidden from the enemy, fire once durin
 
 test('turn flow: mana growth, frozen thaw, hand burn, fatigue, turn limit, win/loss/draw/concede', () => {
   const s = position({ playerBoard: [{ id: 'c013', frozen: true, attacksLeft: 0, canSwitch: false }], mana: 3 });
-  s.player.maxMana = 3; s.ai.maxMana = 3; s.ai.deck = []; s.ai.hand = [];
+  s.player.mana = 3; s.ai.mana = 3; s.ai.deck = []; s.ai.hand = [];
   end(s);
-  assert.equal(s.player.board[0].frozen, false); assert.equal(s.whoseTurn, 'ai'); assert.equal(s.ai.maxMana, 4);
+  assert.equal(s.player.board[0].frozen, false); assert.equal(s.whoseTurn, 'ai'); assert.equal(s.ai.mana, 6);
   assert.equal(s.ai.fatigue, 1); assert.equal(s.ai.hp, HP - 1 * SCALE, 'fatigue is scaled too');
   end(s, 'ai');
   assert.equal(s.player.board[0].attacksLeft, 1); assert.equal(s.player.board[0].canSwitch, true);
@@ -464,7 +479,7 @@ function invariants(s) {
   for (const side of ['player', 'ai']) {
     const x = s[side];
     assert(x.board.length <= 5 && x.hand.length <= 7 && x.traps.length <= 2, 'bounds');
-    assert(x.mana >= 0 && x.mana <= 10 && x.maxMana <= 8, 'mana');
+    assert(Number.isSafeInteger(x.mana) && x.mana >= 0, 'unbounded mana');
     for (const mm of x.board) { assert(mm.health > 0, 'dead minion on board'); assert(mm.attack >= 0); assert(['attack', 'defense'].includes(mm.position)); }
   }
   assert(s.turn <= 61, 'turn bound');

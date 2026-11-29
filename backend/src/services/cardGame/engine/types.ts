@@ -20,7 +20,7 @@ export interface Minion extends CardInstance {
   summonedTurn: number;
   /** Yu-Gi-Oh battle position. Defense cannot attack and is compared ATK vs health; attack trades and leaks excess damage. */
   position: Position;
-  /** One manual position change per turn, never on the turn it was summoned or after attacking. */
+  /** One manual position change per turn, never on the turn the monster was summoned or after attacking. */
   canSwitch: boolean;
 }
 /** A face-down trap. The opponent only learns its identity when it fires. */
@@ -29,8 +29,8 @@ export interface SideStats { spellsPlayed: number; minionsPlayed: number; damage
 export interface SideState {
   hp: number;
   maxHp: number;
+  /** Unbounded, non-negative mana pool. v7 adds mana at turn start and never resets it. */
   mana: number;
-  maxMana: number;
   deck: CardInstance[];
   hand: CardInstance[];
   board: Minion[];

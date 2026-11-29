@@ -210,7 +210,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
         </div>
       </header>
 
-      <HeroBar side="ai" name={view.ai.deckName} hp={view.ai.hp} maxHp={view.ai.maxHp} mana={view.ai.mana} maxMana={view.ai.maxMana} hand={view.ai.handCount} deck={view.ai.deckCount} traps={view.ai.trapCount}
+      <HeroBar side="ai" name={view.ai.deckName} hp={view.ai.hp} maxHp={view.ai.maxHp} mana={view.ai.mana} hand={view.ai.handCount} deck={view.ai.deckCount} traps={view.ai.trapCount}
         targetable={targetable('h:ai')} flash={flash?.hero === 'ai' ? flash : null} onClick={() => tapTarget('h:ai')} active={view.whoseTurn === 'ai' && view.status === 'active'}
         hint={selection?.kind === 'minion' && !targetable('h:ai') && enemyVisible > 0 ? 'Còn sinh vật địch: chưa đánh thẳng tướng được' : undefined} />
 
@@ -237,7 +237,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
         canAttack={iid => Boolean(legal.attackers[iid]) && myTurn} onTap={tapOwnMinion} max={catalog.rules.boardMax}
         dropHint={selection?.kind === 'hand' && selectedDef?.type === 'minion' && !legal.targets[selection.index] ? () => playSelected() : undefined} />
 
-      <HeroBar side="player" name={view.player.deckName} hp={view.player.hp} maxHp={view.player.maxHp} mana={view.player.mana} maxMana={view.player.maxMana} deck={view.player.deckCount}
+      <HeroBar side="player" name={view.player.deckName} hp={view.player.hp} maxHp={view.player.maxHp} mana={view.player.mana} deck={view.player.deckCount}
         traps={view.player.traps.length} trapNames={view.player.traps.map(t => def(t.cardId)?.name ?? 'Bẫy')}
         targetable={targetable('h:player')} flash={flash?.hero === 'player' ? flash : null} onClick={() => tapTarget('h:player')} active={myTurn} fatigue={view.player.fatigue} />
 
@@ -313,8 +313,8 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
   );
 }
 
-function HeroBar({ side, name, hp, maxHp, mana, maxMana, hand, deck, traps, trapNames, targetable, flash, onClick, active, fatigue, hint }: {
-  side: 'ai' | 'player'; name: string; hp: number; maxHp: number; mana: number; maxMana: number; hand?: number; deck: number; traps: number; trapNames?: string[]; targetable: boolean;
+function HeroBar({ side, name, hp, maxHp, mana, hand, deck, traps, trapNames, targetable, flash, onClick, active, fatigue, hint }: {
+  side: 'ai' | 'player'; name: string; hp: number; maxHp: number; mana: number; hand?: number; deck: number; traps: number; trapNames?: string[]; targetable: boolean;
   flash: { amount?: number; kind: string } | null; onClick: () => void; active: boolean; fatigue?: number; hint?: string;
 }) {
   const label = side === 'ai' ? 'Tướng AI' : 'Tướng của bạn';
@@ -328,7 +328,7 @@ function HeroBar({ side, name, hp, maxHp, mana, maxMana, hand, deck, traps, trap
         <div className="duel-hero__name"><strong>{label}</strong><span>{name}</span></div>
         <div className="duel-hero__hp" aria-label={`${hp} trên ${maxHp} máu`}><span className="duel-hero__hp-fill" style={{ width: `${Math.max(0, (hp / maxHp) * 100)}%` }} /><b>{hp}</b></div>
         <div className="duel-hero__meta">
-          <span className="duel-hero__mana" aria-label={`${mana} trên ${maxMana} mana`}>{Array.from({ length: Math.max(maxMana, 1) }, (_, i) => <i key={i} className={i < mana ? 'is-full' : ''} />)}<b>{mana}/{maxMana}</b></span>
+          <span className="duel-hero__mana" aria-label={`${mana} mana đang có`}><b>{mana} mana</b></span>
           {hand !== undefined && <span title="Số lá trên tay">Tay {hand}</span>}
           <span title="Số lá còn trong bộ">Bộ {deck}</span>
           <span className={`duel-hero__traps${traps ? ' has-traps' : ''}`} title={trapNames?.length ? `Bẫy đã úp: ${trapNames.join(', ')}` : 'Bẫy úp sấp'}>
@@ -422,7 +422,7 @@ function applyEvent(v: MatchView, e: LogEvent, def: (id: string) => CardDef | un
     return { iid, cardId, level, attack, health, maxHealth: health, keywords: [...(d?.keywords ?? [])], silenced: false, shield: d?.keywords?.includes('shield') ?? false, frozen: false, stealth: d?.keywords?.includes('stealth') ?? false, attacksLeft: 0, summonedTurn: next.turn, position, canSwitch: false };
   };
   switch (e.t) {
-    case 'turn': if (e.side) { next.whoseTurn = e.side; next[e.side].mana = e.amount ?? next[e.side].mana; next[e.side].maxMana = Math.max(next[e.side].maxMana, e.amount ?? 0); if (e.side === 'ai') next.ai.turns += 1; } break;
+    case 'turn': if (e.side) { next.whoseTurn = e.side; next[e.side].mana = e.amount ?? next[e.side].mana; if (e.side === 'ai') next.ai.turns += 1; } break;
     case 'draw': if (e.side === 'ai') { next.ai.handCount += 1; next.ai.deckCount = Math.max(0, next.ai.deckCount - 1); } break;
     case 'burn': if (e.side === 'ai') next.ai.deckCount = Math.max(0, next.ai.deckCount - 1); break;
     case 'fatigue': if (e.hero) next[e.hero].hp -= e.amount ?? 0; break;

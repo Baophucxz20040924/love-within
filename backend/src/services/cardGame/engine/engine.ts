@@ -1,5 +1,5 @@
 import { cardDef, isChosenTarget, needsChosenTarget, type CardDef, type Condition, type Effect, type Keyword, type Target, type TrapTrigger } from '../../../config/cardGame/cards.js';
-import { RULES, RULE_VERSION, STAT_SCALE, cardCost, minionBonus, spellBonus, type Difficulty } from '../../../config/cardGame/rules.js';
+import { RULES, RULE_VERSION, STAT_SCALE, cardCost, manaThresholdBonus, minionBonus, spellBonus, type Difficulty } from '../../../config/cardGame/rules.js';
 import { nextInt, pick, shuffle } from './rng.js';
 import { EngineError, type Action, type CardInstance, type LogEvent, type MatchState, type Minion, type Position, type Side, type SideState, type TargetRef, type TrapInstance } from './types.js';
 
@@ -53,7 +53,7 @@ export interface DeckInput { deckName: string; cards: { cardId: string; level: n
 function newSide(state: MatchState, input: DeckInput): SideState {
   const deck = input.cards.map(card => ({ iid: state.nextIid++, cardId: card.cardId, level: card.level }));
   shuffle(state, deck);
-  return { hp: RULES.heroHp, maxHp: RULES.heroHp, mana: 0, maxMana: 0, deck, hand: [], board: [], traps: [], fatigue: 0, turns: 0, playedThisTurn: 0, deckName: input.deckName,
+  return { hp: RULES.heroHp, maxHp: RULES.heroHp, mana: 0, deck, hand: [], board: [], traps: [], fatigue: 0, turns: 0, playedThisTurn: 0, deckName: input.deckName,
     stats: { spellsPlayed: 0, minionsPlayed: 0, damageDealt: 0, healed: 0, kills: 0, drawn: 0, tauntsPlayed: 0, trapsFired: 0 } };
 }
 export function createMatch(input: { id: string; difficulty: Difficulty; seed: number; now: string; player: DeckInput; ai: DeckInput }): MatchState {
@@ -105,9 +105,11 @@ function startTurn(state: MatchState): void {
   state.turn += 1;
   s.turns += 1;
   s.playedThisTurn = 0;
-  s.maxMana = Math.min(RULES.manaMax, s.maxMana + 1);
-  s.mana = s.maxMana;
+  const preTurnMana = s.mana;
+  const bonus = manaThresholdBonus(preTurnMana);
+  s.mana += RULES.manaPerTurn + bonus;
   for (const m of s.board) { m.attacksLeft = m.frozen ? 0 : attacksPerTurn(m); m.canSwitch = !m.frozen; }
+  log(state, { t: 'mana', side, amount: RULES.manaPerTurn + bonus, text: `Lượt ${s.turns} của ${sideName(side).toLowerCase()}: +${RULES.manaPerTurn} mana${bonus ? ` +${bonus} bonus vì đang giữ ${preTurnMana} mana` : ''}. Còn ${s.mana} mana.` });
   log(state, { t: 'turn', side, amount: s.mana, text: `Lượt ${s.turns} của ${sideName(side).toLowerCase()} · ${s.mana} mana.` });
   for (let i = 0; i < RULES.drawPerTurn; i++) drawCard(state, side);
   checkEnd(state);
