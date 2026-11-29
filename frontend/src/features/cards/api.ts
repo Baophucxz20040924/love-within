@@ -16,7 +16,7 @@ export const cardsApi = {
   claimLogin: (op: Operation) => post<{ ember: number }>('daily/claim-login', op),
   claimQuest: (op: Operation, questId: string) => post<{ ember: number; questId: string }>('daily/claim-quest', { ...op, questId }),
   buyPacks: (op: Operation, packId: string, count: 1 | 10) => post<BuyResult>('packs/buy', { ...op, packId, count }),
-  openPack: (op: Operation, packId: string) => post<OpenResult>('packs/open', { ...op, packId }),
+  openPack: (op: Operation, packId: string, count = 1) => post<OpenResult>('packs/open', { ...op, packId, count }),
   /** Merge: the copy at `level` eats one +0 copy of the same card. */
   upgrade: (op: Operation, cardId: string, level: number) => post<UpgradeResult>('cards/upgrade', { ...op, cardId, level }),
   saveDeck: (op: Operation, deckId: string, name: string, cardIds: string[]) => put<{ deckId: string; problems: string[] }>(`decks/${deckId}`, { ...op, name, cardIds }),

@@ -162,15 +162,15 @@ export const cardGameService = {
     return commit(p, next, result, { kind: 'pack', operationId: op.operationId, payload: { action: 'buy', packId, count, emberSpent: result.emberSpent } });
   },
   /** One pack per call so every reveal is its own idempotent receipt. */
-  async openPack(userId: Types.ObjectId, op: CardOperation, packId: string) {
-    const p = await settled(userId), hash = fingerprint('openPack', op, packId);
+  async openPack(userId: Types.ObjectId, op: CardOperation, packId: string, count = 1) {
+    const p = await settled(userId), hash = fingerprint('openPack', op, [packId, count]);
     const done = replay(p, op, hash); if (done) return done;
     check(p, op); requireOnboarded(p);
     const next = copy(p);
     const before = next.packsSinceLegendary;
-    const result = openPack(next, packId, rng);
+    const result = openPack(next, packId, rng, count);
     receipt(next, op, hash, result);
-    return commit(p, next, result, { kind: 'pack', operationId: op.operationId, payload: { action: 'open', packId, packsSinceLegendaryBefore: before, cards: result.cards.map(c => ({ cardId: c.cardId, rarity: c.rarity, duplicate: c.wasDuplicate })) } });
+    return commit(p, next, result, { kind: 'pack', operationId: op.operationId, payload: { action: 'open', packId, count, packsSinceLegendaryBefore: before, cards: result.cards.map(c => ({ cardId: c.cardId, rarity: c.rarity, duplicate: c.wasDuplicate })) } });
   },
   async upgradeQuote(userId: Types.ObjectId, cardId: string, level?: number) {
     return upgradeQuote(await settled(userId), cardId, level);

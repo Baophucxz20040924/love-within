@@ -80,7 +80,7 @@ export interface PlayerView {
 export interface LogEvent { t: string; text: string; side?: Side; iids?: number[]; hero?: Side; amount?: number; cardId?: string; attack?: number; health?: number; position?: Position }
 export interface PackCard { cardId: string; rarity: Rarity; wasDuplicate: boolean; copies: number }
 export interface BuyResult { packId: string; count: number; emberSpent: number; owned: number }
-export interface OpenResult { packId: string; cards: PackCard[]; packsSinceLegendary: number; remaining: number }
+export interface OpenResult { packId: string; count: number; cards: PackCard[]; packsSinceLegendary: number; remaining: number }
 export interface UpgradeResult { cardId: string; success: boolean; fromLevel: number; level: number; dropped: number; copiesSpent: number; emberSpent: number; copies: number; byLevel: number[]; invalidDeckIds: string[] }
 export interface MatchReward { ember: number; firstWinBonus: number; reducedRate: boolean; outcome: MatchStatus }
 export interface MatchResult { matchId?: string; events: LogEvent[]; reward: MatchReward | null }

@@ -7,7 +7,9 @@ interface Props {
   pack: PackDef | null;
   cards: PackCard[] | null;
   byId: Map<string, CardDef>;
-  /** Unopened packs of this kind still in the inventory after this one. */
+  /** Number of packs represented by this reveal. */
+  count: number;
+  /** Unopened packs of this kind still in the inventory after this reveal. */
   remaining: number;
   busy: boolean;
   onOpenNext: () => void;
@@ -19,7 +21,7 @@ const RANK: Record<Rarity, number> = { common: 0, rare: 1, epic: 2, legendary: 3
  * Pack reveal: the five cards sit in one stack, top card face-up. Each tap slides the top card into the
  * "collected" row and the next card surfaces. The last tap shows the summary; "Mở pack tiếp" chains the next pack.
  */
-export function PackReveal({ pack, cards, byId, remaining, busy, onOpenNext, onClose }: Props) {
+export function PackReveal({ pack, cards, byId, count, remaining, busy, onOpenNext, onClose }: Props) {
   const [taken, setTaken] = useState(0);
   const [flying, setFlying] = useState(false);
   const stackRef = useRef<HTMLButtonElement>(null);
@@ -50,7 +52,7 @@ export function PackReveal({ pack, cards, byId, remaining, busy, onOpenNext, onC
         <header className="cards-overlay__head">
           <div>
             <p className="cards-eyebrow">{pack.name}</p>
-            <h2>{done ? 'Đã mở hết 5 lá' : `Lá ${Math.min(taken + 1, total)}/${total}`}</h2>
+            <h2>{done ? `Đã mở ${count} pack · ${total} lá` : `Lá ${Math.min(taken + 1, total)}/${total}`}</h2>
           </div>
           <button type="button" className="btn btn-ghost" onClick={onClose}>Đóng</button>
         </header>
@@ -83,7 +85,7 @@ export function PackReveal({ pack, cards, byId, remaining, busy, onOpenNext, onC
         <ul className="pack-open__row" aria-label="Lá đã lấy">
           {cards.slice(0, taken).map((c, i) => {
             const def = byId.get(c.cardId);
-            return def ? <li key={i} className={`pack-open__got pack-open__got--${c.rarity}`}><CardFace def={def} size="sm" /><span>{c.wasDuplicate ? `×${c.copies}` : 'Mới'}</span></li> : null;
+            return def ? <li key={i} className={`pack-open__got pack-open__got--${c.rarity}`}><CardFace def={def} size="sm" /><strong className="pack-open__card-name">{def.name}</strong><span>{c.wasDuplicate ? `×${c.copies}` : 'Mới'}</span></li> : null;
           })}
           {Array.from({ length: total - taken }, (_, i) => <li key={`e${i}`} className="pack-open__slot" aria-hidden="true" />)}
         </ul>

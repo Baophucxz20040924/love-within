@@ -57,7 +57,7 @@ export function addCopy(player: CardPlayer, cardId: string): CollectionEntry {
 
 export interface PackCard { cardId: string; rarity: Rarity; wasDuplicate: boolean; copies: number }
 export interface BuyResult { packId: string; count: number; emberSpent: number; owned: number }
-export interface OpenResult { packId: string; cards: PackCard[]; packsSinceLegendary: number; remaining: number }
+export interface OpenResult { packId: string; count: number; cards: PackCard[]; packsSinceLegendary: number; remaining: number }
 
 function rollSlot(rng: EconomyRng, odds: SlotOdds, pool: readonly CardDef[]): Rarity {
   const entries = RARITIES.filter(r => (odds[r] ?? 0) > 0 && pool.some(card => card.rarity === r));
@@ -89,33 +89,37 @@ export function buyPacks(player: CardPlayer, packId: string, count: number, free
   return { packId, count, emberSpent: price, owned: player.packs[packId]! };
 }
 /** Opens exactly one owned pack: rolls every slot from its own table, adds copies, advances legendary pity. */
-export function openPack(player: CardPlayer, packId: string, rng: EconomyRng): OpenResult {
+export function openPack(player: CardPlayer, packId: string, rng: EconomyRng, count = 1): OpenResult {
   const pack = PACK_BY_ID.get(packId);
   if (!pack) throw new AppError(404, 'NOT_FOUND', 'Không có loại pack này.');
-  if ((player.packs[packId] ?? 0) < 1) throw new AppError(422, 'CARD_NO_PACK', 'Bạn không còn pack này để mở.');
+  if (!Number.isInteger(count) || count < 1 || count > 10) throw new AppError(400, 'BAD_REQUEST', 'Chỉ mở từ 1 đến 10 pack mỗi lần.');
+  if ((player.packs[packId] ?? 0) < count) throw new AppError(422, 'CARD_NO_PACK', `Bạn cần ${count} pack ${pack.name}, hiện chỉ còn ${player.packs[packId] ?? 0}.`);
   const pool = packPool(pack);
   if (!pool.length) throw new AppError(500, 'INTERNAL', 'Pack không có lá nào.');
-  player.packs[packId] = player.packs[packId]! - 1;
+  player.packs[packId] = player.packs[packId]! - count;
   if (player.packs[packId] === 0) delete player.packs[packId];
   const cards: PackCard[] = [];
-  let hasLegendary = false;
-  pack.slots.forEach((odds, index) => {
-    const last = index === pack.slots.length - 1;
-    let rarity: Rarity;
-    if (last && !hasLegendary && player.packsSinceLegendary + 1 >= pack.legendaryPity && pool.some(card => card.rarity === 'legendary')) rarity = 'legendary';
-    else rarity = rollSlot(rng, odds, pool);
-    if (rarity === 'legendary') hasLegendary = true;
-    const candidates = pool.filter(card => card.rarity === rarity);
-    const cardId = candidates[rng.int(candidates.length)]!.id;
-    const before = copiesOf(entryOf(player, cardId));
-    const entry = addCopy(player, cardId);
-    cards.push({ cardId, rarity, wasDuplicate: before > 0, copies: copiesOf(entry) });
-  });
-  player.packsSinceLegendary = hasLegendary ? 0 : player.packsSinceLegendary + 1;
-  player.stats.packsOpened += 1;
-  bumpQuest(player.daily, 'packsOpened', 1);
-  return { packId, cards, packsSinceLegendary: player.packsSinceLegendary, remaining: player.packs[packId] ?? 0 };
+  for (let packNumber = 0; packNumber < count; packNumber++) {
+    let hasLegendary = false;
+    pack.slots.forEach((odds, index) => {
+      const last = index === pack.slots.length - 1;
+      let rarity: Rarity;
+      if (last && !hasLegendary && player.packsSinceLegendary + 1 >= pack.legendaryPity && pool.some(card => card.rarity === 'legendary')) rarity = 'legendary';
+      else rarity = rollSlot(rng, odds, pool);
+      if (rarity === 'legendary') hasLegendary = true;
+      const candidates = pool.filter(card => card.rarity === rarity);
+      const cardId = candidates[rng.int(candidates.length)]!.id;
+      const before = copiesOf(entryOf(player, cardId));
+      const entry = addCopy(player, cardId);
+      cards.push({ cardId, rarity, wasDuplicate: before > 0, copies: copiesOf(entry) });
+    });
+    player.packsSinceLegendary = hasLegendary ? 0 : player.packsSinceLegendary + 1;
+    player.stats.packsOpened += 1;
+    bumpQuest(player.daily, 'packsOpened', 1);
+  }
+  return { packId, count, cards, packsSinceLegendary: player.packsSinceLegendary, remaining: player.packs[packId] ?? 0 };
 }
+
 // ---------------------------------------------------------------------------------------------- upgrades
 
 /**

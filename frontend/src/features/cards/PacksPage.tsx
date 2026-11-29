@@ -20,50 +20,52 @@ export function PackWrapper({ pack, count, size = 'md' }: { pack: PackDef; count
   );
 }
 
-/**
- * /friends/cards/packs: buy with Ember into an inventory of sealed packs, then open them one by one.
- * Odds per slot are printed next to every pack so nothing is hidden.
- */
+/** /friends/cards/packs: buy and open packs immediately, or open an existing inventory stack in batches. */
 export function PacksPage() {
   const state = useCardState();
   const { catalog, byId, isLoading, refetch } = useCatalog();
   const { run } = useCardOps();
   const [busy, setBusy] = useState<string | null>(null);
-  const [reveal, setReveal] = useState<{ pack: PackDef; cards: PackCard[]; remaining: number } | null>(null);
+  const [reveal, setReveal] = useState<{ pack: PackDef; cards: PackCard[]; remaining: number; count: number } | null>(null);
   const [oddsFor, setOddsFor] = useState<string | null>(null);
   if (state.isLoading || (isLoading && !catalog)) return <Page title="Mở pack" back="/friends/cards" bell={false}><Skeleton height={160} count={2} /></Page>;
   if (state.isError || !state.data || !catalog) return <Page title="Mở pack" back="/friends/cards" bell={false}><ErrorState onRetry={() => { void state.refetch(); void refetch(); }} /></Page>;
   const p = state.data;
   const owned = Object.entries(p.packs).filter(([, n]) => n > 0);
   const ownedTotal = owned.reduce((sum, [, n]) => sum + n, 0);
-  async function buy(pack: PackDef, count: 1 | 10) {
-    setBusy(`${pack.id}:${count}`);
-    try { await run(op => cardsApi.buyPacks(op, pack.id, count)); } catch { /* toasted */ } finally { setBusy(null); }
-  }
-  async function open(pack: PackDef) {
-    setBusy(`open:${pack.id}`);
-    try { const r = await run(op => cardsApi.openPack(op, pack.id)); if (r) setReveal({ pack, cards: r.result.cards, remaining: r.result.remaining }); }
+  async function open(pack: PackDef, count: number) {
+    setBusy(`open:${pack.id}:${count}`);
+    try { const r = await run(op => cardsApi.openPack(op, pack.id, count)); if (r) setReveal({ pack, cards: r.result.cards, remaining: r.result.remaining, count: r.result.count }); }
     catch { /* toasted */ } finally { setBusy(null); }
+  }
+  async function buyAndOpen(pack: PackDef, count: 1 | 10) {
+    setBusy(`buy:${pack.id}:${count}`);
+    try {
+      const bought = await run(op => cardsApi.buyPacks(op, pack.id, count));
+      if (bought) await open(pack, count);
+    } catch { /* toasted */ } finally { setBusy(null); }
   }
   const pct = (n: number | undefined) => `${(((n ?? 0) / 1000) * 100).toFixed(1).replace(/\.0$/, '')}%`;
   return (
-    <Page title="Mở pack" subtitle={`5 lá mỗi pack · mua bằng ${EMBER} Ember, lá nằm trong pack cho đến khi bạn mở`} back="/friends/cards" bell={false} className="cards-page" actions={<EmberPill ember={p.ember} />}>
+    <Page title="Mở pack" subtitle="Mua là mở ngay · 10 pack = 50 lá · pack chưa mở vẫn nằm trong kho" back="/friends/cards" bell={false} className="cards-page" actions={<EmberPill ember={p.ember} />}>
       <section className="card pack-inventory">
         <header className="cards-daily__head">
           <div><p className="cards-eyebrow">Kho của bạn</p><h2>{ownedTotal > 0 ? `${ownedTotal} pack chưa mở` : 'Chưa có pack nào'}</h2></div>
           <span className="text-sm text-muted">Huyền thoại chắc chắn sau {p.legendaryPityIn} pack</span>
         </header>
-        {owned.length === 0 ? <p className="text-sm text-muted">Mua pack bên dưới. Pack tân thủ sẽ nằm ở đây cho đến khi bạn mở.</p> : (
+        {owned.length === 0 ? <p className="text-sm text-muted">Mua pack bên dưới để mở ngay. Pack tân thủ chưa mở vẫn nằm trong kho.</p> : (
           <ul className="pack-inventory__list">
             {owned.map(([id, n]) => {
               const pack = catalog.packs.find(x => x.id === id);
-              return pack ? (
+              if (!pack) return null;
+              const openCount = Math.min(10, n);
+              return (
                 <li key={id}>
                   <PackWrapper pack={pack} count={n} size="sm" />
-                  <div className="pack-inventory__body"><strong>{pack.name}</strong><span className="text-sm text-muted">{n} pack · {pack.theme ? THEME_LABEL[pack.theme] : 'mọi phe'}</span></div>
-                  <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => open(pack)}>{busy === `open:${id}` && <span className="spinner" aria-hidden="true" />}Mở</button>
+                  <div className="pack-inventory__body"><strong>{pack.name}</strong><span className="text-sm text-muted">{n} pack · {n * 5} lá có thể mở · {pack.theme ? THEME_LABEL[pack.theme] : 'mọi phe'}</span></div>
+                  <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => void open(pack, openCount)}>{busy === `open:${id}:${openCount}` && <span className="spinner" aria-hidden="true" />}Mở {openCount} pack · {openCount * 5} lá</button>
                 </li>
-              ) : null;
+              );
             })}
           </ul>
         )}
@@ -72,7 +74,7 @@ export function PacksPage() {
       <h2 className="section__title">Cửa hàng</h2>
       <ul className="pack-shop__list">
         {catalog.packs.map(pack => {
-          const open = oddsFor === pack.id;
+          const oddsOpen = oddsFor === pack.id;
           return (
             <li key={pack.id} className="card pack-shop__item">
               <div className="pack-shop__row">
@@ -80,28 +82,22 @@ export function PacksPage() {
                 <div className="pack-shop__body">
                   <h3>{pack.name}</h3>
                   <p className="text-sm text-muted">{pack.tagline}</p>
-                  <p className="text-sm text-muted">{pack.poolSize} lá trong kho pack{pack.theme ? ` · chỉ phe ${THEME_LABEL[pack.theme]}` : ''}</p>
-                  <button type="button" className="text-link pack-shop__odds-toggle" aria-expanded={open} onClick={() => setOddsFor(open ? null : pack.id)}>{open ? 'Ẩn tỉ lệ' : 'Xem tỉ lệ từng ô'}</button>
+                  <p className="text-sm text-muted">{pack.poolSize} lá trong pack · {pack.theme ? `chỉ phe ${THEME_LABEL[pack.theme]}` : 'mọi phe'}</p>
+                  <button type="button" className="text-link pack-shop__odds-toggle" aria-expanded={oddsOpen} onClick={() => setOddsFor(oddsOpen ? null : pack.id)}>{oddsOpen ? 'Ẩn tỉ lệ' : 'Xem tỉ lệ từng ô'}</button>
                 </div>
               </div>
-              {open && (
-                <table className="pack-odds">
-                  <thead><tr><th>Ô</th>{RARITY_ORDER.map(r => <th key={r}><span className={`chip cards-rarity cards-rarity--${r}`}>{RARITY_LABEL[r]}</span></th>)}</tr></thead>
-                  <tbody>{pack.slots.map((slot, i) => <tr key={i}><td>Lá {i + 1}</td>{RARITY_ORDER.map(r => <td key={r}>{slot[r] ? pct(slot[r]) : '—'}</td>)}</tr>)}</tbody>
-                </table>
-              )}
+              {oddsOpen && <table className="pack-odds"><thead><tr><th>Ô</th>{RARITY_ORDER.map(r => <th key={r}><span className={`chip cards-rarity cards-rarity--${r}`}>{RARITY_LABEL[r]}</span></th>)}</tr></thead><tbody>{pack.slots.map((slot, i) => <tr key={i}><td>Lá {i + 1}</td>{RARITY_ORDER.map(r => <td key={r}>{slot[r] ? pct(slot[r]) : '—'}</td>)}</tr>)}</tbody></table>}
               <div className="pack-shop__buttons">
-                <button type="button" className="btn btn-primary" disabled={busy !== null || p.ember < pack.price} onClick={() => buy(pack, 1)}>{busy === `${pack.id}:1` && <span className="spinner" aria-hidden="true" />}Mua 1 · {pack.price} {EMBER}</button>
-                <button type="button" className="btn btn-secondary" disabled={busy !== null || p.ember < pack.price10} onClick={() => buy(pack, 10)}>Mua 10 · {pack.price10} {EMBER}</button>
+                <button type="button" className="btn btn-primary" disabled={busy !== null || p.ember < pack.price} onClick={() => void buyAndOpen(pack, 1)}>{busy === `buy:${pack.id}:1` && <span className="spinner" aria-hidden="true" />}Mua & mở 1 pack · 5 lá · {pack.price} {EMBER}</button>
+                <button type="button" className="btn btn-secondary" disabled={busy !== null || p.ember < pack.price10} onClick={() => void buyAndOpen(pack, 10)}>Mua & mở 10 pack · 50 lá · {pack.price10} {EMBER}</button>
               </div>
             </li>
           );
         })}
       </ul>
       {p.ember < Math.min(...catalog.packs.map(x => x.price)) && <p className="form-feedback">Bạn cần thêm Ember. Điểm danh, làm nhiệm vụ ngày hoặc <Link to="/friends/cards">đấu một trận</Link>.</p>}
-      <p className="text-sm text-muted">Kết quả do máy chủ quay bằng bộ sinh số ngẫu nhiên mật mã, theo đúng bảng tỉ lệ từng ô ở trên. Sau {catalog.packs[0]?.legendaryPity ?? 50} pack không có Huyền thoại, lá thứ 5 của pack kế tiếp chắc chắn là Huyền thoại. Không mua pack bằng tiền thật.</p>
-      <PackReveal pack={reveal?.pack ?? null} cards={reveal?.cards ?? null} byId={byId} remaining={reveal?.remaining ?? 0} busy={busy !== null}
-        onOpenNext={() => { if (reveal) void open(reveal.pack); }} onClose={() => setReveal(null)} />
+      <p className="text-sm text-muted">Kết quả do máy chủ quay bằng bộ sinh số ngẫu nhiên mật mã, theo đúng bảng tỉ lệ từng ô. Không mua pack bằng tiền thật.</p>
+      <PackReveal pack={reveal?.pack ?? null} cards={reveal?.cards ?? null} byId={byId} remaining={reveal?.remaining ?? 0} count={reveal?.count ?? 1} busy={busy !== null} onOpenNext={() => { if (reveal) void open(reveal.pack, Math.min(10, reveal.remaining)); }} onClose={() => setReveal(null)} />
     </Page>
   );
 }

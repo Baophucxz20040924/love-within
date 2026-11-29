@@ -153,10 +153,10 @@
 /* ---- card face */
 .cardface { --art-w: 70%; position: relative; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); row-gap: 1px; container-type: inline-size; width: 100%; aspect-ratio: 5 / 7; padding: 6px; border: 2px solid var(--rarity-common, #6b7280); border-radius: 12px; background: linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 100%); color: var(--text); text-align: center; font: inherit; cursor: default; transition: transform .15s var(--ease), box-shadow .15s var(--ease); box-shadow: var(--shadow-sm); overflow: hidden; }
 button.cardface { cursor: pointer; }
-.cardface--common { border-color: #9ca3af; }
-.cardface--rare { border-color: #2563eb; }
-.cardface--epic { border-color: #7c3aed; background: linear-gradient(180deg, #faf5ff, #ede9fe); }
-.cardface--legendary { border-color: #d97706; background: linear-gradient(180deg, #fffbeb, #fde68a); }
+.cardface--common { border-color: #64748b; background: linear-gradient(180deg, #1e293b, #111827); }
+.cardface--rare { border-color: #3b82f6; background: linear-gradient(180deg, #172554, #111827); }
+.cardface--epic { border-color: #8b5cf6; background: linear-gradient(180deg, #2e1065, #171127); }
+.cardface--legendary { border-color: #d4a72c; background: linear-gradient(180deg, #3f2a0b, #211a12); }
 .cardface.is-awakened { box-shadow: 0 0 0 2px #fde68a, 0 0 18px rgba(217, 119, 6, .45); }
 .cardface.is-dim { filter: grayscale(.9); opacity: .55; }
 .cardface.is-selected { transform: translateY(-6px); box-shadow: 0 0 0 3px var(--brand-500), var(--shadow); }
@@ -477,7 +477,8 @@ button.cardface { cursor: pointer; }
 .pack-stack.is-flying .pack-stack__top { animation: cards-fly-away .38s var(--ease) forwards; }
 .pack-stack__hint { position: absolute; left: 0; right: 0; bottom: 4px; font-size: 12px; color: var(--text-muted); }
 .pack-open__row { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.pack-open__row li { display: grid; gap: 3px; justify-items: center; font-size: 10px; color: var(--text-muted); animation: cards-pop .3s var(--ease); }
+.pack-open__row li { display: grid; gap: 3px; justify-items: center; min-width: 0; font-size: 10px; color: var(--text-muted); animation: cards-pop .3s var(--ease); }
+.pack-open__card-name { width: 100%; overflow: hidden; color: var(--text); font-size: 10px; line-height: 1.2; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .pack-open__row .cardface--sm { pointer-events: none; --art-w: 84%; }
 .pack-open__row .cardface--sm .cardface__name, .pack-open__row .cardface--sm .cardface__kw, .pack-open__row .cardface--sm .cardface__copies { display: none; }
 .pack-open__got--epic span { color: #7c3aed; font-weight: 700; } .pack-open__got--legendary span { color: #b45309; font-weight: 800; } .pack-open__got--rare span { color: #2563eb; font-weight: 700; }
