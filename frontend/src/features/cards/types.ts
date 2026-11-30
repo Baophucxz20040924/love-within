@@ -91,7 +91,7 @@ export interface MatchReward { ember: number; firstWinBonus: number; reducedRate
 export interface MatchResult { matchId?: string; events: LogEvent[]; reward: MatchReward | null }
 export interface PvpChallenge { id: string; status: 'pending' | 'accepted' | 'declined' | 'expired'; role: 'sent' | 'received'; opponent: { id: string; displayName: string }; revision: number; expiresAt: string; active: boolean; matchId: string | null }
 export interface PvpChallengeList { challenges: PvpChallenge[]; friends: { id: string; displayName: string }[] }
-export interface PvpMatchView extends MatchView { revision: number; opponent: { id: string; displayName: string; avatarUrl: string | null } }
+export interface PvpMatchView extends MatchView { revision: number; opponent: { id: string; displayName: string; avatarUrl: string | null }; events?: LogEvent[] }
 export interface WriteResult<T> { player: PlayerView; result: T }
 export type Action =
   | { type: 'play'; handIndex: number; targetId?: string; position?: Position; slotId?: string }

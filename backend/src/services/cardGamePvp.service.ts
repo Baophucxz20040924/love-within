@@ -151,11 +151,24 @@ export const cardGamePvpService = {
     const action = 'targetId' in input && input.targetId ? { ...input, targetId: remapTarget(input.targetId, side) } : input;
     try { apply(state, side, action); }
     catch (e) { if (e instanceof EngineError) throw new AppError(422, e.code, e.message); throw e; }
+    const events = state.log.map(event => {
+      const perspective = {
+        ...event,
+        side: event.side === side ? 'player' : event.side ? 'ai' : event.side,
+        hero: event.hero === side ? 'player' : event.hero ? 'ai' : event.hero,
+      };
+      if (event.cardId && event.side && event.side !== side) {
+        const safe = { ...perspective };
+        delete safe.cardId;
+        return safe;
+      }
+      return perspective;
+    });
     const now = new Date();
     state.log = [];
     state.lastActionAt = now.toISOString();
     const active = state.status === 'active';
     if (!active) state.endedAt = state.lastActionAt;
-    return view(await save(row, { state, status: active ? 'active' : 'closed', expiresAt: new Date(now.getTime() + RULES.idleTimeoutMs) }, receipt), me);
+    return { ...(await view(await save(row, { state, status: active ? 'active' : 'closed', expiresAt: new Date(now.getTime() + RULES.idleTimeoutMs) }, receipt), me)), events };
   },
 };
