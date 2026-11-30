@@ -11,6 +11,7 @@ import { DIFFICULTY_ICON, EMBER, canMerge, formatCountdown } from './presentatio
 import type { Catalog, Difficulty, FormationSnapshot, PlayerView } from './types';
 import { useCardOps, useCardState, useCatalog } from './useCardGame';
 import './cards.css';
+import './formation.css';
 
 export function EmberPill({ ember, big = false }: { ember: number; big?: boolean }) {
   return <span className={`ember-pill${big ? ' ember-pill--big' : ''}`} aria-label={`${ember} Ember`}><span aria-hidden="true">{EMBER}</span><strong>{ember.toLocaleString('vi-VN')}</strong><small>Ember</small></span>;
