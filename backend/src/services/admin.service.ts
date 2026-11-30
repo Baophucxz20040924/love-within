@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { userRepository } from '../repositories/user.repository.js';
 import { Errors } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';

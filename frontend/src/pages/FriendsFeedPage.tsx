@@ -11,6 +11,7 @@ import { FriendComposer } from '../features/friends/FriendComposer';
 import { POST_MEDIA_ACCEPT } from '../features/stories/postMedia';
 import { FriendEventStrip } from '../features/friends/FriendEventStrip';
 import { ScamEntryCard } from '../features/scam/ScamEntryCard';
+import { CardsEntryCard } from '../features/cards/CardsEntryCard';
 import { FriendStoryCard } from '../features/friends/FriendStoryCard';
 import { FriendSuggestions } from '../features/friends/FriendSuggestions';
 import { shortName } from '../lib/format';
@@ -91,6 +92,7 @@ export function FriendsFeedPage() {
       </section>
 
       <ScamEntryCard />
+      <CardsEntryCard />
       {/* BB5: before the posts; independent of game discovery. */}
       <FriendEventStrip />
 

@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import type { UserDoc } from '../models/User.js';
 import { userRepository } from '../repositories/user.repository.js';
 import { Errors } from '../utils/errors.js';

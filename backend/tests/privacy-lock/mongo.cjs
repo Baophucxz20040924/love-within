@@ -6,7 +6,7 @@ if (process.argv.length !== 3 || process.argv[2] !== '--local-lookwithin-dev') {
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const { PrivacyLock } = require('../../dist/models/PrivacyLock.js');
 const { User } = require('../../dist/models/User.js');
 const { privacyLockService } = require('../../dist/services/privacyLock.service.js');

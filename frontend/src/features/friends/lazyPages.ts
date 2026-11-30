@@ -20,6 +20,13 @@ const loaders = {
   outings: () => import('../../pages/FriendOutingsPage'),
   outing: () => import('../../pages/FriendOutingPage'),
   scam: () => import('../scam/ScamGamePage'),
+  cardsHub: () => import('../cards/CardsHubPage'),
+  cardsCollection: () => import('../cards/CollectionPage'),
+  cardsDecks: () => import('../cards/DecksPage'),
+  cardsDeckBuilder: () => import('../cards/DeckBuilderPage'),
+  cardsPacks: () => import('../cards/PacksPage'),
+  cardsUpgrade: () => import('../cards/UpgradePage'),
+  cardsBattle: () => import('../cards/BattlePage'),
 };
 
 function page<K extends string, M extends Record<K, ComponentType>>(load: () => Promise<M>, name: K) {
@@ -41,6 +48,14 @@ export const FriendEventPage = page(loaders.event, 'FriendEventPage');
 export const FriendOutingsPage = page(loaders.outings, 'FriendOutingsPage');
 export const FriendOutingPage = page(loaders.outing, 'FriendOutingPage');
 export const ScamGamePage = page(loaders.scam, 'ScamGamePage');
+/** Ember Duel (card game): six chunks, loaded only when the player opens them. */
+export const CardsHubPage = page(loaders.cardsHub, 'CardsHubPage');
+export const CollectionPage = page(loaders.cardsCollection, 'CollectionPage');
+export const DecksPage = page(loaders.cardsDecks, 'DecksPage');
+export const DeckBuilderPage = page(loaders.cardsDeckBuilder, 'DeckBuilderPage');
+export const PacksPage = page(loaders.cardsPacks, 'PacksPage');
+export const UpgradePage = page(loaders.cardsUpgrade, 'UpgradePage');
+export const BattlePage = page(loaders.cardsBattle, 'BattlePage');
 /** Public landing of /j/<code>: loaded on its own (not prefetched with the space). */
 export const InviteLandingPage = page(() => import('../../pages/InviteLandingPage'), 'InviteLandingPage');
 

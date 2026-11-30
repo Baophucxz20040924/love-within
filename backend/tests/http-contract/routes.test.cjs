@@ -65,7 +65,7 @@ function harness({ baseline = false, paired = true, friendsMember = true } = {})
     '../utils/logger.js': { logger: { error() {} } },
   });
   const credential = load('services/credential.service.ts', {
-    bcryptjs: {}, '../repositories/user.repository.js': { userRepository: { async findCredentialsById() {
+    bcrypt: {}, '../repositories/user.repository.js': { userRepository: { async findCredentialsById() {
       state.credentialReads++; state.order.push('auth');
       return { _id: 'u', email: 'person@example.test', credentialVersion: state.version };
     } } }, '../utils/errors.js': errors,

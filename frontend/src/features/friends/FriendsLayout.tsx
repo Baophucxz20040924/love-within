@@ -71,15 +71,17 @@ export function FriendsLayout() {
   pathRef.current = pathname;
   useEffect(() => scheduleRoutePrefetch(friendsPrefetchCandidates, () => pathRef.current), []);
 
-  const game = /^\/friends\/scam\/?$/.test(pathname);
+  const scamGame = /^\/friends\/scam\/?$/.test(pathname);
+  const cardsGame = /^\/friends\/cards(?:\/|$)/.test(pathname);
+  const immersiveGame = scamGame || cardsGame;
   return (
-    <div className={`app-shell${game ? ' app-shell--scam' : ''}`}>
+    <div className={`app-shell${scamGame ? ' app-shell--scam' : ''}${cardsGame ? ' app-shell--cards' : ''}`}>
       <main className="app-content">
         <Suspense fallback={<Loading />}>
           <Outlet />
         </Suspense>
       </main>
-      {!game && <FriendsNav />}
+      {!immersiveGame && <FriendsNav />}
     </div>
   );
 }

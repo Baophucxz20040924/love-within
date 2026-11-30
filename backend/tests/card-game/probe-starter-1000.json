@@ -1,0 +1,17 @@
+{
+  "games": 1000,
+  "playerBot": "ai",
+  "fixedPlayer": true,
+  "note": "Starter deck versus each AI deck, using the mirrored normal heuristic as a competent-player proxy. This is not human telemetry.",
+  "stats": {
+    "easy/Người gác bến": { "won": 739, "lost": 261, "draw": 0, "winRate": "73.9%", "aiWinRate": "26.1%", "turns": 31, "aiHp": 19, "playerHp": 108 },
+    "easy/Bầy chuột hẻm": { "won": 385, "lost": 615, "draw": 0, "winRate": "38.5%", "aiWinRate": "61.5%", "turns": 24, "aiHp": 53, "playerHp": 51 },
+    "easy/Đèn lồng nhỏ": { "won": 186, "lost": 814, "draw": 0, "winRate": "18.6%", "aiWinRate": "81.4%", "turns": 31, "aiHp": 144, "playerHp": 9 },
+    "normal/Bóng ma cầu tàu": { "won": 56, "lost": 944, "draw": 0, "winRate": "5.6%", "aiWinRate": "94.4%", "turns": 24, "aiHp": 170, "playerHp": -4 },
+    "normal/Lửa than": { "won": 104, "lost": 895, "draw": 1, "winRate": "10.4%", "aiWinRate": "89.5%", "turns": 20, "aiHp": 102, "playerHp": -6 },
+    "normal/Sương đêm": { "won": 732, "lost": 267, "draw": 1, "winRate": "73.2%", "aiWinRate": "26.7%", "turns": 21, "aiHp": 8, "playerHp": 100 },
+    "hard/Thuyền trưởng đêm": { "won": 0, "lost": 1000, "draw": 0, "winRate": "0.0%", "aiWinRate": "100.0%", "turns": 19, "aiHp": 224, "playerHp": -15 },
+    "hard/Hạm đội bến đêm": { "won": 15, "lost": 984, "draw": 1, "winRate": "1.5%", "aiWinRate": "98.4%", "turns": 19, "aiHp": 213, "playerHp": -14 },
+    "hard/Nghi lễ đèn lồng": { "won": 0, "lost": 1000, "draw": 0, "winRate": "0.0%", "aiWinRate": "100.0%", "turns": 18, "aiHp": 242, "playerHp": -25 }
+  }
+}

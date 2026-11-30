@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { userRepository } from '../repositories/user.repository.js';
 import { tokenService } from './token.service.js';
 import { Errors } from '../utils/errors.js';

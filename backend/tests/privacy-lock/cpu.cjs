@@ -1,6 +1,6 @@
 'use strict';
 // Synthetic bcrypt microbenchmark only. No server, config, DB, credentials or network.
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const { performance, monitorEventLoopDelay } = require('node:perf_hooks');
 const fs = require('node:fs');
 const path = require('node:path');

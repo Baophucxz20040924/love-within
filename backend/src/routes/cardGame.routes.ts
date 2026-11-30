@@ -1,0 +1,76 @@
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import { requireAuth } from '../middleware/auth.js';
+import { requireFriendsMember } from '../middleware/friendsContext.js';
+import { asyncHandler } from '../middleware/errorHandler.js';
+import { validate } from '../middleware/validate.js';
+import { cardActionLimiter, cardWriteLimiter, expensiveReadLimiter } from '../middleware/rateLimit.js';
+import { cardGameService } from '../services/cardGame.service.js';
+import { RULES } from '../config/cardGame/rules.js';
+import { ok } from '../utils/response.js';
+
+/**
+ * Ember Duel (/api/friends/cards). Friends-space members only. Every write carries an operationId and the
+ * revision the client last saw; replays return the original result and stale revisions get 409.
+ */
+export const cardGameRouter = Router();
+cardGameRouter.use(requireAuth, requireFriendsMember);
+
+const base = z.object({ operationId: z.uuid(), expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) });
+const cardId = z.string().regex(/^[ct]\d{3}$/);
+/** Query strings arrive as text: coerce, then bound. */
+const level = z.coerce.number().int().min(0).max(RULES.maxLevel);
+const deckId = z.uuid();
+const targetId = z.string().regex(/^(h:(player|ai)|m:\d{1,9})$/);
+const slotId = z.string().regex(/^[a-z][a-z0-9-]{1,20}$/);
+const formation = z.object({ presetName: z.string().trim().min(1).max(24), slots: z.array(z.object({ id: slotId, lane: z.enum(['frontline', 'backline']), row: z.number().int().min(0).max(1), column: z.number().int().min(0).max(4) })).length(5) });
+const action = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('play'), handIndex: z.number().int().min(0).max(RULES.handMax - 1), targetId: targetId.optional(), position: z.enum(['attack', 'defense']).optional(), slotId: slotId.optional() }),
+  z.object({ type: z.literal('attack'), attackerIid: z.number().int().min(1).max(1_000_000), targetId }),
+  z.object({ type: z.literal('position'), iid: z.number().int().min(1).max(1_000_000) }),
+  z.object({ type: z.literal('move'), iid: z.number().int().positive(), slotId }),
+  z.object({ type: z.literal('swap'), firstIid: z.number().int().positive(), secondIid: z.number().int().positive() }),
+  z.object({ type: z.literal('mainPhase') }),
+  z.object({ type: z.literal('endTurn') }),
+  z.object({ type: z.literal('concede') }),
+]);
+const me = (req: Request) => req.friendsMember!._id;
+
+cardGameRouter.get('/catalog', asyncHandler(async (_req, res) => {
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  ok(res, cardGameService.catalog());
+}));
+cardGameRouter.get('/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await cardGameService.state(me(req)))));
+cardGameRouter.get('/leaderboard', expensiveReadLimiter, validate({ query: z.object({ limit: z.coerce.number().int().min(1).max(50).default(20), cursor: z.string().min(1).max(1024).optional() }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.leaderboard(me(req), Number(req.query.limit), req.query.cursor as string | undefined))));
+cardGameRouter.get('/cards/:cardId/upgrade-quote', expensiveReadLimiter, validate({ params: z.object({ cardId }), query: z.object({ level: level.optional() }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.upgradeQuote(me(req), req.params.cardId as string, (req.query as { level?: number }).level))));
+
+cardGameRouter.post('/onboard', cardWriteLimiter, validate({ body: base }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.onboard(me(req), req.body))));
+cardGameRouter.post('/daily/claim-login', cardWriteLimiter, validate({ body: base }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.claimLogin(me(req), req.body))));
+cardGameRouter.post('/daily/claim-quest', cardWriteLimiter, validate({ body: base.extend({ questId: z.string().regex(/^q-[a-z0-9-]{1,30}$/) }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.claimQuest(me(req), req.body, req.body.questId))));
+const packId = z.string().regex(/^[a-z][a-z0-9-]{1,30}$/);
+cardGameRouter.post('/packs/purchase-open', cardWriteLimiter, validate({ body: base.extend({ packId, count: z.union([z.literal(1), z.literal(10)]) }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.purchaseAndOpen(me(req), req.body, req.body.packId, req.body.count))));
+cardGameRouter.post('/packs/buy', cardWriteLimiter, validate({ body: base.extend({ packId, count: z.union([z.literal(1), z.literal(10)]) }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.buyPacks(me(req), req.body, req.body.packId, req.body.count))));
+cardGameRouter.post('/packs/open', cardWriteLimiter, validate({ body: base.extend({ packId, count: z.number().int().min(1).max(10).default(1) }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.openPack(me(req), req.body, req.body.packId, req.body.count))));
+/** Merge: level is the main copy (default: the best copy that can merge). The material is always a +0 copy. */
+cardGameRouter.post('/cards/upgrade', cardWriteLimiter, validate({ body: base.extend({ cardId, level: z.number().int().min(0).max(RULES.maxLevel).optional() }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.upgrade(me(req), req.body, req.body.cardId, req.body.level))));
+
+cardGameRouter.put('/decks/:deckId', cardWriteLimiter, validate({ params: z.object({ deckId }), body: base.extend({ name: z.string().trim().min(1).max(RULES.deckNameMax), cardIds: z.array(cardId).max(RULES.deckSize), formation: formation.optional() }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.saveDeck(me(req), req.body, req.params.deckId as string, req.body.name, req.body.cardIds, req.body.formation))));
+cardGameRouter.post('/decks/:deckId/delete', cardWriteLimiter, validate({ params: z.object({ deckId }), body: base }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.deleteDeck(me(req), req.body, req.params.deckId as string))));
+cardGameRouter.post('/decks/:deckId/activate', cardWriteLimiter, validate({ params: z.object({ deckId }), body: base }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.activateDeck(me(req), req.body, req.params.deckId as string))));
+
+cardGameRouter.post('/match/start', cardWriteLimiter, validate({ body: base.extend({ difficulty: z.enum(['easy', 'normal', 'hard']), deckId: deckId.optional() }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.startMatch(me(req), req.body, req.body.difficulty, req.body.deckId))));
+cardGameRouter.post('/match/action', cardActionLimiter, validate({ body: base.extend({ matchId: z.uuid(), action }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.action(me(req), req.body, req.body.action))));
