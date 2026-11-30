@@ -237,7 +237,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
       </div>
 
       <LaneBoard minions={view.player.board} formation={view.player.formation} side="player" def={def} flash={flash} targetable={targetable} selectedIid={selection?.kind === 'minion' ? selection.iid : undefined} canAttack={iid => Boolean(legal.attackers[iid]) && myTurn} onTap={tapOwnMinion} inspectIid={inspect?.iid} />
-      {myTurn && view.player.phase === 'formation' && <div className="battle__formation-tools"><span className="chip chip--brand">{view.player.formationActionUsed ? 'Đội hình đã khóa cho lượt này.' : 'Chọn sinh vật rồi dùng Move hoặc Swap một lần'}</span><button type="button" className="btn btn-secondary btn-sm" onClick={() => void send({ type: 'mainPhase' })}>Vào Main Phase</button></div>}
+      {myTurn && view.player.phase === 'formation' && <div className="battle__formation-tools"><span className="chip chip--brand">{view.player.formationActionUsed ? 'Đội hình đã khóa cho lượt này.' : 'Chọn sinh vật rồi dùng Move hoặc Swap một lần'}</span></div>}
 
       <HeroBar side="player" name={view.player.deckName} hp={view.player.hp} maxHp={view.player.maxHp} mana={view.player.mana} deck={view.player.deckCount}
         traps={view.player.traps.length} trapNames={view.player.traps.map(t => def(t.cardId)?.name ?? 'Bẫy')}
@@ -279,8 +279,8 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
             <button type="button" className="btn btn-ghost" onClick={() => setInspect(null)}>Đóng</button>
           </div>
         ) : (
-          <button type="button" className="btn btn-primary btn-lg battle__end" disabled={locked} onClick={() => void send({ type: 'endTurn' })}>
-            {busy || narration ? <span className="spinner" aria-hidden="true" /> : null}{narration ? 'AI đang đi…' : 'Kết thúc lượt'}
+          <button type="button" className="btn btn-primary btn-lg battle__end" disabled={locked} onClick={() => void send({ type: view.player.phase === 'formation' ? 'mainPhase' : 'endTurn' })}>
+            {busy || narration ? <span className="spinner" aria-hidden="true" /> : null}{narration ? 'AI đang đi…' : view.player.phase === 'formation' ? 'Vào Main Phase' : 'Kết thúc lượt'}
           </button>
         )}
       </section>

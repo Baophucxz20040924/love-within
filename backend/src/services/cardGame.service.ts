@@ -248,8 +248,8 @@ export const cardGameService = {
     return commit(p, next, result);
   },
 
-  async startMatch(userId: Types.ObjectId, op: CardOperation, difficulty: Difficulty, deckId?: string) {
-    const p = await settled(userId), hash = fingerprint('startMatch', op, [difficulty, deckId ?? null]);
+  async startMatch(userId: Types.ObjectId, op: CardOperation, difficulty: Difficulty, deckId?: string, formation?: FormationSnapshot) {
+    const p = await settled(userId), hash = fingerprint('startMatch', op, [difficulty, deckId ?? null, formation ?? null]);
     const done = replay(p, op, hash); if (done) return done;
     check(p, op); requireOnboarded(p);
     if (!DIFFICULTIES.includes(difficulty)) throw Errors.badRequest('Độ khó không hợp lệ.');
@@ -262,8 +262,9 @@ export const cardGameService = {
     const ai = AI_DECKS[difficulty];
     const aiDeck = ai.decks[randomInt(ai.decks.length)]!;
     const now = new Date().toISOString();
+    const selectedFormation = formation ? cloneFormation(formation) : deck.formation;
     next.match = createMatch({ id: randomUUID(), difficulty, seed: randomInt(0, 2 ** 31), now,
-      player: { deckName: deck.name, cards: deckCards(next, deck.cardIds), formation: deck.formation }, ai: { deckName: aiDeck.name, cards: aiDeck.cards.map(cardId => ({ cardId, level: ai.level })) } });
+      player: { deckName: deck.name, cards: deckCards(next, deck.cardIds), formation: selectedFormation }, ai: { deckName: aiDeck.name, cards: aiDeck.cards.map(cardId => ({ cardId, level: ai.level })) } });
     if (next.match.whoseTurn === 'ai') runAiTurn(next.match);
     next.match.lastActionAt = now;
     const reward = finishIfOver(next);

@@ -6,8 +6,9 @@ import { Icon } from '../../components/Icon';
 import { ErrorState, Page, Skeleton } from '../../components/StatusViews';
 import { useAuth } from '../auth/AuthContext';
 import { cardsApi } from './api';
+import { FORMATION_PRESETS, formationPresetFor } from './formation';
 import { DIFFICULTY_ICON, EMBER, canMerge, formatCountdown } from './presentation';
-import type { Catalog, Difficulty, PlayerView } from './types';
+import type { Catalog, Difficulty, FormationSnapshot, PlayerView } from './types';
 import { useCardOps, useCardState, useCatalog } from './useCardGame';
 import './cards.css';
 
@@ -97,11 +98,12 @@ function BattleCard({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
   const [busy, setBusy] = useState(false);
   const active = p.match?.status === 'active' ? p.match : null;
   const deck = p.decks.find(d => d.id === p.activeDeckId) ?? null;
+  const [formation, setFormation] = useState<FormationSnapshot>(() => formationPresetFor(deck?.formation).formation);
   const deckOk = Boolean(deck && deck.problems.length === 0);
   useEffect(() => { localStorage.setItem('lw.cards.difficulty', difficulty); }, [difficulty]);
   async function start() {
     setBusy(true);
-    try { const r = await run(op => cardsApi.startMatch(op, difficulty)); if (r) navigate('/friends/cards/battle', { state: { events: r.result.events } }); }
+    try { const r = await run(op => cardsApi.startMatch(op, difficulty, deck?.id, formation)); if (r) navigate('/friends/cards/battle', { state: { events: r.result.events } }); }
     catch { /* toasted */ }
     finally { setBusy(false); }
   }
@@ -126,6 +128,14 @@ function BattleCard({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
         </div>
         <p className="text-sm text-muted cards-difficulty__desc">{info.description}</p>
         <p className="text-sm text-muted cards-difficulty__decks">Bộ bài AI có thể gặp: {(catalog.aiDecks[difficulty] ?? []).map(d => d.name).join(' · ')}.</p>
+        <section className="match-formation" aria-label="Đội hình trước trận">
+          <header><div><p className="cards-eyebrow">Chiến thuật</p><h3>Đội hình trước trận</h3></div><span className="chip chip--brand">{formation.slots.filter(slot => slot.lane === 'frontline').length} trước · {formation.slots.filter(slot => slot.lane === 'backline').length} sau</span></header>
+          <div className="match-formation__presets">{FORMATION_PRESETS.map(preset => {
+            const active = preset.frontline === formation.slots.filter(slot => slot.lane === 'frontline').length;
+            return <button key={preset.id} type="button" className={`match-formation__preset${active ? ' is-active' : ''}`} aria-pressed={active} onClick={() => setFormation(preset.formation)}><strong>{preset.label}</strong><span>{preset.description}</span></button>;
+          })}</div>
+          <p className="text-sm text-muted">Preset chỉ áp dụng cho trận này. Bộ bài vẫn giữ đội hình đã lưu riêng.</p>
+        </section>
         <dl className="cards-kv">
           <div><dt>Thắng</dt><dd>+{Math.round(catalog.rewards.winBase * info.rewardMultiplier)} {EMBER}{!p.stats.firstWin[difficulty] && <> · lần đầu +{catalog.rewards.firstWinPerDifficulty}</>}</dd></div>
           <div><dt>Hôm nay</dt><dd>{wins}/{catalog.rewards.fullRewardWinsPerDay} trận thắng thưởng đủ{wins >= catalog.rewards.fullRewardWinsPerDay ? ` · từ giờ +${catalog.rewards.winReduced}` : ''}</dd></div>

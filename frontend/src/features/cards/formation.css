@@ -5,6 +5,14 @@
 .formation-editor__lane--backline, .battle-lane--backline { border: 1px solid #2563eb; }
 .formation-slot { min-height: 74px; border: 1px dashed var(--border); border-radius: 8px; display: grid; place-items: center; color: var(--text-muted); font-size: 11px; }
 .formation-slot.is-filled { border-style: solid; color: var(--text); background: rgba(30,41,59,.85); }
+.formation-presets, .match-formation__presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.formation-presets__item, .match-formation__preset { display: grid; gap: 3px; padding: 9px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.formation-presets__item span, .match-formation__preset span { color: var(--text-muted); font-size: 11px; line-height: 1.3; }
+.formation-presets__item.is-active, .match-formation__preset.is-active { border-color: var(--brand-500); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-500) 22%, transparent); }
+.match-formation { display: grid; gap: 10px; margin: 14px 0; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); }
+.match-formation header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.match-formation h3 { margin: 0; font-size: 16px; }
+.match-formation .cards-eyebrow { margin: 0 0 2px; }
 .battle-lane-wrap { display: grid; gap: 4px; }
 .battle-lane__label { font-size: 10px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; }
 .battle__slot-picker, .battle__formation-actions { display: grid; gap: 6px; width: 100%; }
@@ -13,4 +21,4 @@
 .battle__slot-buttons .chip:disabled { cursor: default; opacity: .55; }
 .battle__formation-action-group { display: grid; gap: 4px; }
 .battle__formation-action-group strong { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
-@media (max-width: 520px) { .formation-editor__lanes, .battle-lane { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .formation-editor__lanes, .battle-lane, .formation-presets, .match-formation__presets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

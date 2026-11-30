@@ -163,7 +163,10 @@ try {
   await page.locator('input[aria-label="Tên đội hình"]').fill('Cân bằng UI');
   await page.getByRole('button', { name: 'Lưu', exact: true }).click();
   await page.getByText('Đã lưu bộ bài. Sẵn sàng đấu.').waitFor();
-  await page.goto(`${UI}/friends/cards`); await page.getByRole('button', { name: /Bắt đầu trận/ }).click();
+  await page.goto(`${UI}/friends/cards`);
+  await page.locator('.match-formation__preset').nth(1).click();
+  await page.locator('.match-formation__preset').nth(1).getAttribute('aria-pressed').then(value => assert.equal(value, 'true'));
+  await page.getByRole('button', { name: /Bắt đầu trận/ }).click();
   await page.locator('.battle').waitFor();
   assert.equal(await page.locator('.battle-lane--frontline').count(), 2);
   assert.equal(await page.locator('.battle-lane--backline').count(), 2);
@@ -217,7 +220,7 @@ try {
     await page.locator('.battle:not(.is-narrating)').waitFor({ timeout: 30_000 });
     await page.locator('.battle__end:not([disabled])').waitFor({ timeout: 30_000 }).catch(() => undefined);
     if (await page.locator('.battle-end').count()) { ended = true; break; }
-    // Exercise one formation action before entering Main Phase when a creature is available.
+    // Exercise one formation action before entering Main Phase after a creature has been summoned.
     if (!moveSwapSeen && !(await page.locator('.battle-end').count())) {
       const idle = page.locator('.battle-lane-wrap--player .minion').first();
       if (await idle.count()) {
@@ -227,8 +230,10 @@ try {
         else { const cancel = page.getByRole('button', { name: 'Hủy' }); if (await cancel.count()) await cancel.click(); }
       }
     }
-    const earlyMainPhase = page.getByRole('button', { name: 'Vào Main Phase' });
-    if (await earlyMainPhase.count() && await earlyMainPhase.isEnabled()) { mainPhaseSeen = true; await earlyMainPhase.click(); await page.locator('.battle__lane-phase', { hasText: 'Main Phase' }).waitFor(); }
+    if (!mainPhaseSeen && await page.locator('.battle__lane-phase').innerText() === 'Formation Phase: có thể di chuyển hoặc đổi chỗ một lần.') {
+      const phaseButton = page.locator('.battle__end');
+      if (await phaseButton.count() && await phaseButton.isEnabled()) { await phaseButton.click(); mainPhaseSeen = true; await page.locator('.battle__lane-phase', { hasText: 'Main Phase' }).waitFor(); }
+    }
     // Play every highlighted card, resolving targets by tapping the first glowing enemy.
     for (let guard = 0; guard < 8; guard++) {
       const card = page.locator('.battle__hand .cardface.is-highlight').first();

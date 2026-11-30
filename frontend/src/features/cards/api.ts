@@ -23,6 +23,6 @@ export const cardsApi = {
   saveDeck: (op: Operation, deckId: string, name: string, cardIds: string[], formation?: import('./types').FormationSnapshot) => put<{ deckId: string; problems: string[] }>(`decks/${deckId}`, { ...op, name, cardIds, ...(formation ? { formation } : {}) }),
   deleteDeck: (op: Operation, deckId: string) => post<{ deckId: string }>(`decks/${deckId}/delete`, op),
   activateDeck: (op: Operation, deckId: string) => post<{ deckId: string }>(`decks/${deckId}/activate`, op),
-  startMatch: (op: Operation, difficulty: Difficulty, deckId?: string) => post<MatchResult>('match/start', { ...op, difficulty, ...(deckId ? { deckId } : {}) }),
+  startMatch: (op: Operation, difficulty: Difficulty, deckId?: string, formation?: import('./types').FormationSnapshot) => post<MatchResult>('match/start', { ...op, difficulty, ...(deckId ? { deckId } : {}), ...(formation ? { formation } : {}) }),
   action: (op: Operation, action: Action) => post<MatchResult>('match/action', { ...op, action }),
 };
