@@ -407,7 +407,7 @@ button.cardface { cursor: pointer; }
 .duel-hero__mana i { display: block; width: 9px; height: 9px; border-radius: 50%; background: #cbd5e1; }
 .duel-hero__mana i.is-full { background: var(--brand-600); box-shadow: 0 0 4px var(--brand-300); }
 .duel-hero__mana b { margin-left: 4px; color: var(--brand-700); }
-.duel-hero__float, .minion__float { position: absolute; top: -8px; right: -6px; padding: 1px 6px; border-radius: 999px; background: #0f172a; color: #fff; font-size: 11px; font-weight: 800; animation: cards-float-up .9s ease-out forwards; pointer-events: none; }
+.duel-hero__float, .minion__float { position: absolute; top: 3px; right: 3px; z-index: 5; padding: 2px 6px; border-radius: 999px; background: #0f172a; color: #fff; font-size: 12px; font-weight: 800; animation: cards-float-up .9s ease-out forwards; pointer-events: none; }
 .is-flash--heal .duel-hero__float, .is-flash--heal .minion__float, .is-flash--buff .minion__float { background: var(--success-700); }
 .is-flash--damage .duel-hero__portrait, .is-flash--fatigue .duel-hero__portrait { animation: cards-shake .4s ease-in-out; }
 
@@ -432,9 +432,9 @@ button.cardface { cursor: pointer; }
 .minion.is-flash--damage, .minion.is-flash--attack { animation: cards-shake .4s ease-in-out; }
 .minion.is-flash--death { animation: cards-die .6s ease-in forwards; }
 .minion.is-flash--summon { animation: cards-pop .4s var(--ease); }
-.minion.is-attacking { z-index: 4; animation: battle-card-lunge .42s cubic-bezier(.2,.8,.2,1); }
-.minion.is-colliding { z-index: 3; animation: battle-card-collision .48s ease-out; }
-.battle-lane-wrap--ai .minion.is-attacking { animation-name: battle-card-lunge-up; }
+.minion.is-attacking { z-index: 4; animation: battle-card-lunge-upward .72s cubic-bezier(.2,.8,.2,1); box-shadow: 0 0 0 3px var(--brand-500), 0 12px 24px rgba(0, 0, 0, .35); }
+.minion.is-colliding { z-index: 3; animation: battle-card-collision .62s ease-out; }
+.battle-lane-wrap--ai .minion.is-attacking { animation-name: battle-card-lunge-downward; }
 .minion__art { width: 100%; max-width: 40px; aspect-ratio: 1; margin: 0 auto; }
 .minion__level { position: absolute; top: 2px; right: 3px; font-size: 9px; font-weight: 800; color: #b45309; }
 .minion__name { font-size: 9px; line-height: 1.2; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -449,6 +449,11 @@ button.cardface { cursor: pointer; }
 
 .battle__mid { display: grid; gap: 4px; min-height: 40px; padding: 6px 12px; border-radius: 12px; background: var(--surface-2); text-align: center; }
 .battle__ticker { margin: 0; font-size: 13px; color: var(--text); animation: cards-fade .25s ease-out; }
+.battle__impact { display: inline-flex; align-items: baseline; justify-content: center; gap: 7px; min-height: 34px; animation: battle-impact-pop .65s ease-out; }
+.battle__impact strong { font-size: 25px; line-height: 1; }
+.battle__impact span { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.battle__impact--damage strong { color: #fb7185; text-shadow: 0 2px 12px rgba(244, 63, 94, .45); }
+.battle__impact--heal strong { color: #4ade80; text-shadow: 0 2px 12px rgba(34, 197, 94, .4); }
 .battle__error { margin: 0; font-size: 12px; color: var(--warning-700); }
 
 .battle__action { min-height: 56px; display: grid; }
@@ -597,9 +602,10 @@ button.cardface { cursor: pointer; }
 .battle__log-item--turn { background: transparent; color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding-top: 10px; }
 .battle__log-item--trap { background: var(--warning-100); font-weight: 600; } .battle__log-item--end { background: var(--success-50); font-weight: 700; } .battle__log-item--death { color: var(--danger-600); }
 @keyframes cards-slide-in { from { transform: translateX(100%); } to { transform: none; } }
-@keyframes battle-card-lunge { 0% { transform: translateX(0) scale(1); } 45% { transform: translateX(var(--attack-lunge, 34px)) scale(1.08); } 100% { transform: translateX(0) scale(1); } }
-@keyframes battle-card-lunge-up { 0% { transform: translateY(0) scale(1); } 45% { transform: translateY(28px) scale(1.08); } 100% { transform: translateY(0) scale(1); } }
-@keyframes battle-card-collision { 0%, 55% { transform: scale(1); } 68% { transform: scale(1.12); filter: brightness(1.35); } 100% { transform: scale(1); } }
+@keyframes battle-card-lunge-upward { 0% { transform: translateY(0) scale(1); } 32% { transform: translateY(-44px) scale(1.08); } 56% { transform: translateY(-30px) scale(1.04); } 100% { transform: translateY(0) scale(1); } }
+@keyframes battle-card-lunge-downward { 0% { transform: translateY(0) scale(1); } 32% { transform: translateY(44px) scale(1.08); } 56% { transform: translateY(30px) scale(1.04); } 100% { transform: translateY(0) scale(1); } }
+@keyframes battle-card-collision { 0%, 45% { transform: scale(1); } 58% { transform: scale(1.16); filter: brightness(1.5); box-shadow: 0 0 0 4px #fbbf24, 0 0 24px rgba(251, 191, 36, .75); } 100% { transform: scale(1); } }
+@keyframes battle-impact-pop { 0% { transform: translateY(8px) scale(.75); opacity: 0; } 35% { transform: translateY(0) scale(1.08); opacity: 1; } 100% { transform: translateY(-2px) scale(1); opacity: 1; } }
 .cardface__spell--trap { color: #6d28d9; }
 .cardface--type-trap { background: linear-gradient(180deg, #faf5ff, #ede9fe); }
 /* ---- motion */

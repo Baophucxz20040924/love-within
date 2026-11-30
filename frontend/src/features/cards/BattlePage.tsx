@@ -15,6 +15,7 @@ import './formation.css';
 type Selection = { kind: 'hand'; index: number } | { kind: 'minion'; iid: number } | null;
 interface Narration { events: LogEvent[]; index: number; final: MatchView; reward: MatchReward | null }
 interface AttackMotion { attackerIid: number; targetIid?: number; hero?: 'player' | 'ai' }
+interface CombatFlash { iids: number[]; hero?: 'player' | 'ai'; amount?: number; kind: string }
 type Speed = 'slow' | 'normal' | 'fast';
 const SPEED_MS: Record<Speed, number> = { slow: 1700, normal: 1150, fast: 650 };
 const SPEED_LABEL: Record<Speed, string> = { slow: 'Chậm', normal: 'Vừa', fast: 'Nhanh' };
@@ -44,7 +45,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
   const [selection, setSelection] = useState<Selection>(null);
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<LogEvent[]>(() => initialEvents ?? []);
-  const [flash, setFlash] = useState<{ iids: number[]; hero?: 'player' | 'ai'; amount?: number; kind: string } | null>(null);
+  const [flash, setFlash] = useState<CombatFlash | null>(null);
   const [attackMotion, setAttackMotion] = useState<AttackMotion | null>(null);
   const [spotlight, setSpotlight] = useState<{ cardId: string; title: string; kind: 'play' | 'trap' | 'set' } | null>(null);
   const [result, setResult] = useState<MatchReward | null>(() => (initial.status !== 'active' ? { ember: 0, firstWinBonus: 0, reducedRate: false, outcome: initial.status } : null));
@@ -108,7 +109,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
       const aiStart = events.findIndex(e => e.t === 'turn' && e.side === 'ai');
       const mine = aiStart === -1 ? events : events.slice(0, aiStart);
       setHistory(h => [...h, ...mine.filter(event => !(event.side === 'ai' && (event.t === 'play' || event.t === 'set')))]);
-      const hit = [...mine].reverse().find(e => e.iids?.length || e.hero);
+      const hit = [...mine].reverse().find(e => (e.t === 'damage' || e.t === 'heal' || e.t === 'fatigue') && (e.iids?.length || e.hero));
       if (hit) setFlash({ iids: hit.iids ?? [], hero: hit.hero, amount: hit.amount, kind: hit.t });
       const attackEvent = [...mine].reverse().find(e => e.t === 'attack');
       if (attackEvent?.iids?.[0] !== undefined) setAttackMotion({ attackerIid: attackEvent.iids[0], targetIid: attackEvent.iids[1], hero: attackEvent.hero });
@@ -225,6 +226,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
       <BattleLegend />
 
       <div className="battle__mid" aria-live="polite">
+        {flash?.amount ? <CombatFeedback flash={flash} /> : null}
         {spotlight ? (
           <div className={`battle__spot battle__spot--${spotlight.kind}`}>
             {spotlightDef ? <CardFace def={spotlightDef} size="md" level={spotlight.kind === 'play' ? aiLevel : 0} /> : <span className="battle__spot-back" aria-hidden="true">?</span>}
@@ -325,9 +327,14 @@ function BattleLegend() {
   </div>;
 }
 
+function CombatFeedback({ flash }: { flash: CombatFlash }) {
+  const healing = flash.kind === 'heal';
+  return <div className={`battle__impact battle__impact--${healing ? 'heal' : 'damage'}`} role="status" aria-live="assertive"><strong>{healing ? `+${flash.amount}` : `−${flash.amount}`}</strong><span>{healing ? 'Hồi máu' : 'Sát thương'}</span></div>;
+}
+
 function HeroBar({ side, name, hp, maxHp, mana, hand, deck, traps, trapNames, targetable, flash, onClick, active, fatigue, hint }: {
   side: 'ai' | 'player'; name: string; hp: number; maxHp: number; mana: number; hand?: number; deck: number; traps: number; trapNames?: string[]; targetable: boolean;
-  flash: { amount?: number; kind: string } | null; onClick: () => void; active: boolean; fatigue?: number; hint?: string;
+  flash: CombatFlash | null; onClick: () => void; active: boolean; fatigue?: number; hint?: string;
 }) {
   const label = side === 'ai' ? 'Tướng AI' : 'Tướng của bạn';
   return (
@@ -381,7 +388,7 @@ function FormationActions({ minion, board, formation, moves, swaps, disabled, on
   </div>;
 }
 
-function LaneBoard({ minions, formation, side, def, flash, attackMotion, targetable, onTap, selectedIid, canAttack, inspectIid }: { minions: Minion[]; formation: import('./types').FormationSnapshot; side: 'ai' | 'player'; def: (id: string) => CardDef | undefined; flash: { iids: number[]; amount?: number; kind: string } | null; attackMotion: AttackMotion | null; targetable: (id: string) => boolean; onTap: (m: Minion) => void; selectedIid?: number; canAttack?: (iid: number) => boolean; inspectIid?: number }) {
+function LaneBoard({ minions, formation, side, def, flash, attackMotion, targetable, onTap, selectedIid, canAttack, inspectIid }: { minions: Minion[]; formation: import('./types').FormationSnapshot; side: 'ai' | 'player'; def: (id: string) => CardDef | undefined; flash: CombatFlash | null; attackMotion: AttackMotion | null; targetable: (id: string) => boolean; onTap: (m: Minion) => void; selectedIid?: number; canAttack?: (iid: number) => boolean; inspectIid?: number }) {
   const lane = (name: 'frontline' | 'backline') => {
     const slots = formation.slots.filter(slot => slot.lane === name);
     return <div key={name} className={`battle-lane battle-lane--${name} battle-lane--slots-${slots.length}`}>{slots.map(slot => <LaneSlot key={slot.id} slotId={slot.id} minions={minions} def={def} flash={flash} attackMotion={attackMotion} targetable={targetable} onTap={onTap} selectedIid={selectedIid} canAttack={canAttack} inspectIid={inspectIid} />)}</div>;
@@ -389,8 +396,8 @@ function LaneBoard({ minions, formation, side, def, flash, attackMotion, targeta
   const ordered = side === 'player' ? ['frontline', 'backline'] as const : ['backline', 'frontline'] as const;
   return <div className={`battle-lane-wrap battle-lane-wrap--${side}`}><span className="battle-lane__label">{side === 'ai' ? 'Sân đối thủ' : 'Sân của bạn'}</span>{ordered.map(lane)}</div>;
 }
-function LaneSlot({ slotId, minions, def, flash, attackMotion, targetable, onTap, selectedIid, canAttack, inspectIid }: { slotId: string; minions: Minion[]; def: (id: string) => CardDef | undefined; flash: { iids: number[]; amount?: number; kind: string } | null; attackMotion: AttackMotion | null; targetable: (id: string) => boolean; onTap: (m: Minion) => void; selectedIid?: number; canAttack?: (iid: number) => boolean; inspectIid?: number }) {
-  const m = minions.find(item => item.slotId === slotId); if (!m) return <span className="formation-slot" aria-label={`Ô trống ${slotId}`}>Ô trống</span>; const d = def(m.cardId); const id = `m:${m.iid}`; const hit = flash?.iids.includes(m.iid) ? flash : null; const motionClass = attackMotion?.attackerIid === m.iid ? ' is-attacking' : attackMotion?.targetIid === m.iid ? ' is-colliding' : ''; const classes = ['minion', `minion--${d?.rarity ?? 'common'}`, `minion--${m.position}`, targetable(id) ? 'is-targetable' : '', selectedIid === m.iid || inspectIid === m.iid ? 'is-selected' : '', canAttack?.(m.iid) ? 'can-attack' : '', m.frozen ? 'is-frozen' : '', m.stealth ? 'is-stealth' : '', hit ? `is-flash is-flash--${hit.kind}` : '', motionClass].filter(Boolean).join(' '); return <button type="button" className={classes} onClick={() => onTap(m)} aria-label={`${d?.name ?? 'Sinh vật'}, ${m.attack} công, ${m.health} máu, ${m.position === 'attack' ? 'thế công' : 'thế thủ'}`}><span className="minion__inner">{d ? <CardArt def={d} size="xs" className="minion__art" /> : null}<span className="minion__name">{d?.name}</span><span className="minion__badges">{m.keywords.map(k => <i key={k}>{KEYWORD_BADGE[k]}</i>)}</span><span className={`minion__pos minion__pos--${m.position}`}>{m.position === 'attack' ? 'Công' : 'Thủ'}</span><span className="minion__stats"><b className="minion__atk">{m.attack}</b><b className="minion__hp">{m.health}</b></span></span></button>;
+function LaneSlot({ slotId, minions, def, flash, attackMotion, targetable, onTap, selectedIid, canAttack, inspectIid }: { slotId: string; minions: Minion[]; def: (id: string) => CardDef | undefined; flash: CombatFlash | null; attackMotion: AttackMotion | null; targetable: (id: string) => boolean; onTap: (m: Minion) => void; selectedIid?: number; canAttack?: (iid: number) => boolean; inspectIid?: number }) {
+  const m = minions.find(item => item.slotId === slotId); if (!m) return <span className="formation-slot" aria-label={`Ô trống ${slotId}`}>Ô trống</span>; const d = def(m.cardId); const id = `m:${m.iid}`; const hit = flash?.iids.includes(m.iid) ? flash : null; const motionClass = attackMotion?.attackerIid === m.iid ? ' is-attacking' : attackMotion?.targetIid === m.iid ? ' is-colliding' : ''; const classes = ['minion', `minion--${d?.rarity ?? 'common'}`, `minion--${m.position}`, targetable(id) ? 'is-targetable' : '', selectedIid === m.iid || inspectIid === m.iid ? 'is-selected' : '', canAttack?.(m.iid) ? 'can-attack' : '', m.frozen ? 'is-frozen' : '', m.stealth ? 'is-stealth' : '', hit ? `is-flash is-flash--${hit.kind}` : '', motionClass].filter(Boolean).join(' '); return <button type="button" className={classes} onClick={() => onTap(m)} aria-label={`${d?.name ?? 'Sinh vật'}, ${m.attack} công, ${m.health} máu, ${m.position === 'attack' ? 'thế công' : 'thế thủ'}`}><span className="minion__inner">{d ? <CardArt def={d} size="xs" className="minion__art" /> : null}<span className="minion__name">{d?.name}</span><span className="minion__badges">{m.keywords.map(k => <i key={k}>{KEYWORD_BADGE[k]}</i>)}</span><span className={`minion__pos minion__pos--${m.position}`}>{m.position === 'attack' ? 'Công' : 'Thủ'}</span><span className="minion__stats"><b className="minion__atk">{m.attack}</b><b className="minion__hp">{m.health}</b></span>{hit?.amount ? <span className={`minion__float minion__float--${hit.kind}`} aria-hidden="true">{hit.kind === 'heal' ? `+${hit.amount}` : `−${hit.amount}`}</span> : null}</span></button>;
 }
 
 
