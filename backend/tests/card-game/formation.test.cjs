@@ -30,6 +30,23 @@ test('explicit placement derives stance, rejects occupied slot without spending'
   assert.equal(JSON.stringify(s),before);
 });
 
+test('custom 2-3 formation snapshots into a match', () => {
+  const custom = {
+    presetName: 'Linh hoạt · 2-3',
+    slots: [
+      { id: 'front-1', lane: 'frontline', row: 0, column: 0 },
+      { id: 'front-2', lane: 'frontline', row: 0, column: 1 },
+      { id: 'back-1', lane: 'backline', row: 1, column: 0 },
+      { id: 'back-2', lane: 'backline', row: 1, column: 1 },
+      { id: 'back-3', lane: 'backline', row: 1, column: 2 },
+    ],
+  };
+  const s = engine.createMatch({ id: 'custom', difficulty: 'normal', seed: 7, now: '2026-11-29T00:00:00.000Z', player: { ...input(), formation: custom }, ai: input() });
+  assert.deepEqual(JSON.parse(JSON.stringify(s.player.formation)), custom);
+  assert.equal(s.player.formation.slots.filter(slot => slot.lane === 'frontline').length, 2);
+  assert.equal(s.player.formation.slots.filter(slot => slot.lane === 'backline').length, 3);
+});
+
 test('mana effects never truncate an accumulated pool above ten', () => {
   const cards = load('config/cardGame/cards.ts');
   // Exercise the primitive even though the current collectible set has no gainMana spell.

@@ -13,6 +13,7 @@ import { useCardOps, useCardState, useCatalog } from './useCardGame';
 import './cards.css';
 import './formation.css';
 import type { FormationSnapshot, Lane } from './types';
+import { FORMATION_PRESETS, formationPresetFor } from './formation';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TYPE_LABEL = { minion: 'Sinh vật', spell: 'Phép', trap: 'Bẫy' } as const;
@@ -128,10 +129,14 @@ function Builder({ id, p, catalog, byId }: { id: string; p: PlayerView; catalog:
         <button type="button" className="deck-tray__bar" aria-expanded={formationOpen} onClick={() => setFormationOpen(o => !o)}><strong>Đội hình · {formation.presetName}</strong><span className="chip chip--brand">{byLane('frontline').length} trước · {byLane('backline').length} sau</span></button>
         {formationOpen && <>
           <input className="input" value={formation.presetName} maxLength={24} onChange={e => setFormation(f => ({ ...f, presetName: e.target.value }))} aria-label="Tên đội hình" />
+          <div className="formation-presets" role="group" aria-label="Preset đội hình">{FORMATION_PRESETS.map(preset => {
+            const active = formationPresetFor(formation).id === preset.id;
+            return <button key={preset.id} type="button" className={`formation-presets__item${active ? ' is-active' : ''}`} aria-pressed={active} onClick={() => setFormation(preset.formation)}><strong>{preset.label}</strong><span>{preset.description}</span></button>;
+          })}</div>
           <div className="formation-editor__lanes">
             {(['frontline', 'backline'] as Lane[]).map(lane => <div key={lane} className={`formation-editor__lane formation-editor__lane--${lane}`}><strong>{lane === 'frontline' ? 'Frontline · thế thủ' : 'Backline · thế công'}</strong><div className="formation-editor__lanes">{byLane(lane).map(slot => <span key={slot.id} className="formation-slot is-filled">{slot.id}</span>)}</div></div>)}
           </div>
-          <p className="text-sm text-muted">Đội hình gồm 1 slot hàng trước và 4 slot hàng sau. Creature sẽ tự nhận thế thủ/thế công theo lane.</p>
+          <p className="text-sm text-muted">Chọn 1-4, 2-3, 3-2 hoặc 4-1. Creature tự nhận thế thủ/thế công theo lane.</p>
         </>}
       </section>
 

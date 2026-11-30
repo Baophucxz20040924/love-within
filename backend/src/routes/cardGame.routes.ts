@@ -70,7 +70,7 @@ cardGameRouter.post('/decks/:deckId/delete', cardWriteLimiter, validate({ params
 cardGameRouter.post('/decks/:deckId/activate', cardWriteLimiter, validate({ params: z.object({ deckId }), body: base }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.activateDeck(me(req), req.body, req.params.deckId as string))));
 
-cardGameRouter.post('/match/start', cardWriteLimiter, validate({ body: base.extend({ difficulty: z.enum(['easy', 'normal', 'hard']), deckId: deckId.optional() }) }),
-  asyncHandler(async (req, res) => ok(res, await cardGameService.startMatch(me(req), req.body, req.body.difficulty, req.body.deckId))));
+cardGameRouter.post('/match/start', cardWriteLimiter, validate({ body: base.extend({ difficulty: z.enum(['easy', 'normal', 'hard']), deckId: deckId.optional(), formation: formation.optional() }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.startMatch(me(req), req.body, req.body.difficulty, req.body.deckId, req.body.formation))));
 cardGameRouter.post('/match/action', cardActionLimiter, validate({ body: base.extend({ matchId: z.uuid(), action }) }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.action(me(req), req.body, req.body.action))));
