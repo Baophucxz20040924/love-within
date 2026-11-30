@@ -104,6 +104,8 @@ try {
   await page.goto(`${UI}/friends/cards`);
   await page.getByText('Ember', { exact: true }).first().waitFor();
   assert.equal(await page.locator('.ember-pill strong').first().textContent(), '1.200');
+  await page.locator('.cards-pvp').waitFor();
+  assert.match(await page.locator('.cards-pvp').innerText(), /Đấu với bạn bè/);
   await shot('03-hub');
   await page.getByRole('button', { name: /\+40/ }).click();
   await page.locator('.ember-pill strong').filter({ hasText: '1.240' }).first().waitFor();

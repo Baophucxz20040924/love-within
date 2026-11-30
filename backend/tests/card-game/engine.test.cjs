@@ -18,7 +18,7 @@ const decks = load('config/cardGame/decks.ts');
 const packs = load('config/cardGame/packs.ts');
 const engine = load('services/cardGame/engine/engine.ts');
 const { runAiTurn } = load('services/cardGame/engine/ai.ts');
-const { matchView } = load('services/cardGame/engine/view.ts');
+const { matchView, matchViewForSide } = load('services/cardGame/engine/view.ts');
 const rng = load('services/cardGame/engine/rng.ts');
 const HP = rules.RULES.heroHp;
 const SCALE = rules.STAT_SCALE;
@@ -466,6 +466,21 @@ test('view hides the AI hand, deck order and trap identities', () => {
   assert.equal(v.player.deck, undefined); assert.equal(v.ai.deck, undefined); assert.equal(v.ai.traps, undefined); assert.equal(v.ai.trapCount, 1);
   assert.equal(JSON.stringify(v).includes('c122'), false, 'the legendary trap id never leaves the server');
   same(Object.keys(v.legal), ['playable', 'targets', 'attackers', 'positions', 'slots', 'moves', 'swaps']);
+});
+
+test('pvp perspective exposes only the caller hand and remaps hero targets', () => {
+  const s = match(31);
+  s.player.hand = [{ iid: 900, cardId: 'c001', level: 0 }];
+  s.ai.hand = [{ iid: 901, cardId: 'c002', level: 0 }];
+  const a = matchViewForSide(s, 'player');
+  const b = matchViewForSide(s, 'ai');
+  assert.deepEqual(a.player.hand.map(card => card.iid), [900]);
+  assert.deepEqual(b.player.hand.map(card => card.iid), [901]);
+  assert.equal(a.ai.handCount, 1);
+  assert.equal(b.ai.handCount, 1);
+  assert.equal(a.ai.hand, undefined);
+  assert.equal(b.ai.hand, undefined);
+  assert.equal(a.legal.targets[0], undefined);
 });
 
 function randomLegal(state, r) {

@@ -3,12 +3,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Avatar } from '../../components/Avatar';
 import { Icon } from '../../components/Icon';
+import { useToast } from '../../components/Toast';
 import { ErrorState, Page, Skeleton } from '../../components/StatusViews';
 import { useAuth } from '../auth/AuthContext';
 import { cardsApi } from './api';
 import { FORMATION_PRESETS, formationPresetFor } from './formation';
 import { DIFFICULTY_ICON, EMBER, canMerge, formatCountdown } from './presentation';
-import type { Catalog, Difficulty, FormationSnapshot, PlayerView } from './types';
+import type { Catalog, Difficulty, FormationSnapshot, PlayerView, PvpChallenge } from './types';
 import { useCardOps, useCardState, useCatalog } from './useCardGame';
 import './cards.css';
 import './formation.css';
@@ -31,6 +32,7 @@ export function CardsHubPage() {
     <Page title="Ember Duel" subtitle="Đấu bài theo lượt · Dark Within" back="/friends/me" bell={false} className="cards-page" actions={p.onboarded ? <EmberPill ember={p.ember} /> : undefined}>
       {!p.onboarded ? <Onboarding catalog={catalog} onDone={() => navigate('/friends/cards/packs')} /> : <>
         <BattleCard p={p} catalog={catalog} />
+        <PvpLobby p={p} />
         <DailyCard p={p} catalog={catalog} />
         <nav className="cards-tiles" aria-label="Các mục của game">
           <Link to="/friends/cards/collection" className="cards-tile">
@@ -60,6 +62,42 @@ export function CardsHubPage() {
       </>}
     </Page>
   );
+}
+
+function PvpLobby({ p }: { p: PlayerView }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [target, setTarget] = useState('');
+  const [formation, setFormation] = useState<FormationSnapshot>(() => formationPresetFor(p.decks.find(d => d.id === p.activeDeckId)?.formation).formation);
+  const [busy, setBusy] = useState(false);
+  const challenges = useQuery({ queryKey: ['friends', 'cards', 'pvp-challenges'], queryFn: ({ signal }) => cardsApi.pvpChallenges(signal), staleTime: 5_000, refetchInterval: 8_000 });
+  const deck = p.decks.find(d => d.id === p.activeDeckId);
+  async function challenge() {
+    if (!target || !deck) return;
+    setBusy(true);
+    try { await cardsApi.pvpChallenge({ operationId: crypto.randomUUID(), expectedRevision: p.revision }, target, deck.id, formation); setTarget(''); await challenges.refetch(); }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Không gửi được lời thách đấu.'); }
+    finally { setBusy(false); }
+  }
+  async function answer(item: PvpChallenge, accept: boolean) {
+    setBusy(true);
+    try {
+      const op = { operationId: crypto.randomUUID(), expectedRevision: item.revision };
+      if (accept) { const result = await cardsApi.pvpAccept(item.id, op, deck?.id, formation); navigate(`/friends/cards/pvp/${result.matchId}`); }
+      else await cardsApi.pvpDecline(item.id, op);
+      await challenges.refetch();
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Không xử lý được lời thách đấu.'); }
+    finally { setBusy(false); }
+  }
+  return <section className="card cards-pvp" aria-label="Đấu với bạn bè">
+    <header className="cards-daily__head"><div><p className="cards-eyebrow">Dark Within</p><h2>Đấu với bạn bè</h2></div><span className="chip chip--brand">PvP</span></header>
+    <p className="text-sm text-muted">Thách đấu trực tiếp, snapshot bộ bài và Formation ngay khi gửi lời mời.</p>
+    {deck ? <>
+      <div className="cards-pvp__formation"><strong>Formation gửi kèm</strong><div className="cards-pvp__presets">{FORMATION_PRESETS.map(preset => <button key={preset.id} type="button" className={`chip${formationPresetFor(formation).id === preset.id ? ' chip--brand' : ''}`} aria-pressed={formationPresetFor(formation).id === preset.id} onClick={() => setFormation(preset.formation)}>{preset.label}</button>)}</div></div>
+      <div className="cards-pvp__challenge"><select className="input" aria-label="Chọn bạn để thách đấu" value={target} onChange={event => setTarget(event.target.value)}><option value="">Chọn một người bạn</option>{(challenges.data?.friends ?? []).map(item => <option key={item.id} value={item.id}>{item.displayName}</option>)}</select><button type="button" className="btn btn-primary" disabled={!target || busy} onClick={() => void challenge()}>Thách đấu</button></div>
+    </> : <p className="text-sm text-muted">Hãy hoàn thiện một bộ bài trước khi đấu PvP.</p>}
+    {challenges.data?.challenges.length ? <ul className="cards-pvp__list">{challenges.data.challenges.map(item => <li key={item.id}><div><strong>{item.role === 'received' ? `${item.opponent.displayName} thách đấu bạn` : `Đã gửi tới ${item.opponent.displayName}`}</strong><span className="text-sm text-muted">{item.active ? 'Trận đang diễn ra' : item.status === 'pending' ? 'Đang chờ phản hồi' : item.status}</span></div>{item.role === 'received' && item.status === 'pending' ? <span className="btn-row"><button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void answer(item, true)}>Chấp nhận</button><button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void answer(item, false)}>Từ chối</button></span> : item.matchId ? <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate(`/friends/cards/pvp/${item.matchId}`)}>Vào trận</button> : <span className="chip">Đã gửi</span>}</li>)}</ul> : <p className="text-sm text-muted">Chưa có lời thách đấu nào.</p>}
+  </section>;
 }
 
 function Onboarding({ catalog, onDone }: { catalog: Catalog; onDone: () => void }) {
@@ -130,10 +168,10 @@ function BattleCard({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
         <p className="text-sm text-muted cards-difficulty__desc">{info.description}</p>
         <p className="text-sm text-muted cards-difficulty__decks">Bộ bài AI có thể gặp: {(catalog.aiDecks[difficulty] ?? []).map(d => d.name).join(' · ')}.</p>
         <section className="match-formation" aria-label="Đội hình trước trận">
-          <header><div><p className="cards-eyebrow">Chiến thuật</p><h3>Đội hình trước trận</h3></div><span className="chip chip--brand">{formation.slots.filter(slot => slot.lane === 'frontline').length} trước · {formation.slots.filter(slot => slot.lane === 'backline').length} sau</span></header>
+          <header><div><p className="cards-eyebrow">Chiến thuật</p><h3>Đội hình trước trận</h3></div><span className="match-formation__summary">{formation.slots.filter(slot => slot.lane === 'frontline').length} trước · {formation.slots.filter(slot => slot.lane === 'backline').length} sau</span></header>
           <div className="match-formation__presets">{FORMATION_PRESETS.map(preset => {
             const active = preset.frontline === formation.slots.filter(slot => slot.lane === 'frontline').length;
-            return <button key={preset.id} type="button" className={`match-formation__preset${active ? ' is-active' : ''}`} aria-pressed={active} onClick={() => setFormation(preset.formation)}><strong>{preset.label}</strong><span>{preset.description}</span></button>;
+            return <button key={preset.id} type="button" className={`match-formation__preset${active ? ' is-active' : ''}`} aria-pressed={active} onClick={() => setFormation(preset.formation)}><strong>{preset.label.split(' · ')[0]}</strong><small>{preset.frontline} trước · {preset.backline} sau</small><span>{preset.description}</span></button>;
           })}</div>
           <p className="text-sm text-muted">Preset chỉ áp dụng cho trận này. Bộ bài vẫn giữ đội hình đã lưu riêng.</p>
         </section>

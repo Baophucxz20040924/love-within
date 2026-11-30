@@ -709,8 +709,7 @@ function attack(state: MatchState, side: Side, attackerIid: number, targetId: st
 export function apply(state: MatchState, side: Side, action: Action): void {
   if (state.status !== 'active') throw new EngineError('Trận đấu đã kết thúc.');
   if (action.type === 'concede') {
-    if (side !== 'player') throw new EngineError('AI không bỏ cuộc.');
-    finish(state, 'ai', 'concede');
+    finish(state, other(side), 'concede');
     return;
   }
   if (state.whoseTurn !== side) throw new EngineError('Chưa đến lượt của bạn.');

@@ -91,6 +91,20 @@
 .cards-kv div { display: flex; gap: 12px; justify-content: space-between; align-items: center; }
 .cards-kv dt { color: var(--text-muted); flex-shrink: 0; }
 .cards-kv dd { margin: 0; text-align: right; display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.cards-pvp { display: grid; gap: 10px; }
+.cards-pvp__challenge { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.cards-pvp__formation { display: grid; gap: 6px; }
+.cards-pvp__presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.cards-pvp__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.cards-pvp__list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: 12px; background: var(--surface-2); }
+.cards-pvp__list li > div { display: grid; gap: 2px; min-width: 0; }
+.pvp-battle { gap: 10px; }
+.pvp-battle__hero { display: flex; justify-content: space-between; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.pvp-battle__hand { min-height: 120px; }
+.pvp-battle__actions { display: flex; gap: 8px; }
+.pvp-battle__actions .btn-primary { flex: 1; }
+.pvp-battle__targets { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 520px) { .cards-pvp__challenge { grid-template-columns: 1fr; } }
 
 /* ---- daily */
 .cards-daily { display: grid; gap: 12px; }
