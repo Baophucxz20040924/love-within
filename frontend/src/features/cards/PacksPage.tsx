@@ -41,8 +41,8 @@ export function PacksPage() {
   async function buyAndOpen(pack: PackDef, count: 1 | 10) {
     setBusy(`buy:${pack.id}:${count}`);
     try {
-      const bought = await run(op => cardsApi.buyPacks(op, pack.id, count));
-      if (bought) await open(pack, count);
+      const result = await run(op => cardsApi.purchaseAndOpen(op, pack.id, count));
+      if (result) setReveal({ pack, cards: result.result.cards, remaining: result.result.remaining, count });
     } catch { /* toasted */ } finally { setBusy(null); }
   }
   const pct = (n: number | undefined) => `${(((n ?? 0) / 1000) * 100).toFixed(1).replace(/\.0$/, '')}%`;
@@ -59,11 +59,12 @@ export function PacksPage() {
               const pack = catalog.packs.find(x => x.id === id);
               if (!pack) return null;
               const openCount = Math.min(10, n);
+              const inventoryCounts = openCount > 1 ? [1, openCount] : [1];
               return (
                 <li key={id}>
                   <PackWrapper pack={pack} count={n} size="sm" />
                   <div className="pack-inventory__body"><strong>{pack.name}</strong><span className="text-sm text-muted">{n} pack · {n * 5} lá có thể mở · {pack.theme ? THEME_LABEL[pack.theme] : 'mọi phe'}</span></div>
-                  <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => void open(pack, openCount)}>{busy === `open:${id}:${openCount}` && <span className="spinner" aria-hidden="true" />}Mở {openCount} pack · {openCount * 5} lá</button>
+                  <div className="pack-inventory__actions">{inventoryCounts.map((batch, index) => <button key={batch} type="button" className={`btn ${index === 0 ? 'btn-primary' : 'btn-secondary'}`} disabled={busy !== null} onClick={() => void open(pack, batch)}>{busy === `open:${id}:${batch}` && <span className="spinner" aria-hidden="true" />}Mở {batch} pack · {batch * 5} lá</button>)}</div>
                 </li>
               );
             })}

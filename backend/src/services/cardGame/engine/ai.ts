@@ -1,5 +1,5 @@
 import { cardDef, type CardDef, type Effect } from '../../../config/cardGame/cards.js';
-import { STAT_SCALE as U, type Difficulty } from '../../../config/cardGame/rules.js';
+import { STAT_SCALE as U, cardCost, type Difficulty } from '../../../config/cardGame/rules.js';
 import { apply, hasKeyword, legalMoves, parseTarget, targetKey } from './engine.js';
 import { pick } from './rng.js';
 import type { Action, MatchState, Minion, Position } from './types.js';
@@ -37,8 +37,8 @@ const faceId = targetKey({ kind: 'hero', side: 'player' });
 /** Can this attacker kill `v` this turn without bouncing off a wall? */
 function canKill(m: Minion, v: Minion): boolean {
   if (v.shield) return false;
-  if (v.position === 'defense') return m.attack >= v.health;
-  return m.attack >= v.health || hasKeyword(m, 'poison');
+  if (v.position === 'defense') return m.attack > v.health;
+  return m.attack >= v.attack;
 }
 /** A wall in defense whose health beats our attack punishes the attacker's hero. */
 const bounces = (m: Minion, v: Minion) => v.position === 'defense' && !v.shield && m.attack < v.health;
@@ -49,17 +49,18 @@ const bounces = (m: Minion, v: Minion) => v.position === 'defense' && !v.shield 
 function choosePosition(state: MatchState, switched: Set<number>): Action | null {
   if (state.difficulty === 'easy') return null;
   const legal = legalMoves(state, 'ai');
-  const enemy = state.player.board;
-  const threats = enemy.filter(v => v.position === 'attack' && !v.frozen);
-  const strongest = threats.reduce((max, m) => Math.max(max, m.attack), 0);
-  for (const m of state.ai.board) {
-    if (!legal.positions.includes(m.iid) || switched.has(m.iid)) continue;
-    const safeToStand = strongest < m.health || enemy.every(v => canKill(m, v) && !bounces(m, v));
-    const hasPrey = enemy.length === 0 || enemy.some(v => canKill(m, v) && !bounces(m, v) && (v.position === 'defense' || v.attack < m.health || m.attack - v.health >= 2 * U));
-    const wantsAttack = m.position === 'defense' && m.attack >= U && m.attacksLeft > 0 && (hasPrey || (safeToStand && m.attack >= 2 * U));
-    const wantsDefense = m.position === 'attack' && (m.attack === 0 || (m.attacksLeft === 0 && !safeToStand && m.attack <= 2 * U && m.health >= 2 * U));
-    if (wantsAttack || wantsDefense) { switched.add(m.iid); return { type: 'position', iid: m.iid }; }
+  const threatened = state.player.board.some(m => m.position === 'attack' && !m.frozen && m.attack > 0);
+  const front = state.ai.board.find(m => m.position === 'defense');
+  if (!front && threatened) {
+    const candidate = [...state.ai.board].filter(m => !m.frozen).sort((a,b) => (b.health - b.attack) - (a.health - a.attack))[0];
+    const move = candidate && legal.moves.find(x => x.iid === candidate.iid && state.ai.formation.slots.find(s => s.id === x.slotId)?.lane === 'frontline');
+    if (move) return { type: 'move', ...move };
   }
+  if (front && !threatened && front.attack > 0) {
+    const move = legal.moves.find(x => x.iid === front.iid && state.ai.formation.slots.find(s => s.id === x.slotId)?.lane === 'backline');
+    if (move) return { type: 'move', ...move };
+  }
+  void switched;
   return null;
 }
 function summonPosition(state: MatchState, def: CardDef): Position {
@@ -88,16 +89,16 @@ function choosePlay(state: MatchState): Action | null {
   const comboReady = state.ai.playedThisTurn > 0;
   const ordered = [...legal.playable].sort((a, b) => {
     const da = cardDef(hand[a]!.cardId), db = cardDef(hand[b]!.cardId);
-    const score = (d: CardDef) => d.cost + (lowHp && d.keywords?.includes('taunt') ? 100 : 0) + (d.type === 'minion' ? 1 : 0)
+    const score = (d: CardDef, index: number) => cardCost(d, hand[index]!.level) + (lowHp && d.keywords?.includes('taunt') ? 100 : 0) + (d.type === 'minion' ? 1 : 0)
       // Combo cards wait until something else has been played; zero-cost enablers go first; traps are set last with spare mana.
       + (wantsCombo(d) && !comboReady ? -50 : 0) + (d.cost === 0 ? 20 : 0) + (d.type === 'trap' ? -30 : 0);
-    return score(db) - score(da);
+    return score(db, b) - score(da, a);
   });
   for (const index of ordered) {
     const def = cardDef(hand[index]!.cardId);
     if (def.type === 'trap') {
       // Keep one trap slot for the turn's best trap; never set a trap instead of developing an empty board early.
-      if (state.ai.board.length === 0 && state.ai.hand.some((c, i) => i !== index && cardDef(c.cardId).type === 'minion' && cardDef(c.cardId).cost <= state.ai.mana)) continue;
+      if (state.ai.board.length === 0 && state.ai.hand.some((c, i) => i !== index && cardDef(c.cardId).type === 'minion' && cardCost(cardDef(c.cardId), c.level) <= state.ai.mana)) continue;
       return { type: 'play', handIndex: index };
     }
     const plan = planSpellOrMinion(state, def, legal.targets[index], difficulty);

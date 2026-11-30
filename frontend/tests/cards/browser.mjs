@@ -24,7 +24,7 @@ await mkdir(shots, { recursive: true });
 
 const children = [];
 function run(cmd, args, cwd) {
-  const child = spawn(cmd, args, { cwd, env: { ...process.env, BROWSER: 'none' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(cmd, args, { cwd, env: { ...process.env, BROWSER: 'none', NODE_ENV: 'test', CARD_GAME_BROWSER_TEST_STARTER_EMBER: '1200' }, stdio: ['ignore', 'pipe', 'pipe'] });
   child.logs = '';
   child.stdout.on('data', d => { child.logs += d; });
   child.stderr.on('data', d => { child.logs += d; });
@@ -82,7 +82,7 @@ try {
   // Onboarding lands on the pack page with two sealed starter packs in the inventory.
   await page.getByText('2 pack chưa mở').waitFor({ timeout: 30_000 });
   await shot('02-pack-inventory');
-  await page.getByRole('button', { name: 'Mở' }).first().click();
+  await page.getByRole('button', { name: /Mở 1 pack · 5 lá/ }).first().click();
   await page.getByRole('dialog', { name: /Mở Pack/ }).waitFor();
   const stack = page.locator('.pack-stack');
   await stack.waitFor();
@@ -103,10 +103,10 @@ try {
   await page.getByText('Chưa có pack nào').waitFor();
   await page.goto(`${UI}/friends/cards`);
   await page.getByText('Ember', { exact: true }).first().waitFor();
-  assert.equal(await page.locator('.ember-pill strong').first().textContent(), '300');
+  assert.equal(await page.locator('.ember-pill strong').first().textContent(), '1.200');
   await shot('03-hub');
   await page.getByRole('button', { name: /\+40/ }).click();
-  await page.locator('.ember-pill strong').filter({ hasText: '340' }).first().waitFor();
+  await page.locator('.ember-pill strong').filter({ hasText: '1.240' }).first().waitFor();
   await page.locator('.cards-quests li.is-done').first().waitFor();
 
   await page.goto(`${UI}/friends/cards/collection`);
@@ -141,18 +141,39 @@ try {
   await page.locator('.deck-tray__count strong').filter({ hasText: '20' }).waitFor();
   await page.getByText('Đủ 20 lá').waitFor();
   await shot('07-deck-builder');
-  await page.getByRole('button', { name: 'Lưu' }).click();
+  await page.getByRole('button', { name: 'Lưu', exact: true }).click();
   await page.getByText('Đã lưu bộ bài. Sẵn sàng đấu.').waitFor();
 
   await page.goto(`${UI}/friends/cards/packs`);
-  await page.getByRole('button', { name: /Mua 1 · 100/ }).click();
-  await page.locator('.ember-pill strong').filter({ hasText: '240' }).first().waitFor();
-  await page.getByText('1 pack chưa mở').waitFor();
-  await shot('08-packs');
-  await page.getByRole('button', { name: 'Mở' }).first().click();
+  await page.locator('.pack-shop__item').first().getByRole('button', { name: /Mua & mở 1 pack/ }).click();
+  await page.locator('.ember-pill strong').filter({ hasText: '1.140' }).first().waitFor();
   await page.locator('.pack-stack').waitFor();
+  assert.match(await page.locator('.pack-open__panel').innerText(), /Pack/i);
   await page.getByRole('button', { name: 'Lấy hết' }).click();
+  assert(await page.locator('.pack-open__card-name').count() >= 5, 'batch reveal list shows card names');
   await page.getByRole('button', { name: 'Xong' }).click();
+  await page.locator('.pack-shop__item').first().getByRole('button', { name: /Mua & mở 10 pack/ }).click();
+  await page.locator('.pack-open__panel').waitFor();
+  await page.getByRole('button', { name: 'Lấy hết' }).click();
+  assert.match(await page.locator('.pack-open__panel').innerText(), /Đã mở 10 pack · 50 lá/);
+  await page.getByRole('button', { name: 'Xong' }).click();
+  await page.goto(`${UI}/friends/cards/decks`); await page.getByText('Bộ khởi đầu').waitFor();
+  await page.getByRole('link', { name: 'Sửa' }).first().click();
+  await page.getByRole('button', { name: /Đội hình/ }).waitFor();
+  await page.locator('input[aria-label="Tên đội hình"]').fill('Cân bằng UI');
+  await page.getByRole('button', { name: 'Lưu', exact: true }).click();
+  await page.getByText('Đã lưu bộ bài. Sẵn sàng đấu.').waitFor();
+  await page.goto(`${UI}/friends/cards`); await page.getByRole('button', { name: /Bắt đầu trận/ }).click();
+  await page.locator('.battle').waitFor();
+  assert.equal(await page.locator('.battle-lane--frontline').count(), 2);
+  assert.equal(await page.locator('.battle-lane--backline').count(), 2);
+  await page.locator('.battle-lane--frontline').first().waitFor();
+  await page.locator('.battle-lane--backline').first().waitFor();
+  await page.locator('.battle__lane-phase').waitFor();
+  assert.match(await page.locator('.battle__lane-phase').innerText(), /Phase/);
+  await shot('08b-formation-lanes');
+  await page.getByRole('link', { name: 'Rời' }).click();
+  await page.goto(`${UI}/friends/cards/upgrade`); await page.locator('.merge-bench').waitFor();
 
   // Merge bench ("ép thẻ"): main card + one +0 copy of the same card; the ladder lists +0…+8 for that card; no odds anywhere.
   await page.goto(`${UI}/friends/cards/upgrade`);
@@ -184,48 +205,54 @@ try {
     await shot('09c-upgrade-after');
   }
   await page.goto(`${UI}/friends/cards`);
-  await page.getByRole('button', { name: /Bắt đầu trận/ }).click();
+  await page.locator('.cards-battle').waitFor({ timeout: 30_000 });
+  const resume = page.locator('.cards-battle a.btn').first();
+  if (await resume.count()) await resume.click(); else await page.locator('.cards-battle button.btn-primary').click();
   await page.locator('.battle').waitFor();
   await page.locator('.battle__hand .cardface').first().waitFor();
   await shot('09-battle-start');
-  let turns = 0, ended = false, screenshotTaken = false, positionShot = false, switched = false;
+  let turns = 0, ended = false, screenshotTaken = false, positionShot = false, moveSwapSeen = false, summonSlotSeen = false, mainPhaseSeen = false;
   while (turns++ < 60) {
     if (await page.locator('.battle-end').count()) { ended = true; break; }
     await page.locator('.battle:not(.is-narrating)').waitFor({ timeout: 30_000 });
     await page.locator('.battle__end:not([disabled])').waitFor({ timeout: 30_000 }).catch(() => undefined);
     if (await page.locator('.battle-end').count()) { ended = true; break; }
+    // Exercise one formation action before entering Main Phase when a creature is available.
+    if (!moveSwapSeen && !(await page.locator('.battle-end').count())) {
+      const idle = page.locator('.battle-lane-wrap--player .minion').first();
+      if (await idle.count()) {
+        await idle.click();
+        const formationAction = page.getByRole('button', { name: /^(Move|Swap)/ }).first();
+        if (await formationAction.count()) { await formationAction.click(); moveSwapSeen = true; await page.locator('.battle:not([aria-busy="true"])').waitFor(); await shot('10c-battle-formation-action'); }
+        else { const cancel = page.getByRole('button', { name: 'Hủy' }); if (await cancel.count()) await cancel.click(); }
+      }
+    }
+    const earlyMainPhase = page.getByRole('button', { name: 'Vào Main Phase' });
+    if (await earlyMainPhase.count() && await earlyMainPhase.isEnabled()) { mainPhaseSeen = true; await earlyMainPhase.click(); await page.locator('.battle__lane-phase', { hasText: 'Main Phase' }).waitFor(); }
     // Play every highlighted card, resolving targets by tapping the first glowing enemy.
     for (let guard = 0; guard < 8; guard++) {
       const card = page.locator('.battle__hand .cardface.is-highlight').first();
       if (!(await card.count())) break;
       await card.click();
-      const drop = page.getByRole('button', { name: /Thả ở thế công|Thả ở thế thủ|Dùng phép|Úp bẫy/ });
+      const slotPicker = page.locator('.battle__slot-picker .battle__slot-buttons .chip').first();
+      if (await slotPicker.count()) { summonSlotSeen = true; await slotPicker.click(); }
+      const drop = page.getByRole('button', { name: /Triệu hồi vào ô đã chọn|Dùng phép|Úp bẫy/ });
       if (await drop.count()) await drop.click();
       else {
-        const target = page.locator('.board--ai .minion.is-targetable, .duel-hero--ai .duel-hero__portrait').first();
-        const targetable = page.locator('.board--ai .minion.is-targetable, .duel-hero--ai.is-targetable .duel-hero__portrait');
+        const target = page.locator('.battle-lane-wrap--ai .minion.is-targetable, .duel-hero--ai .duel-hero__portrait').first();
+        const targetable = page.locator('.battle-lane-wrap--ai .minion.is-targetable, .duel-hero--ai.is-targetable .duel-hero__portrait');
         if (await targetable.count()) await target.click(); else { await page.getByRole('button', { name: 'Hủy' }).click(); break; }
       }
       await page.locator('.battle:not([aria-busy="true"])').waitFor();
-      if (!screenshotTaken && await page.locator('.board--player .minion').count()) { screenshotTaken = true; await shot('10-battle-mid'); }
+      if (!screenshotTaken && await page.locator('.battle-lane-wrap--player .minion').count()) { screenshotTaken = true; await shot('10-battle-mid'); }
     }
     for (let guard = 0; guard < 6; guard++) {
-      const attacker = page.locator('.board--player .minion.can-attack').first();
+      const attacker = page.locator('.battle-lane-wrap--player .minion.can-attack').first();
       if (!(await attacker.count()) || await page.locator('.battle-end').count()) break;
       await attacker.click();
-      const target = page.locator('.duel-hero--ai.is-targetable .duel-hero__portrait, .board--ai .minion.is-targetable').first();
+      const target = page.locator('.duel-hero--ai.is-targetable .duel-hero__portrait, .battle-lane-wrap--ai .minion.is-targetable').first();
       if (await target.count()) { if (!positionShot) { positionShot = true; await shot('10b-battle-targeting'); } await target.click(); } else { await page.getByRole('button', { name: 'Hủy' }).click(); break; }
       await page.locator('.battle:not([aria-busy="true"])').waitFor();
-    }
-    // Exercise the position change once: the first idle minion that may switch goes to defense (unless the match just ended under us).
-    if (!switched && !(await page.locator('.battle-end').count())) {
-      const idle = page.locator('.board--player .minion:not(.can-attack)').first();
-      if (await idle.count()) {
-        await idle.click();
-        const sw = page.getByRole('button', { name: /Sang thế thủ/ });
-        if (await sw.count()) { await sw.click(); switched = true; await page.locator('.battle:not([aria-busy="true"])').waitFor(); await page.locator('.minion--defense').first().waitFor(); await shot('10c-battle-defense'); }
-        else { const cancel = page.getByRole('button', { name: 'Hủy' }); if (await cancel.count()) await cancel.click(); }
-      }
     }
     if (await page.locator('.battle-end').count()) { ended = true; break; }
     const end = page.locator('.battle__end');
@@ -233,6 +260,9 @@ try {
     await page.locator('.battle:not([aria-busy="true"])').waitFor({ timeout: 60_000 });
   }
   assert(ended, 'the match ended within 60 turns');
+  assert(mainPhaseSeen, 'Main Phase control is visible and usable');
+  assert(moveSwapSeen, 'Move or Swap control is visible and usable');
+  assert(summonSlotSeen, 'summon slot picker is visible and usable');
   await page.waitForTimeout(500); // let the overlay fade in before the screenshot
   await shot('11-battle-end');
   const outcome = await page.locator('#battle-end-title').textContent();

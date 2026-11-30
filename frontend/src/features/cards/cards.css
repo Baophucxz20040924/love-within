@@ -210,7 +210,7 @@ button.cardface { cursor: pointer; }
 .card-art--xs::after { display: none; }
 .card-art--lg { border-radius: 14px; }
 .cardface--theme-harbor { --cardface-tint: #e6f6fb; } .cardface--theme-alley { --cardface-tint: #efe9f7; } .cardface--theme-lantern { --cardface-tint: #fdf3e3; } .cardface--theme-ember { --cardface-tint: #fdebe3; } .cardface--theme-mist { --cardface-tint: #eaf3f9; }
-.cardface--common, .cardface--rare { background: linear-gradient(180deg, var(--surface) 0%, var(--cardface-tint, var(--surface-2)) 100%); }
+.cardface--common, .cardface--rare { background: #1c2636; }
 .cards-theme { background: var(--surface-2); color: var(--text-muted); }
 .cards-theme--harbor { color: #0b5e86; background: #e0f2fe; } .cards-theme--alley { color: #5b3f8f; background: #ede9fe; } .cards-theme--lantern { color: #9a4f0b; background: #fef3c7; } .cards-theme--ember { color: #b42318; background: #fee4e2; } .cards-theme--mist { color: #1e4b7a; background: #e6f0fa; }
 .cards-theme.is-active { border-color: currentColor; font-weight: 700; }
@@ -456,6 +456,7 @@ button.cardface { cursor: pointer; }
 .pack-inventory__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .pack-inventory__list li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 14px; background: var(--surface-2); }
 .pack-inventory__body { flex: 1; min-width: 0; display: grid; }
+.pack-inventory__actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .pack-shop__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .pack-shop__item { display: grid; gap: 12px; }
 .pack-shop__row { display: flex; gap: 14px; align-items: flex-start; }
@@ -538,8 +539,6 @@ button.cardface { cursor: pointer; }
 .duel-hero__traps i.is-set { background: #7c3aed; border-color: #7c3aed; }
 .duel-hero__traps.has-traps { color: #6d28d9; font-weight: 600; }
 .duel-hero__hint { margin-top: 4px; font-size: 11px; color: var(--warning-700); }
-.battle__pos { display: inline-flex; gap: 6px; }
-.battle__pos .chip { cursor: pointer; border: 0; font: inherit; font-size: 12px; min-height: 32px; }
 .battle__log { position: fixed; right: 0; top: 0; bottom: 0; z-index: 55; width: min(92vw, 360px); display: grid; grid-template-rows: auto 1fr; background: var(--surface); box-shadow: var(--shadow-lg); animation: cards-slide-in .25s var(--ease); }
 .battle__log header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--border); }
 .battle__log ol { list-style: none; margin: 0; padding: 10px 14px calc(env(safe-area-inset-bottom, 0px) + 14px); overflow: auto; display: grid; gap: 6px; font-size: 13px; }
@@ -563,3 +562,22 @@ button.cardface { cursor: pointer; }
   .cards-page *, .battle *, .cards-overlay * { animation: none !important; transition: none !important; }
   .pack-reveal__back, .pack-reveal__front { transition: none; }
 }
+
+/* Readability: explicit card-local tokens survive light sheets and dark game shells. */
+.cardface { --text: #edf0f5; --text-muted: #c4cedc; --surface: #1c2636; --surface-2: #1c2636; background: #1c2636; color: #edf0f5; }
+.cardface.cardface--type-trap, .cardface.cardface--epic, .cardface.cardface--legendary { background: #1c2636; }
+.cardface .cardface__name { background: #1c2636; color: #edf0f5; white-space: normal; overflow-wrap: anywhere; }
+.cardface .cardface__text, .cardface .cardface__kw { background: #1c2636; color: #c4cedc; }
+.cardface .cardface__spell { color: #d4c9ee; }
+.cardface.is-dim, .battle__card.is-dim { opacity: 1; filter: none; border-style: dashed; }
+.cardface.is-awakened { box-shadow: 0 0 0 1px #a48a46; }
+.cardface .card-art { filter: saturate(.65) brightness(.85); }
+.pack-open__row { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); align-items: start; gap: 12px; }
+.pack-open__row .cardface--sm { --art-w: 65%; aspect-ratio: auto; min-height: 195px; grid-template-rows: auto auto auto 1fr; }
+.pack-open__row .cardface--sm .cardface__name { display: block; height: auto; min-height: 2.6em; font-size: 13px; line-height: 1.3; white-space: normal; overflow: visible; }
+.pack-open__row .cardface--sm .cardface__text { display: none; }
+.pack-open__row .cardface--sm .cardface__kw { display: block; }
+.pack-open__row .pack-open__got > span { color: #c4cedc; font-size: 12px; text-align: center; }
+.pack-open__got .pack-open__card-name { color: var(--text); font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
+.pack-open__panel { --surface: #172131; --surface-2: #243044; --text: #edf0f5; --text-muted: #c4cedc; background: #172131; color: #edf0f5; }
+.pack-inventory__list li { flex-wrap: wrap; }

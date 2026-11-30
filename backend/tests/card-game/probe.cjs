@@ -19,12 +19,15 @@ function randomLegal(state, r) {
     else options.push({ type: 'play', handIndex: index, position });
   }
   for (const [iid, targets] of Object.entries(legal.attackers)) options.push({ type: 'attack', attackerIid: Number(iid), targetId: targets[rng.nextInt(r, targets.length)] });
-  for (const iid of legal.positions) if (rng.nextInt(r, 4) === 0) options.push({ type: 'position', iid });
+  for (const move of legal.moves) options.push({ type: 'move', ...move });
+  for (const swap of legal.swaps) options.push({ type: 'swap', ...swap });
   if (!options.length || rng.nextInt(r, 8) === 0) return { type: 'endTurn' };
   return options[rng.nextInt(r, options.length)];
 }
 const pool = cards.COLLECTIBLE_CARDS.map(c => c.id);
-const games = Math.max(1, Number(process.argv[2] || process.env.CARD_PROBE_GAMES || 120));
+const games = Number(process.argv[2] || process.env.CARD_PROBE_GAMES || 120);
+const seedStart = Number(process.env.CARD_PROBE_SEED || 1);
+if (!Number.isSafeInteger(games) || games < 1 || games > 100000 || !Number.isSafeInteger(seedStart) || seedStart < 1) throw new Error('Invalid game count/seed');
 const fixedPlayer = process.env.CARD_PROBE_STARTER === '1' ? decks.STARTER_DECK_CARDS : null;
 const playerBot = process.env.CARD_PROBE_PLAYER === 'ai' ? 'ai' : 'random';
 const output = process.env.CARD_PROBE_OUTPUT || null;
@@ -42,7 +45,8 @@ function runPlayerBot(state) {
   state.player = state.ai;
   state.ai = side;
   // The swapped engine ended its synthetic AI turn; translate back to the real player's turn.
-  state.whoseTurn = 'ai';
+  state.whoseTurn = state.whoseTurn === 'ai' ? 'player' : 'ai';
+  if (state.winner && state.winner !== 'draw') state.winner = state.winner === 'ai' ? 'player' : 'ai';
   // Engine terminal statuses are relative to the swapped sides, so restore the real player's result.
   if (state.status === 'won') state.status = 'lost';
   else if (state.status === 'lost') state.status = 'won';
@@ -51,15 +55,16 @@ const stats = {};
 for (const difficulty of rules.DIFFICULTIES) {
   for (const ai of decks.AI_DECKS[difficulty].decks) {
     const key = `${difficulty}/${ai.name}`;
-    const st = stats[key] = { won: 0, lost: 0, draw: 0, hp: 0, turnLimit: 0, turns: 0, aiHp: 0, playerHp: 0, aiDef: 0, aiAtk: 0, aiAttacks: 0, pAttacks: 0, games }; // games per AI deck: see CLI arg 2 or CARD_PROBE_GAMES
+    const st = stats[key] = { won: 0, lost: 0, draw: 0, hp: 0, turnLimit: 0, turns: 0, aiHp: 0, playerHp: 0, aiDef: 0, aiAtk: 0, aiAttacks: 0, pAttacks: 0, peakMana: 0, finalMana: 0, games }; // games per AI deck: see CLI arg 2 or CARD_PROBE_GAMES
 
-    for (let seed = 1; seed <= games; seed++) {
+    for (let seed = seedStart; seed < seedStart + games; seed++) {
       const r = { rng: seed * 7919 + key.length };
       const ids = fixedPlayer ? [...fixedPlayer] : Array.from({ length: 20 }, () => pool[rng.nextInt(r, pool.length)]); // CARD_PROBE_STARTER=1 uses the real starter deck.
       const s = engine.createMatch({ id: 'p', difficulty, seed, now: '2026-01-01T00:00:00.000Z', player: deck(ids, 0), ai: deck(ai.cards, decks.AI_DECKS[difficulty].level) });
       if (s.whoseTurn === 'ai') runAiTurn(s);
       let guard = 0;
       while (s.status === 'active' && guard++ < 2000) {
+        st.peakMana = Math.max(st.peakMana, s.player.mana, s.ai.mana);
         if (playerBot === 'ai') {
           runPlayerBot(s);
         } else {
@@ -74,12 +79,14 @@ for (const difficulty of rules.DIFFICULTIES) {
           for (const mm of s.ai.board) { if (mm.position === 'defense') st.aiDef++; else st.aiAtk++; }
         }
       }
+      if (s.status === 'active') throw new Error('Probe failed to terminate');
       st[s.status]++;
+      st.finalMana += s.player.mana;
       st[s.endReason === 'turnLimit' ? 'turnLimit' : 'hp']++;
       st.turns += s.turn; st.aiHp += s.ai.hp; st.playerHp += s.player.hp;
     }
-    st.turns = Math.round(st.turns / games); st.aiHp = Math.round(st.aiHp / games); st.playerHp = Math.round(st.playerHp / games); st.winRate = `${(st.won / games * 100).toFixed(1)}%`; st.aiWinRate = `${(st.lost / games * 100).toFixed(1)}%`; st.drawRate = `${(st.draw / games * 100).toFixed(1)}%`; delete st.games; delete st.hp; delete st.turnLimit; delete st.aiDef; delete st.aiAtk; delete st.aiAttacks; delete st.pAttacks;
+    st.finalMana = Math.round(st.finalMana / games); st.turns = Math.round(st.turns / games); st.aiHp = Math.round(st.aiHp / games); st.playerHp = Math.round(st.playerHp / games); st.winRate = `${(st.won / games * 100).toFixed(1)}%`; st.aiWinRate = `${(st.lost / games * 100).toFixed(1)}%`; st.drawRate = `${(st.draw / games * 100).toFixed(1)}%`; delete st.games; delete st.hp; delete st.turnLimit; delete st.aiDef; delete st.aiAtk; delete st.aiAttacks; delete st.pAttacks;
   }
 }
 console.table(stats);
-if (output) require('fs').writeFileSync(output, JSON.stringify({ games, playerBot, fixedPlayer: Boolean(fixedPlayer), stats }, null, 2));
+if (output) require('fs').writeFileSync(output, JSON.stringify({ ruleVersion: rules.RULE_VERSION, seedStart, games, playerBot, fixedPlayer: Boolean(fixedPlayer), stats }, null, 2));

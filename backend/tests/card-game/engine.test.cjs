@@ -51,6 +51,15 @@ function position({ playerBoard = [], aiBoard = [], hand = [], mana = 8, aiHp = 
   s.player.traps = playerTraps.map(cardId => ({ iid: s.nextIid++, cardId, level: 0, setTurn: 1 }));
   s.ai.traps = aiTraps.map(cardId => ({ iid: s.nextIid++, cardId, level: 0, setTurn: 1 }));
   if (playerDeck.length) s.player.deck = playerDeck.map(cardId => ({ iid: s.nextIid++, cardId, level: 0 }));
+  for (const side of ['player', 'ai']) {
+    s[side].phase = 'formation';
+    const occupied = new Set();
+    for (const creature of s[side].board) {
+      const lane = creature.position === 'defense' ? 'frontline' : 'backline';
+      const slot = s[side].formation.slots.find(x => x.lane === lane && !occupied.has(x.id)) ?? s[side].formation.slots.find(x => !occupied.has(x.id));
+      creature.slotId = slot.id; occupied.add(slot.id);
+    }
+  }
   s.log = [];
   return s;
 }
@@ -197,10 +206,11 @@ test('yu-gi-oh targeting: no direct attack while the enemy has monsters; taunt f
   assert.throws(() => hit(s, att.iid, m(rat.iid)), /Chắn/);
   assert.throws(() => hit(s, att.iid, 'h:ai'), /sinh vật trước/);
   hit(s, att.iid, m(taunt.iid));
-  assert.equal(s.ai.board.length, 1, 'taunt died to the bigger attack'); assert.equal(att.health, hp('c013') - atk('c002'), 'the taunt struck back');
+  assert.equal(s.ai.board.length, 1, 'taunt died to the bigger attack'); assert.equal(att.health, hp('c013'), 'ATK winner keeps its DEF');
   const t = position({ playerBoard: ['c013'], aiBoard: ['c001'] });
-  same(engine.legalMoves(t, 'player').attackers[t.player.board[0].iid], [m(t.ai.board[0].iid)], 'a lone rat still shields the hero');
-  assert.throws(() => hit(t, t.player.board[0].iid, 'h:ai'), /phải tấn công sinh vật trước/);
+  same(engine.legalMoves(t, 'player').attackers[t.player.board[0].iid], [m(t.ai.board[0].iid), 'h:ai'], 'backline alone does not shield the hero');
+  t.ai.board[0].slotId = 'front-1'; t.ai.board[0].position = 'defense';
+  same(engine.legalMoves(t, 'player').attackers[t.player.board[0].iid], [m(t.ai.board[0].iid)], 'frontline blocks the hero');
   const st = position({ playerBoard: ['c013'], aiBoard: ['c015'] });
   same(engine.legalMoves(st, 'player').attackers[st.player.board[0].iid], ['h:ai'], 'a stealth-only board is invisible: the hero is open');
   const open = position({ playerBoard: ['c013'] });
@@ -212,11 +222,11 @@ test('yu-gi-oh targeting: no direct attack while the enemy has monsters; taunt f
 test('battle: attack position trades and leaks excess damage to the controller of the destroyed monster', () => {
   const s = position({ playerBoard: ['c045'], aiBoard: ['c001'] }); // dragon vs rat
   hit(s, s.player.board[0].iid, m(s.ai.board[0].iid));
-  assert.equal(s.ai.board.length, 0); assert.equal(s.ai.hp, HP - (atk('c045') - hp('c001')), 'dragon attack minus rat health: the excess goes to the AI hero');
-  assert.equal(s.player.board[0].health, hp('c045') - atk('c001'), 'the rat still struck back');
+  assert.equal(s.ai.board.length, 0); assert.equal(s.ai.hp, HP - (atk('c045') - atk('c001')), 'dragon attack minus rat health: the excess goes to the AI hero');
+  assert.equal(s.player.board[0].health, hp('c045'), 'ATK winner retains DEF');
   const r = position({ playerBoard: ['c001'], aiBoard: ['c045'] }); // rat attacks into the dragon
   hit(r, r.player.board[0].iid, m(r.ai.board[0].iid));
-  assert.equal(r.player.board.length, 0); assert.equal(r.player.hp, HP - (atk('c045') - hp('c001')), 'suicide attack: the difference hits your own hero');
+  assert.equal(r.player.board.length, 0); assert.equal(r.player.hp, HP - (atk('c045') - atk('c001')), 'suicide attack: the difference hits your own hero');
   assert.equal(r.ai.hp, HP);
   // c013 is no longer attack == health, so the exact-kill case uses explicit mirrored 40/40 stats.
   const mirror = { id: 'c013', attack: 40, health: 40, maxHealth: 40 };
@@ -242,24 +252,21 @@ test('battle: defense position is a wall (ATK vs health), never leaks, and punis
   assert.equal(steal.player.hp, 100 + hp('c001'), 'lifesteal heals by the wall health destroyed');
 });
 
-test('positions: switch once per turn, not on the summon turn, not after attacking, not while frozen; defense cannot attack', () => {
+test('formation: move/swap once before main phase, frozen blocked, attack state preserved', () => {
   const s = position({ playerBoard: ['c013', { id: 'c018', position: 'defense' }], hand: ['c001'] });
   const [wanderer, fisher] = s.player.board;
-  same(engine.legalMoves(s, 'player').positions, [wanderer.iid, fisher.iid]);
-  assert.equal(engine.legalMoves(s, 'player').attackers[fisher.iid], undefined, 'defense cannot attack');
-  flip(s, fisher.iid);
-  assert.equal(fisher.position, 'attack'); assert(engine.legalMoves(s, 'player').attackers[fisher.iid]);
-  assert.throws(() => flip(s, fisher.iid), /một lần/);
-  hit(s, wanderer.iid, 'h:ai');
-  assert.throws(() => flip(s, wanderer.iid), /đã tấn công/);
-  play(s, 0);
-  assert.throws(() => flip(s, s.player.board[2].iid), /vừa vào sân/);
+  const attacks = fisher.attacksLeft;
+  engine.apply(s, 'player', { type: 'swap', firstIid: wanderer.iid, secondIid: fisher.iid });
+  assert.equal(fisher.position, 'attack'); assert.equal(wanderer.position, 'defense');
+  assert.equal(fisher.attacksLeft, attacks);
+  assert.throws(() => engine.apply(s, 'player', { type: 'move', iid: fisher.iid, slotId: 'back-2' }), /một lần/);
   end(s); end(s, 'ai');
-  assert.equal(wanderer.canSwitch, true, 'next turn it can switch again');
-  const frozen = position({ playerBoard: [{ id: 'c013', frozen: true, canSwitch: false }] });
-  assert.throws(() => flip(frozen, frozen.player.board[0].iid), /đóng băng/);
-  const def = position({ playerBoard: [{ id: 'c013', position: 'defense' }] });
-  assert.throws(() => hit(def, def.player.board[0].iid, 'h:ai'), /thế thủ/);
+  assert.equal(s.player.formationActionUsed, false);
+  engine.apply(s, 'player', { type: 'mainPhase' });
+  assert.throws(() => engine.apply(s, 'player', { type: 'move', iid: fisher.iid, slotId: 'back-2' }), /trước khi/);
+  const frozen = position({ playerBoard: [{ id: 'c013', frozen: true }] });
+  assert.throws(() => engine.apply(frozen, 'player', { type: 'move', iid: frozen.player.board[0].iid, slotId: 'front-1' }), /không thể di chuyển/);
+  assert.throws(() => flip(frozen, frozen.player.board[0].iid), /chuyển sinh vật/);
 });
 
 test('rush, charge, windfury and stealth dropping after an attack', () => {
@@ -286,12 +293,12 @@ test('shield, poison and lifesteal in attack-position battles', () => {
   const s = position({ playerBoard: ['c013'], aiBoard: ['c033'] });
   const guard = s.ai.board[0];
   hit(s, s.player.board[0].iid, m(guard.iid));
-  assert.equal(guard.shield, false); assert.equal(guard.health, hp('c033'), 'shield absorbed the hit'); assert.equal(s.player.board[0].health, hp('c013') - atk('c033'), 'the guard still struck back');
+  assert.equal(guard.shield, false); assert.equal(guard.health, hp('c033'), 'shield absorbed the hit'); assert.equal(s.player.board[0].health, hp('c013'), 'shield prevents destruction, not a counterattack');
   assert.equal(s.player.hp, HP, 'no excess when nothing died');
   const p = position({ playerBoard: ['c028'], aiBoard: ['c023'] }); // small poison snake into a big lamplighter
   hit(p, p.player.board[0].iid, m(p.ai.board[0].iid));
   assert.equal(p.ai.board.length, 0, 'poison destroyed the big minion'); assert.equal(p.player.board.length, 0, 'the snake died');
-  assert.equal(p.ai.hp, HP, 'poison kill has no excess (snake attack is below the target health)'); assert.equal(p.player.hp, HP - (atk('c023') - hp('c028')), 'the snake owner takes target attack minus snake health');
+  assert.equal(p.ai.hp, HP, 'poison kill has no excess (snake attack is below the target health)'); assert.equal(p.player.hp, HP - (atk('c023') - atk('c028')), 'the snake owner takes target attack minus snake health');
   const l = position({ playerBoard: ['c029'], playerHp: 100 });
   hit(l, l.player.board[0].iid, 'h:ai');
   assert.equal(l.player.hp, 100 + atk('c029')); assert.equal(l.player.stats.healed, atk('c029'));
@@ -327,7 +334,7 @@ test('battlecries, deathrattles, summons, tokens and board cap', () => {
   play(r, 0); same(r.player.board.map(x => x.cardId), ['t003', 't003', 't003']);
   const e = position({ playerBoard: ['c069'], aiBoard: ['c013'] });
   hit(e, e.player.board[0].iid, m(e.ai.board[0].iid));
-  assert.equal(e.ai.hp, HP - def('c069').onDeath[0].n, 'Than đỏ deathrattle hit the enemy hero'); assert.equal(e.player.hp, HP - (atk('c013') - hp('c069')), 'the ember died attacking a bigger minion: the attack beyond its health is excess to its owner');
+  assert.equal(e.ai.hp, HP - def('c069').onDeath[0].n, 'Than đỏ deathrattle hit the enemy hero'); assert.equal(e.player.hp, HP - (atk('c013') - atk('c069')), 'the ember died attacking a bigger minion: the attack beyond its health is excess to its owner');
 });
 
 test('grant, silence, conditions and target filters', () => {
@@ -458,7 +465,7 @@ test('view hides the AI hand, deck order and trap identities', () => {
   assert.equal(v.ai.hand, undefined); assert.equal(typeof v.ai.handCount, 'number');
   assert.equal(v.player.deck, undefined); assert.equal(v.ai.deck, undefined); assert.equal(v.ai.traps, undefined); assert.equal(v.ai.trapCount, 1);
   assert.equal(JSON.stringify(v).includes('c122'), false, 'the legendary trap id never leaves the server');
-  same(Object.keys(v.legal), ['playable', 'targets', 'attackers', 'positions']);
+  same(Object.keys(v.legal), ['playable', 'targets', 'attackers', 'positions', 'slots', 'moves', 'swaps']);
 });
 
 function randomLegal(state, r) {
@@ -544,8 +551,8 @@ test('ai: lethal through an empty board, favorable trades, no suicide into walls
   s.whoseTurn = 'ai'; s.ai.mana = 0; runAiTurn(s);
   assert.equal(s.status, 'lost', 'normal AI attacked the open hero for lethal');
   const t = position({ aiBoard: ['c013'], playerBoard: ['c008'] });
-  t.whoseTurn = 'ai'; t.ai.mana = 0; runAiTurn(t);
-  assert.equal(t.player.board.length, 0, 'killed the glass-cannon cat'); assert.equal(t.player.hp, HP - (atk('c013') - hp('c008')), 'and the excess (attack minus cat health) hit the hero');
+  t.player.board[0].slotId = 'front-1'; t.player.board[0].position = 'defense'; t.whoseTurn = 'ai'; t.ai.mana = 0; runAiTurn(t);
+  assert.equal(t.player.board.length, 0, 'killed the glass-cannon cat'); assert.equal(t.player.hp, HP, 'no overflow through frontline defense');
   const wall = position({ aiBoard: ['c001'], playerBoard: [{ id: 'c018', position: 'defense' }] });
   wall.whoseTurn = 'ai'; wall.ai.mana = 0; runAiTurn(wall);
   assert.equal(wall.ai.hp, HP, 'the AI did not throw its rat into a wall with more health than its attack');
@@ -557,5 +564,6 @@ test('ai: lethal through an empty board, favorable trades, no suicide into walls
   assert.equal(trap.ai.traps.length, 1, 'the AI sets a trap with spare mana');
   const easy = position({ aiBoard: ['c013'], playerBoard: ['c008'] });
   easy.whoseTurn = 'ai'; easy.ai.mana = 0; easy.difficulty = 'easy'; runAiTurn(easy);
-  assert.equal(easy.player.board.length, 0, 'easy must attack the monster too; direct attacks are illegal while it stands');
+  assert.equal(easy.player.board.length, 1, 'backline does not block direct attacks');
+  assert.equal(easy.player.hp, HP - atk('c013'));
 });

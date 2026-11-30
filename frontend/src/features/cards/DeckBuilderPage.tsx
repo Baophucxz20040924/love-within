@@ -11,6 +11,8 @@ import { RARITY_LABEL, RARITY_ORDER, THEME_LABEL, THEME_ORDER, bestLevel, deckLi
 import type { CardDef, Catalog, PlayerView, Rarity, Theme } from './types';
 import { useCardOps, useCardState, useCatalog } from './useCardGame';
 import './cards.css';
+import './formation.css';
+import type { FormationSnapshot, Lane } from './types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TYPE_LABEL = { minion: 'Sinh vật', spell: 'Phép', trap: 'Bẫy' } as const;
@@ -34,7 +36,10 @@ function Builder({ id, p, catalog, byId }: { id: string; p: PlayerView; catalog:
   const existing = p.decks.find(d => d.id === id);
   const [name, setName] = useState(existing?.name ?? `Bộ ${p.decks.length + 1}`);
   const [cardIds, setCardIds] = useState<string[]>(existing?.cardIds ?? []);
-  const [saved, setSaved] = useState<{ name: string; cardIds: string[] }>({ name: existing?.name ?? '', cardIds: existing?.cardIds ?? [] });
+  const defaultFormation: FormationSnapshot = existing?.formation ?? { presetName: 'Cân bằng', slots: [{ id: 'front-1', lane: 'frontline', row: 0, column: 1 }, { id: 'back-1', lane: 'backline', row: 1, column: 0 }, { id: 'back-2', lane: 'backline', row: 1, column: 1 }, { id: 'back-3', lane: 'backline', row: 1, column: 2 }, { id: 'back-4', lane: 'backline', row: 1, column: 3 }] };
+  const [formation, setFormation] = useState<FormationSnapshot>(defaultFormation);
+  const [saved, setSaved] = useState<{ name: string; cardIds: string[]; formation: FormationSnapshot }>({ name: existing?.name ?? '', cardIds: existing?.cardIds ?? [], formation: defaultFormation });
+  const [formationOpen, setFormationOpen] = useState(true);
   const [query, setQuery] = useState('');
   const [rarity, setRarity] = useState<Rarity | 'all'>('all');
   const [type, setType] = useState<'all' | 'minion' | 'spell' | 'trap'>('all');
@@ -46,7 +51,8 @@ function Builder({ id, p, catalog, byId }: { id: string; p: PlayerView; catalog:
   const [pulse, setPulse] = useState<string | null>(null);
   const pulseTimer = useRef<number | null>(null);
   const isNew = !existing;
-  const dirty = name !== saved.name || cardIds.join(',') !== saved.cardIds.join(',');
+  const dirty = name !== saved.name || cardIds.join(',') !== saved.cardIds.join(',') || JSON.stringify(formation) !== JSON.stringify(saved.formation);
+  const byLane = (lane: Lane) => formation.slots.filter(slot => slot.lane === lane);
   const size = catalog.rules.deckSize;
   const counts = useMemo(() => { const m = new Map<string, number>(); for (const c of cardIds) m.set(c, (m.get(c) ?? 0) + 1); return m; }, [cardIds]);
   // Owning one copy is enough to run the full copy limit; every copy in the deck plays at your best level.
@@ -101,9 +107,9 @@ function Builder({ id, p, catalog, byId }: { id: string; p: PlayerView; catalog:
     if (!trimmed) { toast.error('Đặt tên cho bộ bài.'); return; }
     setBusy(true);
     try {
-      const r = await run(op => cardsApi.saveDeck(op, id, trimmed, cardIds));
+      const r = await run(op => cardsApi.saveDeck(op, id, trimmed, cardIds, formation));
       if (r) {
-        setSaved({ name: trimmed, cardIds: [...cardIds] });
+        setSaved({ name: trimmed, cardIds: [...cardIds], formation });
         toast.success(r.result.problems.length ? `Đã lưu bản nháp (${cardIds.length}/${size}). Bộ cần đủ ${size} lá để đấu.` : 'Đã lưu bộ bài. Sẵn sàng đấu.');
       }
     } catch { /* toasted */ } finally { setBusy(false); }
@@ -118,6 +124,16 @@ function Builder({ id, p, catalog, byId }: { id: string; p: PlayerView; catalog:
         <span className="field__label">Tên bộ bài</span>
         <input className="input" value={name} maxLength={catalog.rules.deckNameMax} onChange={e => setName(e.target.value)} placeholder="VD: Đêm lửa trại" />
       </label>
+      <section className={`formation-editor card${formationOpen ? ' is-open' : ''}`} aria-label="Đội hình trước trận">
+        <button type="button" className="deck-tray__bar" aria-expanded={formationOpen} onClick={() => setFormationOpen(o => !o)}><strong>Đội hình · {formation.presetName}</strong><span className="chip chip--brand">{byLane('frontline').length} trước · {byLane('backline').length} sau</span></button>
+        {formationOpen && <>
+          <input className="input" value={formation.presetName} maxLength={24} onChange={e => setFormation(f => ({ ...f, presetName: e.target.value }))} aria-label="Tên đội hình" />
+          <div className="formation-editor__lanes">
+            {(['frontline', 'backline'] as Lane[]).map(lane => <div key={lane} className={`formation-editor__lane formation-editor__lane--${lane}`}><strong>{lane === 'frontline' ? 'Frontline · thế thủ' : 'Backline · thế công'}</strong><div className="formation-editor__lanes">{byLane(lane).map(slot => <span key={slot.id} className="formation-slot is-filled">{slot.id}</span>)}</div></div>)}
+          </div>
+          <p className="text-sm text-muted">Đội hình gồm 1 slot hàng trước và 4 slot hàng sau. Creature sẽ tự nhận thế thủ/thế công theo lane.</p>
+        </>}
+      </section>
 
       {/* The tray: always visible, collapsible to a one-line bar on small screens. */}
       <section className={`deck-tray card${trayOpen ? ' is-open' : ''}${complete ? ' is-complete' : ''}`} aria-label="Bộ bài đang dựng">

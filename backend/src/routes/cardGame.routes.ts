@@ -22,10 +22,15 @@ const cardId = z.string().regex(/^[ct]\d{3}$/);
 const level = z.coerce.number().int().min(0).max(RULES.maxLevel);
 const deckId = z.uuid();
 const targetId = z.string().regex(/^(h:(player|ai)|m:\d{1,9})$/);
+const slotId = z.string().regex(/^[a-z][a-z0-9-]{1,20}$/);
+const formation = z.object({ presetName: z.string().trim().min(1).max(24), slots: z.array(z.object({ id: slotId, lane: z.enum(['frontline', 'backline']), row: z.number().int().min(0).max(1), column: z.number().int().min(0).max(4) })).length(5) });
 const action = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('play'), handIndex: z.number().int().min(0).max(RULES.handMax - 1), targetId: targetId.optional(), position: z.enum(['attack', 'defense']).optional() }),
+  z.object({ type: z.literal('play'), handIndex: z.number().int().min(0).max(RULES.handMax - 1), targetId: targetId.optional(), position: z.enum(['attack', 'defense']).optional(), slotId: slotId.optional() }),
   z.object({ type: z.literal('attack'), attackerIid: z.number().int().min(1).max(1_000_000), targetId }),
   z.object({ type: z.literal('position'), iid: z.number().int().min(1).max(1_000_000) }),
+  z.object({ type: z.literal('move'), iid: z.number().int().positive(), slotId }),
+  z.object({ type: z.literal('swap'), firstIid: z.number().int().positive(), secondIid: z.number().int().positive() }),
+  z.object({ type: z.literal('mainPhase') }),
   z.object({ type: z.literal('endTurn') }),
   z.object({ type: z.literal('concede') }),
 ]);
@@ -48,6 +53,8 @@ cardGameRouter.post('/daily/claim-login', cardWriteLimiter, validate({ body: bas
 cardGameRouter.post('/daily/claim-quest', cardWriteLimiter, validate({ body: base.extend({ questId: z.string().regex(/^q-[a-z0-9-]{1,30}$/) }) }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.claimQuest(me(req), req.body, req.body.questId))));
 const packId = z.string().regex(/^[a-z][a-z0-9-]{1,30}$/);
+cardGameRouter.post('/packs/purchase-open', cardWriteLimiter, validate({ body: base.extend({ packId, count: z.union([z.literal(1), z.literal(10)]) }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.purchaseAndOpen(me(req), req.body, req.body.packId, req.body.count))));
 cardGameRouter.post('/packs/buy', cardWriteLimiter, validate({ body: base.extend({ packId, count: z.union([z.literal(1), z.literal(10)]) }) }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.buyPacks(me(req), req.body, req.body.packId, req.body.count))));
 cardGameRouter.post('/packs/open', cardWriteLimiter, validate({ body: base.extend({ packId, count: z.number().int().min(1).max(10).default(1) }) }),
@@ -56,8 +63,8 @@ cardGameRouter.post('/packs/open', cardWriteLimiter, validate({ body: base.exten
 cardGameRouter.post('/cards/upgrade', cardWriteLimiter, validate({ body: base.extend({ cardId, level: z.number().int().min(0).max(RULES.maxLevel).optional() }) }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.upgrade(me(req), req.body, req.body.cardId, req.body.level))));
 
-cardGameRouter.put('/decks/:deckId', cardWriteLimiter, validate({ params: z.object({ deckId }), body: base.extend({ name: z.string().trim().min(1).max(RULES.deckNameMax), cardIds: z.array(cardId).max(RULES.deckSize) }) }),
-  asyncHandler(async (req, res) => ok(res, await cardGameService.saveDeck(me(req), req.body, req.params.deckId as string, req.body.name, req.body.cardIds))));
+cardGameRouter.put('/decks/:deckId', cardWriteLimiter, validate({ params: z.object({ deckId }), body: base.extend({ name: z.string().trim().min(1).max(RULES.deckNameMax), cardIds: z.array(cardId).max(RULES.deckSize), formation: formation.optional() }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.saveDeck(me(req), req.body, req.params.deckId as string, req.body.name, req.body.cardIds, req.body.formation))));
 cardGameRouter.post('/decks/:deckId/delete', cardWriteLimiter, validate({ params: z.object({ deckId }), body: base }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.deleteDeck(me(req), req.body, req.params.deckId as string))));
 cardGameRouter.post('/decks/:deckId/activate', cardWriteLimiter, validate({ params: z.object({ deckId }), body: base }),

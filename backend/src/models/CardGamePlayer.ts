@@ -1,5 +1,6 @@
 import { Schema, model, type Types } from 'mongoose';
 import type { Difficulty } from '../config/cardGame/rules.js';
+import type { FormationSnapshot } from '../services/cardGame/engine/formation.js';
 import type { MatchState } from '../services/cardGame/engine/types.js';
 
 /**
@@ -9,7 +10,7 @@ import type { MatchState } from '../services/cardGame/engine/types.js';
  * services/cardGame/economy.ts reads every older shape and `settled()` rewrites it once.
  */
 export interface CollectionEntry { byLevel: number[] }
-export interface Deck { id: string; name: string; cardIds: string[]; updatedAt: string }
+export interface Deck { id: string; name: string; cardIds: string[]; updatedAt: string; formation?: FormationSnapshot }
 export interface QuestState { id: string; progress: number; target: number; claimed: boolean }
 export interface Daily { dayKey: string; loginClaimed: boolean; fullRewardWins: number; lossRewards: number; quests: QuestState[] }
 export interface PlayerStats {

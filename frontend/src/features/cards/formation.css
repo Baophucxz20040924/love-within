@@ -1,0 +1,16 @@
+.formation-editor { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); }
+.formation-editor__lanes, .battle-lane { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.formation-editor__lane, .battle-lane { min-height: 100px; padding: 6px; border-radius: 10px; background: rgba(15,23,42,.35); }
+.formation-editor__lane--frontline, .battle-lane--frontline { border: 1px solid #8b5cf6; }
+.formation-editor__lane--backline, .battle-lane--backline { border: 1px solid #2563eb; }
+.formation-slot { min-height: 74px; border: 1px dashed var(--border); border-radius: 8px; display: grid; place-items: center; color: var(--text-muted); font-size: 11px; }
+.formation-slot.is-filled { border-style: solid; color: var(--text); background: rgba(30,41,59,.85); }
+.battle-lane-wrap { display: grid; gap: 4px; }
+.battle-lane__label { font-size: 10px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; }
+.battle__slot-picker, .battle__formation-actions { display: grid; gap: 6px; width: 100%; }
+.battle__slot-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.battle__slot-buttons .chip { min-height: 32px; cursor: pointer; }
+.battle__slot-buttons .chip:disabled { cursor: default; opacity: .55; }
+.battle__formation-action-group { display: grid; gap: 4px; }
+.battle__formation-action-group strong { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+@media (max-width: 520px) { .formation-editor__lanes, .battle-lane { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

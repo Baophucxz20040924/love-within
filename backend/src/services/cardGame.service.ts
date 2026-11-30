@@ -13,6 +13,7 @@ import { AppError, Errors } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { addCopy, buyPacks, catalog, claimQuest, collectionNeedsMigration, collectionView, deckCards, deckProblems, migrateCollection, newDaily, openPack, settleMatch, upgradeCard, upgradeQuote, type EconomyRng, type MatchReward } from './cardGame/economy.js';
 import { runAiTurn } from './cardGame/engine/ai.js';
+import { cloneFormation, DEFAULT_FORMATION, type FormationSnapshot } from './cardGame/engine/formation.js';
 import { apply, createMatch } from './cardGame/engine/engine.js';
 import { EngineError, type Action, type LogEvent } from './cardGame/engine/types.js';
 import { matchView } from './cardGame/engine/view.js';
@@ -67,7 +68,7 @@ async function settled(userId: Types.ObjectId): Promise<CardPlayer> {
     // A rule change cannot resume a match built under the old rules: close it without reward, keep everything else.
     const outdated = p.ruleVersion !== RULE_VERSION;
     // A stored match from another rule set (or one without a stamp, i.e. older than v4) has a different shape; drop it.
-    const foreignMatch = p.match !== null && p.match.ruleVersion !== RULE_VERSION;
+    const foreignMatch = p.match !== null && (p.match.ruleVersion !== RULE_VERSION || !p.match.player?.formation || !p.match.ai?.formation);
     // Any stored entry in an older collection shape (pre-v5, or the short-lived per-copy list) is rewritten once.
     const reshape = collectionNeedsMigration(p.collection);
     if (!expired && !stale && !outdated && !foreignMatch && !reshape) return p;
@@ -117,15 +118,18 @@ export const cardGameService = {
     if (p.onboardedAt) throw new AppError(409, 'CARD_ALREADY_ONBOARDED', 'Bạn đã nhận bộ khởi đầu rồi.');
     const next = copy(p);
     next.onboardedAt = new Date().toISOString();
-    next.ember += REWARDS.onboardingEmber;
+    const runtimeEnv = (globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+    const testEmber = runtimeEnv?.NODE_ENV === 'test' ? Number(runtimeEnv.CARD_GAME_BROWSER_TEST_STARTER_EMBER) : Number.NaN;
+    const onboardingEmber = Number.isSafeInteger(testEmber) && testEmber >= 0 ? testEmber : REWARDS.onboardingEmber;
+    next.ember += onboardingEmber;
     for (const cardId of STARTER_DECK_CARDS) addCopy(next, cardId);
     const deck: Deck = { id: randomUUID(), name: STARTER_DECK_NAME, cardIds: [...STARTER_DECK_CARDS], updatedAt: next.onboardedAt };
     next.decks = [deck]; next.activeDeckId = deck.id;
     if (next.daily.quests.length === 0) next.daily = newDaily(dayKey(), rng);
     const gift = buyPacks(next, ONBOARDING_PACK_ID, REWARDS.onboardingPacks, true);
-    const result = { ember: REWARDS.onboardingEmber, packId: gift.packId, packs: gift.count, deckId: deck.id };
+    const result = { ember: onboardingEmber, packId: gift.packId, packs: gift.count, deckId: deck.id };
     receipt(next, op, hash, result);
-    return commit(p, next, result, { kind: 'onboard', operationId: op.operationId, payload: { ember: REWARDS.onboardingEmber, packs: gift.count } });
+    return commit(p, next, result, { kind: 'onboard', operationId: op.operationId, payload: { ember: onboardingEmber, packs: gift.count } });
   },
 
   async claimLogin(userId: Types.ObjectId, op: CardOperation) {
@@ -152,6 +156,17 @@ export const cardGameService = {
     return commit(p, next, result, { kind: 'ember', operationId: op.operationId, payload: { source: 'quest', questId, ember, dayKey: next.daily.dayKey } });
   },
 
+  async purchaseAndOpen(userId: Types.ObjectId, op: CardOperation, packId: string, count: number) {
+    const p = await settled(userId), hash = fingerprint('purchaseAndOpen', op, [packId, count]);
+    const done = replay(p, op, hash); if (done) return done;
+    check(p, op); requireOnboarded(p);
+    const next = copy(p);
+    const bought = buyPacks(next, packId, count);
+    const opened = openPack(next, packId, rng, count);
+    const result = { ...opened, emberSpent: bought.emberSpent };
+    receipt(next, op, hash, result);
+    return commit(p, next, result, { kind: 'pack', operationId: op.operationId, payload: { action: 'purchaseAndOpen', ...result } });
+  },
   async buyPacks(userId: Types.ObjectId, op: CardOperation, packId: string, count: number) {
     const p = await settled(userId), hash = fingerprint('buyPacks', op, [packId, count]);
     const done = replay(p, op, hash); if (done) return done;
@@ -161,7 +176,7 @@ export const cardGameService = {
     receipt(next, op, hash, result);
     return commit(p, next, result, { kind: 'pack', operationId: op.operationId, payload: { action: 'buy', packId, count, emberSpent: result.emberSpent } });
   },
-  /** One pack per call so every reveal is its own idempotent receipt. */
+  /** An owned batch is consumed in one revision-fenced operation. */
   async openPack(userId: Types.ObjectId, op: CardOperation, packId: string, count = 1) {
     const p = await settled(userId), hash = fingerprint('openPack', op, [packId, count]);
     const done = replay(p, op, hash); if (done) return done;
@@ -186,20 +201,23 @@ export const cardGameService = {
     return commit(p, next, result, { kind: 'upgrade', operationId: op.operationId, payload: { cardId, fromLevel: result.fromLevel, level: result.level, chance, roll, dropRoll, success: result.success, copiesSpent: result.copiesSpent, emberSpent: result.emberSpent } });
   },
 
-  async saveDeck(userId: Types.ObjectId, op: CardOperation, deckId: string, name: string, cardIds: string[]) {
-    const p = await settled(userId), hash = fingerprint('saveDeck', op, [deckId, name, cardIds]);
+  async saveDeck(userId: Types.ObjectId, op: CardOperation, deckId: string, name: string, cardIds: string[], formation?: FormationSnapshot) {
+    const p = await settled(userId), hash = fingerprint('saveDeck', op, [deckId, name, cardIds, formation ?? null]);
     const done = replay(p, op, hash); if (done) return done;
     check(p, op); requireOnboarded(p);
     if (cardIds.length > RULES.deckSize) throw new AppError(422, 'CARD_DECK_INVALID', `Bộ bài tối đa ${RULES.deckSize} lá.`);
     const next = copy(p);
     const problems = deckProblems(next, cardIds).filter(problem => !problem.startsWith('Bộ bài cần đúng'));
     if (problems.length) throw new AppError(422, 'CARD_DECK_INVALID', problems[0]!, { problems });
+    let snapshot: FormationSnapshot;
+    try { snapshot = cloneFormation(formation ?? next.decks.find(d => d.id === deckId)?.formation ?? DEFAULT_FORMATION); }
+    catch (error) { throw new AppError(422, 'CARD_FORMATION_INVALID', (error as Error).message); }
     const existing = next.decks.find(deck => deck.id === deckId);
     const now = new Date().toISOString();
-    if (existing) { existing.name = name; existing.cardIds = [...cardIds]; existing.updatedAt = now; }
+    if (existing) { existing.name = name; existing.cardIds = [...cardIds]; existing.updatedAt = now; existing.formation = snapshot; }
     else {
       if (next.decks.length >= RULES.maxDecks) throw new AppError(422, 'CARD_DECK_LIMIT', `Tối đa ${RULES.maxDecks} bộ bài.`);
-      next.decks.push({ id: deckId, name, cardIds: [...cardIds], updatedAt: now });
+      next.decks.push({ id: deckId, name, cardIds: [...cardIds], updatedAt: now, formation: snapshot });
       if (!next.activeDeckId) next.activeDeckId = deckId;
     }
     const result = { deckId, problems: deckProblems(next, cardIds) };
@@ -245,7 +263,7 @@ export const cardGameService = {
     const aiDeck = ai.decks[randomInt(ai.decks.length)]!;
     const now = new Date().toISOString();
     next.match = createMatch({ id: randomUUID(), difficulty, seed: randomInt(0, 2 ** 31), now,
-      player: { deckName: deck.name, cards: deckCards(next, deck.cardIds) }, ai: { deckName: aiDeck.name, cards: aiDeck.cards.map(cardId => ({ cardId, level: ai.level })) } });
+      player: { deckName: deck.name, cards: deckCards(next, deck.cardIds), formation: deck.formation }, ai: { deckName: aiDeck.name, cards: aiDeck.cards.map(cardId => ({ cardId, level: ai.level })) } });
     if (next.match.whoseTurn === 'ai') runAiTurn(next.match);
     next.match.lastActionAt = now;
     const reward = finishIfOver(next);

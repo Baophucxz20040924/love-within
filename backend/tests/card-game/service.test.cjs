@@ -259,3 +259,43 @@ test('rule change: a player stored under an older rule set with an old-shape mat
   set(p => { p.match.ruleVersion = 3; });
   assert.equal((await service.state(user)).match, null);
 });
+test('purchase-open batch is atomic, replayable, and keeps legacy gifts', async () => {
+  const { service, op, get, set } = fixture();
+  await service.onboard(user, op());
+  set(p => { p.ember = 2000; });
+  const operation = op(), revision = get().revision;
+  const result = await service.purchaseAndOpen(user, operation, 'core', 10);
+  assert.equal(result.result.cards.length, 50);
+  assert.equal(result.player.ember, 1050);
+  assert.equal(result.player.packs.core, 2);
+  assert.equal(result.player.stats.packsOpened, 10);
+  assert.equal(get().revision, revision + 1);
+  const replayed = await service.purchaseAndOpen(user, operation, 'core', 10);
+  assert.deepEqual(plain(replayed.result), plain(result.result));
+  assert.equal(get().revision, revision + 1);
+  await assert.rejects(service.purchaseAndOpen(user, operation, 'core', 1), code('CONFLICT'));
+  set(p => { p.ember = 0; });
+  const before = plain(get());
+  await assert.rejects(service.purchaseAndOpen(user, op(), 'core', 1), code('CARD_INSUFFICIENT_EMBER'));
+  assert.deepEqual(plain(get()), before);
+});
+
+test('deck formation snapshots persist and old mana-only v7 matches retire safely', async () => {
+  const { service, op, get, set } = fixture();
+  await service.onboard(user, op());
+  const deck = get().decks[0];
+  const formation = loader()('services/cardGame/engine/formation.ts').cloneFormation(loader()('services/cardGame/engine/formation.ts').DEFAULT_FORMATION);
+  const saved = await service.saveDeck(user, op(), deck.id, deck.name, deck.cardIds, formation);
+  assert.equal(saved.player.decks[0].formation.slots.length, 5);
+  await service.startMatch(user, op(), 'easy');
+  const matchFormation = plain(get().match.player.formation);
+  formation.presetName = 'Changed';
+  await service.saveDeck(user, op(), deck.id, deck.name, deck.cardIds, formation);
+  assert.deepEqual(plain(get().match.player.formation), matchFormation);
+  const stats = plain(get().stats), ember = get().ember;
+  set(p => { delete p.match.player.formation; });
+  const settled = await service.state(user);
+  assert.equal(settled.match, null);
+  assert.equal(settled.ember, ember);
+  assert.deepEqual(plain(settled.stats), stats);
+});

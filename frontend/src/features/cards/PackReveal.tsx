@@ -37,7 +37,7 @@ export function PackReveal({ pack, cards, byId, count, remaining, busy, onOpenNe
   }, [cards, flying, taken, total, reduced]);
   useEffect(() => {
     if (!cards) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); if (e.key === ' ' || e.key === 'Enter') { if (done) return; e.preventDefault(); next(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose();  };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [cards, next, done, onClose]);
@@ -61,7 +61,7 @@ export function PackReveal({ pack, cards, byId, count, remaining, busy, onOpenNe
           <button ref={stackRef} type="button" className={`pack-stack${flying ? ' is-flying' : ''}`} onClick={next} aria-live="polite"
             aria-label={currentDef ? `${currentDef.name}, ${RARITY_LABEL[current!.rarity]}${current!.wasDuplicate ? ', lá trùng' : ', lá mới'}. Chạm để lấy lá này và xem lá tiếp theo.` : 'Chạm để lật'}>
             {/* Cards below the top one show as a fanned stack of wrappers, so the remaining count is visible at a glance. */}
-            {cards.slice(taken + 1).map((_, i) => (
+            {cards.slice(taken + 1, taken + 5).map((_, i) => (
               <span key={i} className="pack-stack__back" style={{ '--i': i + 1 } as React.CSSProperties} aria-hidden="true" />
             ))}
             {currentDef && (
@@ -85,7 +85,7 @@ export function PackReveal({ pack, cards, byId, count, remaining, busy, onOpenNe
         <ul className="pack-open__row" aria-label="Lá đã lấy">
           {cards.slice(0, taken).map((c, i) => {
             const def = byId.get(c.cardId);
-            return def ? <li key={i} className={`pack-open__got pack-open__got--${c.rarity}`}><CardFace def={def} size="sm" /><strong className="pack-open__card-name">{def.name}</strong><span>{c.wasDuplicate ? `×${c.copies}` : 'Mới'}</span></li> : null;
+            return def ? <li key={i} className={`pack-open__got pack-open__got--${c.rarity}`}><CardFace def={def} size="sm" /><span className="pack-open__card-name">{def.name}</span><span>{RARITY_LABEL[c.rarity]} · {c.wasDuplicate ? `Trùng ×${c.copies}` : 'Mới'}</span></li> : null;
           })}
           {Array.from({ length: total - taken }, (_, i) => <li key={`e${i}`} className="pack-open__slot" aria-hidden="true" />)}
         </ul>

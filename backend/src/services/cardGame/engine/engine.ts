@@ -1,4 +1,6 @@
 import { cardDef, isChosenTarget, needsChosenTarget, type CardDef, type Condition, type Effect, type Keyword, type Target, type TrapTrigger } from '../../../config/cardGame/cards.js';
+import { DEFAULT_FORMATION, cloneFormation, nextFreeSlot, occupiedSlots, slotFor, positionForLane, type FormationSnapshot } from './formation.js';
+
 import { RULES, RULE_VERSION, STAT_SCALE, cardCost, manaThresholdBonus, minionBonus, spellBonus, type Difficulty } from '../../../config/cardGame/rules.js';
 import { nextInt, pick, shuffle } from './rng.js';
 import { EngineError, type Action, type CardInstance, type LogEvent, type MatchState, type Minion, type Position, type Side, type SideState, type TargetRef, type TrapInstance } from './types.js';
@@ -49,11 +51,11 @@ const onBoard = (state: MatchState, m: Minion) => state.player.board.includes(m)
 
 // ---------------------------------------------------------------------------------------------- setup
 
-export interface DeckInput { deckName: string; cards: { cardId: string; level: number }[] }
+export interface DeckInput { deckName: string; cards: { cardId: string; level: number }[]; formation?: FormationSnapshot }
 function newSide(state: MatchState, input: DeckInput): SideState {
   const deck = input.cards.map(card => ({ iid: state.nextIid++, cardId: card.cardId, level: card.level }));
   shuffle(state, deck);
-  return { hp: RULES.heroHp, maxHp: RULES.heroHp, mana: 0, deck, hand: [], board: [], traps: [], fatigue: 0, turns: 0, playedThisTurn: 0, deckName: input.deckName,
+  return { hp: RULES.heroHp, maxHp: RULES.heroHp, mana: 0, formation: cloneFormation(input.formation ?? DEFAULT_FORMATION), formationActionUsed: false, phase: 'start', deck, hand: [], board: [], traps: [], fatigue: 0, turns: 0, playedThisTurn: 0, deckName: input.deckName,
     stats: { spellsPlayed: 0, minionsPlayed: 0, damageDealt: 0, healed: 0, kills: 0, drawn: 0, tauntsPlayed: 0, trapsFired: 0 } };
 }
 export function createMatch(input: { id: string; difficulty: Difficulty; seed: number; now: string; player: DeckInput; ai: DeckInput }): MatchState {
@@ -105,6 +107,8 @@ function startTurn(state: MatchState): void {
   state.turn += 1;
   s.turns += 1;
   s.playedThisTurn = 0;
+  s.phase = 'formation';
+  s.formationActionUsed = false;
   const preTurnMana = s.mana;
   const bonus = manaThresholdBonus(preTurnMana);
   s.mana += RULES.manaPerTurn + bonus;
@@ -116,6 +120,7 @@ function startTurn(state: MatchState): void {
 }
 function endTurn(state: MatchState): void {
   const side = state.whoseTurn;
+  state[side].phase = 'end';
   // End-of-turn triggers resolve in board order on a snapshot: a minion summoned by a trigger does not trigger this turn.
   for (const m of [...state[side].board]) {
     if (m.health <= 0 || m.silenced || !state[side].board.includes(m)) continue;
@@ -187,25 +192,35 @@ export function attackOptions(state: MatchState, side: Side, attacker: Minion): 
   const visible = enemy.board.filter(m => !m.stealth);
   const taunts = visible.filter(m => hasKeyword(m, 'taunt'));
   if (taunts.length) return taunts.map(m => ({ kind: 'minion', iid: m.iid }));
-  if (visible.length) return visible.map(m => ({ kind: 'minion', iid: m.iid }));
+  const front = visible.filter(m => m.slotId && slotFor(enemy.formation, m.slotId)?.lane === 'frontline');
+  if (front.length) return front.map(m => ({ kind: 'minion', iid: m.iid }));
   const rushOnly = attacker.summonedTurn === state.turn && hasKeyword(attacker, 'rush') && !hasKeyword(attacker, 'charge');
-  return rushOnly ? [] : [{ kind: 'hero', side: other(side) }];
+  const targets: TargetRef[] = visible.map(m => ({ kind: 'minion', iid: m.iid }));
+  if (!rushOnly) targets.push({ kind: 'hero', side: other(side) });
+  return targets;
 }
+
 export function canAttack(m: Minion): boolean {
   return m.position === 'attack' && m.attacksLeft > 0 && !m.frozen && m.attack > 0;
 }
 export function canSwitchPosition(m: Minion): boolean {
   return m.canSwitch && !m.frozen;
 }
-export interface LegalMoves { playable: number[]; targets: Record<number, string[]>; attackers: Record<number, string[]>; positions: number[] }
+export interface LegalMoves { playable: number[]; targets: Record<number, string[]>; attackers: Record<number, string[]>; positions: number[]; slots: string[]; moves: { iid: number; slotId: string }[]; swaps: { firstIid: number; secondIid: number }[] }
 export function legalMoves(state: MatchState, side: Side): LegalMoves {
-  const moves: LegalMoves = { playable: [], targets: {}, attackers: {}, positions: [] };
+  const moves: LegalMoves = { playable: [], targets: {}, attackers: {}, positions: [], slots: [], moves: [], swaps: [] };
   if (state.status !== 'active' || state.whoseTurn !== side) return moves;
   const s = state[side];
+  moves.slots = s.formation.slots.filter(slot => !occupiedSlots(s.board).has(slot.id)).map(slot => slot.id);
+  if (s.phase === 'formation' && !s.formationActionUsed) {
+    const movable = s.board.filter(m => !m.frozen && m.summonedTurn !== state.turn);
+    for (const m of movable) for (const slotId of moves.slots) moves.moves.push({ iid: m.iid, slotId });
+    for (let i = 0; i < movable.length; i++) for (let j = i + 1; j < movable.length; j++) moves.swaps.push({ firstIid: movable[i]!.iid, secondIid: movable[j]!.iid });
+  }
   s.hand.forEach((card, index) => {
     const def = cardDef(card.cardId);
     if (cardCost(def, card.level) > s.mana) return;
-    if (def.type === 'minion' && s.board.length >= RULES.boardMax) return;
+    if (def.type === 'minion' && (s.board.length >= RULES.boardMax || occupiedSlots(s.board).size >= s.formation.slots.length)) return;
     if (def.type === 'trap' && s.traps.length >= RULES.trapMax) return;
     if (needsChosenTarget(def)) {
       const options = chosenOptions(state, side, def);
@@ -215,7 +230,7 @@ export function legalMoves(state: MatchState, side: Side): LegalMoves {
     moves.playable.push(index);
   });
   for (const m of s.board) {
-    if (canSwitchPosition(m)) moves.positions.push(m.iid);
+    // Lane changes use move/swap rather than independent position changes.
     if (!canAttack(m)) continue;
     const options = attackOptions(state, side, m);
     if (options.length) moves.attackers[m.iid] = options.map(targetKey);
@@ -284,9 +299,12 @@ function makeMinion(state: MatchState, card: CardInstance, position: Position = 
 }
 function placeMinion(state: MatchState, side: Side, minion: Minion, text: string): Minion | null {
   const s = state[side];
-  if (s.board.length >= RULES.boardMax) return null;
+  const slot = minion.slotId ? slotFor(s.formation, minion.slotId) : (nextFreeSlot(s.formation, occupiedSlots(s.board), 'backline') ?? nextFreeSlot(s.formation, occupiedSlots(s.board)));
+  if (!slot) return null;
+  minion.slotId = slot.id;
+  minion.position = positionForLane(slot.lane);
   s.board.push(minion);
-  log(state, { t: 'summon', side, iids: [minion.iid], cardId: minion.cardId, attack: minion.attack, health: minion.health, position: minion.position, text });
+  log(state, { t: 'summon', side, iids: [minion.iid], cardId: minion.cardId, attack: minion.attack, health: minion.health, position: minion.position, slotId: minion.slotId, text });
   return minion;
 }
 function summon(state: MatchState, side: Side, cardId: string, level: number): Minion | null {
@@ -422,8 +440,9 @@ function runEffects(state: MatchState, side: Side, effects: Effect[] | undefined
           const board = state[found.side].board, index = board.indexOf(found.minion);
           const replacement = makeMinion(state, { iid: state.nextIid++, cardId: effect.cardId, level: 0 }, found.minion.position);
           replacement.attacksLeft = 0;
+          replacement.slotId = found.minion.slotId;
           board[index] = replacement;
-          log(state, { t: 'transform', side: found.side, iids: [found.minion.iid, replacement.iid], cardId: effect.cardId, attack: replacement.attack, health: replacement.health, position: replacement.position,
+          log(state, { t: 'transform', side: found.side, iids: [found.minion.iid, replacement.iid], cardId: effect.cardId, attack: replacement.attack, health: replacement.health, position: replacement.position, slotId: replacement.slotId,
             text: `${cardDef(found.minion.cardId).name} biến thành ${cardDef(effect.cardId).name} ${replacement.attack}/${replacement.health}.` });
         }
         break;
@@ -460,7 +479,7 @@ function runEffects(state: MatchState, side: Side, effects: Effect[] | undefined
         break;
       case 'gainMana': {
         const s = state[side];
-        s.mana = Math.min(10, s.mana + effect.n);
+        s.mana += effect.n;
         log(state, { t: 'mana', side, amount: effect.n, text: `${sideName(side)} được +${effect.n} mana trong lượt này.` });
         break;
       }
@@ -518,14 +537,14 @@ function fireTrap(state: MatchState, owner: Side, trigger: TrapTrigger, triggerR
 
 // ---------------------------------------------------------------------------------------------- actions
 
-function playCard(state: MatchState, side: Side, handIndex: number, targetId?: string, position: Position = 'attack'): void {
+function playCard(state: MatchState, side: Side, handIndex: number, targetId?: string, position: Position = 'attack', slotId?: string): void {
   const s = state[side];
   const card = s.hand[handIndex];
   if (!card) throw new EngineError('Lá bài không còn trên tay.');
   const def = cardDef(card.cardId);
   const cost = cardCost(def, card.level);
   if (cost > s.mana) throw new EngineError(`Không đủ mana: cần ${cost}, còn ${s.mana}.`);
-  if (def.type === 'minion' && s.board.length >= RULES.boardMax) throw new EngineError('Sân đã đầy (tối đa 5 sinh vật).');
+  if (def.type === 'minion' && (s.board.length >= RULES.boardMax || occupiedSlots(s.board).size >= s.formation.slots.length)) throw new EngineError('Sân đã đầy hoặc các ô đội hình đã đầy.');
   if (def.type === 'trap' && s.traps.length >= RULES.trapMax) throw new EngineError(`Chỉ úp tối đa ${RULES.trapMax} lá bẫy.`);
   let chosen: TargetRef | null = null;
   if (needsChosenTarget(def)) {
@@ -536,6 +555,12 @@ function playCard(state: MatchState, side: Side, handIndex: number, targetId?: s
       chosen = ref;
     } else if (def.type === 'spell') throw new EngineError('Không có mục tiêu hợp lệ cho lá này.');
   }
+  const occupied = occupiedSlots(s.board);
+  const chosenSlot = def.type === 'minion'
+    ? (slotId ? slotFor(s.formation, slotId) : nextFreeSlot(s.formation, occupied, position === 'defense' ? 'frontline' : 'backline') ?? nextFreeSlot(s.formation, occupied))
+    : undefined;
+  if (def.type === 'minion' && (!chosenSlot || occupied.has(chosenSlot.id))) throw new EngineError('Chọn một ô trống hợp lệ trong đội hình.');
+  s.phase = 'main';
   const combo = s.playedThisTurn > 0;
   s.mana -= cost;
   s.hand.splice(handIndex, 1);
@@ -549,11 +574,12 @@ function playCard(state: MatchState, side: Side, handIndex: number, targetId?: s
   }
   log(state, { t: 'play', side, cardId: card.cardId, text: `${sideName(side)} chơi ${def.name}${chosen ? ` lên ${describeTarget(state, chosen)}` : ''}${def.type === 'minion' && position === 'defense' ? ' ở thế thủ' : ''}.` });
   if (def.type === 'minion') {
-    const minion = makeMinion(state, card, position);
+    const minion = makeMinion(state, card, positionForLane(chosenSlot!.lane));
+    minion.slotId = chosenSlot!.id;
     s.board.push(minion);
     s.stats.minionsPlayed += 1;
     if (minion.keywords.includes('taunt')) s.stats.tauntsPlayed += 1;
-    log(state, { t: 'summon', side, iids: [minion.iid], cardId: card.cardId, attack: minion.attack, health: minion.health, position, text: `${def.name} ${minion.attack}/${minion.health} vào sân ${side === 'player' ? 'của bạn' : 'AI'} (${POSITION_VI[position]}).` });
+    log(state, { t: 'summon', side, iids: [minion.iid], cardId: card.cardId, attack: minion.attack, health: minion.health, position: minion.position, slotId: minion.slotId, text: `${def.name} ${minion.attack}/${minion.health} vào sân ${side === 'player' ? 'của bạn' : 'AI'} (${POSITION_VI[position]}).` });
     runEffects(state, side, def.effects, { self: minion, chosen, trigger: null, bonus: 0, spellDamage: 0, combo });
     s.playedThisTurn += 1;
     resolveDeaths(state);
@@ -574,14 +600,29 @@ function describeTarget(state: MatchState, ref: TargetRef): string {
   const found = findMinion(state, ref.iid);
   return found ? cardDef(found.minion.cardId).name : 'mục tiêu';
 }
-function switchPosition(state: MatchState, side: Side, iid: number): void {
-  const m = state[side].board.find(x => x.iid === iid);
-  if (!m) throw new EngineError('Sinh vật này không có trên sân của bạn.');
-  if (m.frozen) throw new EngineError('Sinh vật đang bị đóng băng, không đổi thế được.');
-  if (!m.canSwitch) throw new EngineError(m.summonedTurn === state.turn ? 'Sinh vật vừa vào sân, lượt sau mới đổi thế được.' : 'Mỗi lượt chỉ đổi thế một lần, và không đổi sau khi đã tấn công.');
-  m.position = m.position === 'attack' ? 'defense' : 'attack';
-  m.canSwitch = false;
-  log(state, { t: 'position', side, iids: [m.iid], position: m.position, text: `${cardDef(m.cardId).name} chuyển sang ${POSITION_VI[m.position]}.` });
+function formationAction(state: MatchState, side: Side, action: Extract<Action, { type: 'move' | 'swap' }>): void {
+  const s = state[side];
+  if (s.phase !== 'formation' || s.formationActionUsed) throw new EngineError('Chỉ điều chỉnh đội hình một lần trước khi chơi bài hoặc tấn công.');
+  const get = (iid: number) => {
+    const m = s.board.find(x => x.iid === iid);
+    if (!m || m.frozen || m.summonedTurn === state.turn) throw new EngineError('Sinh vật không thể di chuyển lúc này.');
+    return m;
+  };
+  if (action.type === 'move') {
+    const m = get(action.iid), slot = slotFor(s.formation, action.slotId);
+    if (!slot || occupiedSlots(s.board).has(slot.id)) throw new EngineError('Ô đích phải là ô trống trong đội hình.');
+    m.slotId = slot.id; m.position = positionForLane(slot.lane);
+    log(state, { t: 'position', side, iids: [m.iid], slotId: m.slotId, position: m.position, text: `${cardDef(m.cardId).name} chuyển sang ${slot.lane === 'frontline' ? 'hàng trước' : 'hàng sau'}.` });
+  } else {
+    const a = get(action.firstIid), b = get(action.secondIid);
+    if (a === b || !a.slotId || !b.slotId) throw new EngineError('Chọn hai sinh vật khác nhau để đổi chỗ.');
+    [a.slotId, b.slotId] = [b.slotId, a.slotId];
+    for (const m of [a, b]) {
+      m.position = positionForLane(slotFor(s.formation, m.slotId!)!.lane);
+      log(state, { t: 'position', side, iids: [m.iid], slotId: m.slotId, position: m.position, text: `${cardDef(m.cardId).name} đổi chỗ trong đội hình.` });
+    }
+  }
+  s.formationActionUsed = true;
 }
 function attack(state: MatchState, side: Side, attackerIid: number, targetId: string): void {
   const attacker = state[side].board.find(m => m.iid === attackerIid);
@@ -598,6 +639,7 @@ function attack(state: MatchState, side: Side, attackerIid: number, targetId: st
     if (enemy.some(m => hasKeyword(m, 'taunt'))) throw new EngineError('Phải tấn công sinh vật có Chắn trước.');
     throw new EngineError('Mục tiêu tấn công không hợp lệ.');
   }
+  state[side].phase = 'main';
   attacker.attacksLeft -= 1;
   attacker.canSwitch = false;
   attacker.stealth = false;
@@ -623,7 +665,7 @@ function attack(state: MatchState, side: Side, attackerIid: number, targetId: st
         if (defender.shield) {
           defender.shield = false;
           log(state, { t: 'shield', iids: [defender.iid], text: `Khiên của ${defenderName} chặn đòn tấn công.` });
-        } else if (attacker.attack >= defender.health) {
+        } else if (attacker.attack > defender.health) {
           const dealt = defender.health;
           defender.health = 0;
           log(state, { t: 'damage', iids: [defender.iid], amount: dealt, text: `${defenderName} (thế thủ) bị đánh gục.` });
@@ -635,18 +677,27 @@ function attack(state: MatchState, side: Side, attackerIid: number, targetId: st
           dealDamage(state, other(side), { kind: 'hero', side }, rebound);
         }
       } else {
-        // Both strike. The controller of a destroyed monster takes the difference, as in Yu-Gi-Oh battle damage.
-        const defenderHp = defender.health, attackerHp = attacker.health, defenderShield = defender.shield;
-        dealDamage(state, side, ref, attacker.attack, { attacker });
-        if (defender.attack > 0) dealDamage(state, other(side), { kind: 'minion', iid: attacker.iid }, defender.attack, { attacker: defender });
-        if (defender.health <= 0 && !defenderShield) {
-          const excess = attacker.attack - defenderHp;
-          if (excess > 0) { log(state, { t: 'info', hero: other(side), text: `Sát thương dư ${excess} dồn vào ${heroName(other(side))}.` }); dealDamage(state, side, { kind: 'hero', side: other(side) }, excess); }
+        // v7 compares ATK rather than trading damage against creature HP.
+        const difference = attacker.attack - defender.attack;
+        const attackerShield = attacker.shield, defenderShield = defender.shield;
+        const destroyInBattle = (loser: Minion, owner: Side, source: Side, winner: Minion, overflow: number) => {
+          if (loser.shield) {
+            loser.shield = false;
+            log(state, { t: 'shield', iids: [loser.iid], text: 'Khiên chặn lần bị tiêu diệt trong chiến đấu.' });
+            return;
+          }
+          loser.health = 0;
+          if (overflow > 0) dealDamage(state, source, { kind: 'hero', side: owner }, overflow, { attacker: winner });
+        };
+        if (difference > 0) destroyInBattle(defender, other(side), side, attacker, difference);
+        else if (difference < 0) destroyInBattle(attacker, side, other(side), defender, -difference);
+        else {
+          destroyInBattle(defender, other(side), side, attacker, 0);
+          destroyInBattle(attacker, side, other(side), defender, 0);
         }
-        if (attacker.health <= 0 && defender.attack > 0) {
-          const excess = defender.attack - attackerHp;
-          if (excess > 0) { log(state, { t: 'info', hero: side, text: `Sát thương dư ${excess} dồn vào ${heroName(side)}.` }); dealDamage(state, other(side), { kind: 'hero', side }, excess); }
-        }
+        // Poison is contact-based in creature combat; shields block contact for that target.
+        if (attacker.attack > 0 && hasKeyword(attacker, 'poison') && !defenderShield) defender.health = 0;
+        if (defender.attack > 0 && hasKeyword(defender, 'poison') && !attackerShield) attacker.health = 0;
       }
     }
   }
@@ -664,9 +715,11 @@ export function apply(state: MatchState, side: Side, action: Action): void {
   }
   if (state.whoseTurn !== side) throw new EngineError('Chưa đến lượt của bạn.');
   switch (action.type) {
-    case 'play': playCard(state, side, action.handIndex, action.targetId, action.position ?? 'attack'); break;
+    case 'play': playCard(state, side, action.handIndex, action.targetId, action.position ?? 'attack', action.slotId); break;
     case 'attack': attack(state, side, action.attackerIid, action.targetId); break;
-    case 'position': switchPosition(state, side, action.iid); break;
+    case 'position': throw new EngineError('Đổi thế bằng cách chuyển sinh vật giữa hàng trước và hàng sau.');
+    case 'move': case 'swap': formationAction(state, side, action); break;
+    case 'mainPhase': state[side].phase = 'main'; break;
     case 'endTurn': endTurn(state); break;
     default: throw new EngineError('Hành động không hợp lệ.');
   }

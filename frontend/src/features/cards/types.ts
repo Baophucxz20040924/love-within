@@ -54,18 +54,23 @@ export interface LevelBonus { minion: Record<Rarity, { attack: number; health: n
 
 /** Every copy has its own level: `byLevel[l]` = copies you own at +l (length maxLevel + 1); `copies` = their sum. */
 export interface CollectionEntry { copies: number; byLevel: number[] }
-export interface Deck { id: string; name: string; cardIds: string[]; updatedAt: string; problems: string[] }
+export type Lane = 'frontline' | 'backline';
+export interface FormationSlot { id: string; lane: Lane; row: number; column: number }
+export interface FormationSnapshot { presetName: string; slots: FormationSlot[] }
+export interface Deck { id: string; name: string; cardIds: string[]; updatedAt: string; problems: string[]; formation?: FormationSnapshot }
+export type BattlePhase = 'start' | 'formation' | 'main' | 'end';
 export interface QuestState { id: string; progress: number; target: number; claimed: boolean }
 export interface CardInstance { iid: number; cardId: string; level: number }
-export interface Minion extends CardInstance { attack: number; health: number; maxHealth: number; keywords: Keyword[]; silenced: boolean; shield: boolean; frozen: boolean; stealth: boolean; attacksLeft: number; summonedTurn: number; position: Position; canSwitch: boolean }
+export interface Minion extends CardInstance { attack: number; health: number; maxHealth: number; slotId?: string; keywords: Keyword[]; silenced: boolean; shield: boolean; frozen: boolean; stealth: boolean; attacksLeft: number; summonedTurn: number; position: Position; canSwitch: boolean }
+export interface FormationLegal { slots: string[]; moves: { iid: number; slotId: string }[]; swaps: { firstIid: number; secondIid: number }[] }
 export interface TrapInstance extends CardInstance { setTurn: number }
-export interface LegalMoves { playable: number[]; targets: Record<number, string[]>; attackers: Record<number, string[]>; positions: number[] }
+export interface LegalMoves extends FormationLegal { playable: number[]; targets: Record<number, string[]>; attackers: Record<number, string[]>; positions: number[] }
 export type MatchStatus = 'active' | 'won' | 'lost' | 'draw' | 'conceded' | 'expired';
 export interface MatchView {
   id: string; difficulty: Difficulty; status: MatchStatus; turn: number; whoseTurn: Side; first: Side; startedAt: string; expiresAt: number; endedAt: string | null;
   winner: Side | 'draw' | null; endReason: string | null; turnsPerSide: number;
-  player: { hp: number; maxHp: number; mana: number; deckCount: number; hand: CardInstance[]; board: Minion[]; traps: TrapInstance[]; fatigue: number; turns: number; deckName: string };
-  ai: { hp: number; maxHp: number; mana: number; deckCount: number; handCount: number; board: Minion[]; trapCount: number; fatigue: number; turns: number; deckName: string };
+  player: { hp: number; maxHp: number; mana: number; formation: FormationSnapshot; phase: BattlePhase; formationActionUsed: boolean; deckCount: number; hand: CardInstance[]; board: Minion[]; traps: TrapInstance[]; fatigue: number; turns: number; deckName: string };
+  ai: { hp: number; maxHp: number; mana: number; formation: FormationSnapshot; phase: BattlePhase; formationActionUsed: boolean; deckCount: number; handCount: number; board: Minion[]; trapCount: number; fatigue: number; turns: number; deckName: string };
   legal: LegalMoves;
 }
 export interface PlayerView {
@@ -86,8 +91,11 @@ export interface MatchReward { ember: number; firstWinBonus: number; reducedRate
 export interface MatchResult { matchId?: string; events: LogEvent[]; reward: MatchReward | null }
 export interface WriteResult<T> { player: PlayerView; result: T }
 export type Action =
-  | { type: 'play'; handIndex: number; targetId?: string; position?: Position }
+  | { type: 'play'; handIndex: number; targetId?: string; position?: Position; slotId?: string }
   | { type: 'attack'; attackerIid: number; targetId: string }
+  | { type: 'move'; iid: number; slotId: string }
+  | { type: 'swap'; firstIid: number; secondIid: number }
+  | { type: 'mainPhase' }
   | { type: 'position'; iid: number }
   | { type: 'endTurn' }
   | { type: 'concede' };

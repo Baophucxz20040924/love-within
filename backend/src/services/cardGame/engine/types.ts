@@ -1,4 +1,5 @@
 ﻿import type { Keyword } from '../../../config/cardGame/cards.js';
+import type { FormationSnapshot } from './formation.js';
 import type { Difficulty } from '../../../config/cardGame/rules.js';
 
 export type Side = 'player' | 'ai';
@@ -18,6 +19,8 @@ export interface Minion extends CardInstance {
   stealth: boolean;
   attacksLeft: number;
   summonedTurn: number;
+  /** Formation slot occupied by this creature; omitted only for legacy v6 states. */
+  slotId?: string;
   /** Yu-Gi-Oh battle position. Defense cannot attack and is compared ATK vs health; attack trades and leaks excess damage. */
   position: Position;
   /** One manual position change per turn, never on the turn the monster was summoned or after attacking. */
@@ -31,6 +34,9 @@ export interface SideState {
   maxHp: number;
   /** Unbounded, non-negative mana pool. v7 adds mana at turn start and never resets it. */
   mana: number;
+  formation: FormationSnapshot;
+  formationActionUsed: boolean;
+  phase: 'start' | 'formation' | 'main' | 'end';
   deck: CardInstance[];
   hand: CardInstance[];
   board: Minion[];
@@ -44,7 +50,7 @@ export interface SideState {
 }
 export type LogKind = 'turn' | 'draw' | 'burn' | 'discard' | 'fatigue' | 'play' | 'set' | 'trap' | 'position' | 'attack' | 'cancel' | 'damage' | 'heal' | 'death' | 'summon' | 'transform' | 'buff' | 'grant' | 'silence' | 'swap' | 'freeze' | 'shield' | 'mana' | 'end' | 'info';
 /** Human text is built on the server so the client only highlights the referenced pieces. */
-export interface LogEvent { t: LogKind; text: string; side?: Side; iids?: number[]; hero?: Side; amount?: number; cardId?: string; attack?: number; health?: number; position?: Position }
+export interface LogEvent { t: LogKind; text: string; side?: Side; iids?: number[]; hero?: Side; amount?: number; cardId?: string; attack?: number; health?: number; position?: Position; slotId?: string }
 export interface MatchState {
   id: string;
   /** Rule set the match was built under. Matches from another rule set are dropped on the next read. */
@@ -68,7 +74,10 @@ export interface MatchState {
   log: LogEvent[];
 }
 export type Action =
-  | { type: 'play'; handIndex: number; targetId?: string; position?: Position }
+  | { type: 'play'; handIndex: number; targetId?: string; position?: Position; slotId?: string }
+  | { type: 'move'; iid: number; slotId: string }
+  | { type: 'swap'; firstIid: number; secondIid: number }
+  | { type: 'mainPhase' }
   | { type: 'attack'; attackerIid: number; targetId: string }
   | { type: 'position'; iid: number }
   | { type: 'endTurn' }
