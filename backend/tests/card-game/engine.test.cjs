@@ -235,10 +235,10 @@ test('battle: attack position trades and leaks excess damage to the controller o
   assert.equal(even.player.board.length + even.ai.board.length, 0, 'both die'); assert.equal(even.player.hp, HP); assert.equal(even.ai.hp, HP, 'no excess on an exact kill');
 });
 
-test('battle: defense position is a wall (ATK vs health), never leaks, and punishes attackers that fall short', () => {
+test('battle: defense position takes half damage from weaker attacks and punishes the attacker', () => {
   const wall = position({ playerBoard: ['c013'], aiBoard: [{ id: 'c018', position: 'defense' }] }); // c013 attack is below the fisher's health
   hit(wall, wall.player.board[0].iid, m(wall.ai.board[0].iid));
-  assert.equal(wall.ai.board[0].health, hp('c018'), 'the wall is untouched');
+  assert.equal(wall.ai.board[0].health, hp('c018') - Math.floor(atk('c013') / 2), 'the wall takes half the weaker attack');
   assert.equal(wall.player.hp, HP - (hp('c018') - atk('c013')), 'attacker controller takes wall health minus attack');
   assert.equal(wall.player.board[0].health, hp('c013'), 'no counter damage from a defender');
   const breach = position({ playerBoard: ['c045'], aiBoard: [{ id: 'c018', position: 'defense' }] }); // dragon attack exceeds the wall health

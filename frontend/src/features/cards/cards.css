@@ -18,6 +18,12 @@
   --brand-500: #b59cff;
   --brand-600: #8d72ed;
   --brand-700: #d2c5ff;
+  /* Dark-canvas status tints: the global light tints (#f0fdf4, #fffbeb) made light text unreadable here. */
+  --success-50: #12301f;
+  --success-700: #22a355;
+  --warning-50: #3a2a0c;
+  --warning-100: #4a3610;
+  --warning-700: #fbbf24;
   position: relative;
   isolation: isolate;
   min-height: 100dvh;
@@ -154,9 +160,9 @@
 .cards-sort .input { min-height: 34px; padding: 4px 8px; font-size: 13px; width: auto; }
 .cards-rarity { background: var(--surface-2); color: var(--text-muted); }
 .cards-rarity--common { color: var(--rarity-common); }
-.cards-rarity--rare { color: var(--rarity-rare); background: #dbeafe; }
-.cards-rarity--epic { color: var(--rarity-epic); background: #ede9fe; }
-.cards-rarity--legendary { color: #92400e; background: #fef3c7; }
+.cards-rarity--rare { color: var(--rarity-rare); background: rgba(96, 165, 250, .16); }
+.cards-rarity--epic { color: var(--rarity-epic); background: rgba(192, 132, 252, .16); }
+.cards-rarity--legendary { color: var(--rarity-legendary); background: rgba(251, 191, 36, .16); }
 .cards-rarity.is-active { border-color: currentColor; font-weight: 700; }
 .cards-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
 .cards-grid li { position: relative; }
@@ -286,7 +292,7 @@ button.cardface { cursor: pointer; }
 .merge-result-panel.is-success .merge-result-card { box-shadow: 0 0 0 3px #fde68a, 0 0 32px rgba(217, 119, 6, .55); animation: cards-glow 1.2s ease-out, cards-pop .4s var(--ease); }
 .merge-result-panel.is-drop .merge-result-card { animation: merge-crash .6s var(--ease); filter: saturate(.6); }
 .merge-result-panel.is-fail .merge-result-card { animation: cards-shake .4s var(--ease); }
-.upgrade-max { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 14px; background: #fffbeb; border: 1px solid #fde68a; font-size: 14px; }
+.upgrade-max { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 14px; background: var(--warning-50); border: 1px solid #a16207; font-size: 14px; }
 .upgrade-max span[aria-hidden] { font-size: 28px; }
 .upgrade-max p { margin: 2px 0 0; }
 .upgrade-table h2 { margin: 0; }
@@ -295,7 +301,7 @@ button.cardface { cursor: pointer; }
 .upgrade-table td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .upgrade-table tr:last-child td { border-bottom: 0; }
 .upgrade-table tr.is-done td { color: var(--text-muted); }
-.upgrade-table tr.is-current td { background: #fffbeb; }
+.upgrade-table tr.is-current td { background: var(--warning-50); }
 .upgrade-table tr.is-current td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
 .upgrade-table > p { margin: 8px 0 0; }
 .upgrade-picker { display: grid; gap: 12px; }
@@ -333,7 +339,7 @@ button.cardface { cursor: pointer; }
 .pack-shop__art { display: grid; place-items: center; padding: 8px 0 0; }
 .pack-shop__pack { display: grid; place-items: center; width: 92px; height: 124px; border-radius: 18px; background: linear-gradient(160deg, #fb923c, #c2410c); box-shadow: 0 14px 30px rgba(194, 65, 12, .35); font-size: 44px; animation: cards-float 3s ease-in-out infinite; }
 .pack-shop p { margin: 0; }
-.pack-shop__pity { display: grid; gap: 4px; padding: 10px 12px; border-radius: 14px; background: #fef3c7; text-align: left; font-size: 14px; }
+.pack-shop__pity { display: grid; gap: 4px; padding: 10px 12px; border-radius: 14px; background: var(--warning-50); text-align: left; font-size: 14px; }
 .pack-shop__buttons { display: grid; gap: 8px; }
 .pack-shop__buttons .btn { display: grid; gap: 0; line-height: 1.2; }
 .pack-shop__buttons small { font-size: 11px; font-weight: 500; opacity: .85; }
@@ -371,6 +377,8 @@ button.cardface { cursor: pointer; }
 .battle__leave { display: inline-flex; align-items: center; gap: 2px; min-height: 40px; padding: 0 8px 0 2px; color: var(--text-muted); text-decoration: none; font-size: 13px; }
 .battle__turn { display: grid; text-align: center; font-size: 12px; color: var(--text-muted); }
 .battle__turn strong { color: var(--text); font-size: 14px; }
+.battle__lane-phase { display: flex; align-items: center; justify-content: center; gap: 4px; width: fit-content; max-width: 100%; margin: 0 auto; padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; background: rgba(28, 39, 64, .78); color: var(--text-muted); font-size: 10px; line-height: 1.2; }
+.battle__lane-phase strong { color: var(--text); font-size: 10px; }
 .battle__legend { display: flex; align-items: center; justify-content: center; gap: 12px; margin: -2px 0 2px; color: var(--text-muted); font-size: 11px; }
 .battle__legend span { display: inline-flex; align-items: center; gap: 4px; }
 .battle__legend-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
@@ -424,6 +432,9 @@ button.cardface { cursor: pointer; }
 .minion.is-flash--damage, .minion.is-flash--attack { animation: cards-shake .4s ease-in-out; }
 .minion.is-flash--death { animation: cards-die .6s ease-in forwards; }
 .minion.is-flash--summon { animation: cards-pop .4s var(--ease); }
+.minion.is-attacking { z-index: 4; animation: battle-card-lunge .42s cubic-bezier(.2,.8,.2,1); }
+.minion.is-colliding { z-index: 3; animation: battle-card-collision .48s ease-out; }
+.battle-lane-wrap--ai .minion.is-attacking { animation-name: battle-card-lunge-up; }
 .minion__art { width: 100%; max-width: 40px; aspect-ratio: 1; margin: 0 auto; }
 .minion__level { position: absolute; top: 2px; right: 3px; font-size: 9px; font-weight: 800; color: #b45309; }
 .minion__name { font-size: 9px; line-height: 1.2; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -477,6 +488,7 @@ button.cardface { cursor: pointer; }
   .minion__name { font-size: 10px; }
   .minion__art { max-width: 34px; }
   .minion__stats b { min-width: 25px; height: 21px; font-size: 12px; }
+  .battle__lane-phase { font-size: 10px; }
 }
 
 
@@ -500,7 +512,7 @@ button.cardface { cursor: pointer; }
 .pack-shop__body { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .pack-shop__body h3 { margin: 0; font-size: 16px; }
 .pack-shop__body p { margin: 0; }
-.pack-shop__odds-toggle { justify-self: start; font-size: 13px; }
+.pack-shop__odds-toggle { justify-self: start; padding: 0; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--brand-700); cursor: pointer; }
 .pack-shop__buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pack-odds td:first-child { font-weight: 600; }
 
@@ -582,8 +594,11 @@ button.cardface { cursor: pointer; }
 .battle__log-item { padding: 6px 10px; border-radius: 10px; background: var(--surface-2); }
 .battle__log-item--ai { background: #f1f5f9; } .battle__log-item--player { background: var(--brand-50); }
 .battle__log-item--turn { background: transparent; color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding-top: 10px; }
-.battle__log-item--trap { background: #fef3c7; font-weight: 600; } .battle__log-item--end { background: var(--success-50); font-weight: 700; } .battle__log-item--death { color: var(--danger-600); }
+.battle__log-item--trap { background: var(--warning-100); font-weight: 600; } .battle__log-item--end { background: var(--success-50); font-weight: 700; } .battle__log-item--death { color: var(--danger-600); }
 @keyframes cards-slide-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes battle-card-lunge { 0% { transform: translateX(0) scale(1); } 45% { transform: translateX(var(--attack-lunge, 34px)) scale(1.08); } 100% { transform: translateX(0) scale(1); } }
+@keyframes battle-card-lunge-up { 0% { transform: translateY(0) scale(1); } 45% { transform: translateY(28px) scale(1.08); } 100% { transform: translateY(0) scale(1); } }
+@keyframes battle-card-collision { 0%, 55% { transform: scale(1); } 68% { transform: scale(1.12); filter: brightness(1.35); } 100% { transform: scale(1); } }
 .cardface__spell--trap { color: #6d28d9; }
 .cardface--type-trap { background: linear-gradient(180deg, #faf5ff, #ede9fe); }
 /* ---- motion */

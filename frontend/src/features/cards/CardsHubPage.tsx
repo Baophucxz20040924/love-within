@@ -133,7 +133,7 @@ function Onboarding({ catalog, onDone }: { catalog: Catalog; onDone: () => void 
 function BattleCard({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
   const navigate = useNavigate();
   const { run } = useCardOps();
-  const [difficulty, setDifficulty] = useState<Difficulty>(() => (localStorage.getItem('lw.cards.difficulty') as Difficulty) || 'easy');
+  const [difficulty, setDifficulty] = useState<Difficulty>(() => (localStorage.getItem('lw.cards.difficulty') as Difficulty) || 'normal');
   const [busy, setBusy] = useState(false);
   const active = p.match?.status === 'active' ? p.match : null;
   const deck = p.decks.find(d => d.id === p.activeDeckId) ?? null;

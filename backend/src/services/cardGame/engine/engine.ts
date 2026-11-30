@@ -661,7 +661,7 @@ function attack(state: MatchState, side: Side, attackerIid: number, targetId: st
     if (found) {
       const defender = found.minion, defenderName = cardDef(defender.cardId).name;
       if (defender.position === 'defense') {
-        // Wall rule: ATK vs health. The wall is destroyed outright or untouched; nobody else takes damage except an attacker that falls short.
+        // Defense rule: ATK vs health. A weaker hit chips half its attack into the wall and still rebounds the remaining gap.
         if (defender.shield) {
           defender.shield = false;
           log(state, { t: 'shield', iids: [defender.iid], text: `Khiên của ${defenderName} chặn đòn tấn công.` });
@@ -672,8 +672,14 @@ function attack(state: MatchState, side: Side, attackerIid: number, targetId: st
           state[side].stats.damageDealt += dealt;
           if (hasKeyword(attacker, 'lifesteal')) healHero(state, side, dealt, 'Hút máu');
         } else {
-          const rebound = defender.health - attacker.attack;
-          log(state, { t: 'info', iids: [attacker.iid, defender.iid], text: `${defenderName} ở thế thủ đứng vững (${defender.health} máu so với ${attacker.attack} công).` });
+          const defenseHealth = defender.health;
+          const dealt = Math.max(1, Math.floor(attacker.attack / 2));
+          defender.health -= dealt;
+          log(state, { t: 'damage', iids: [defender.iid], amount: dealt, text: `${defenderName} ở thế thủ nhận ${dealt} sát thương (50% Công tấn công).` });
+          state[side].stats.damageDealt += dealt;
+          if (hasKeyword(attacker, 'lifesteal')) healHero(state, side, dealt, 'Hút máu');
+          const rebound = defenseHealth - attacker.attack;
+          log(state, { t: 'info', iids: [attacker.iid, defender.iid], text: `${defenderName} ở thế thủ bị sứt mẻ (${defender.health} máu còn lại).` });
           dealDamage(state, other(side), { kind: 'hero', side }, rebound);
         }
       } else {
