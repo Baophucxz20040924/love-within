@@ -23,4 +23,10 @@
 .battle__slot-buttons .chip:disabled { cursor: default; opacity: .55; }
 .battle__formation-action-group { display: grid; gap: 4px; }
 .battle__formation-action-group strong { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
-@media (max-width: 520px) { .formation-editor__lanes, .battle-lane, .formation-presets, .match-formation__presets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) {
+  .formation-editor__lanes, .formation-presets, .match-formation__presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .battle-lane { display: flex; grid-template-columns: none; overflow-x: auto; gap: 5px; padding: 5px; scrollbar-width: none; }
+  .battle-lane::-webkit-scrollbar { display: none; }
+  .battle-lane .formation-slot, .battle-lane .minion { flex: 0 0 104px; width: 104px; min-width: 104px; }
+  .battle-lane .formation-slot { min-height: 96px; }
+}
