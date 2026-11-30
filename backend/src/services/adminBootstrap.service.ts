@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { User } from '../models/User.js';
 import { ADMIN_EMAIL, BCRYPT_ROUNDS, isAdminAccount } from './credential.service.js';
 

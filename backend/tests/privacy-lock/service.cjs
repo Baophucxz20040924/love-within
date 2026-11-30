@@ -1,7 +1,7 @@
 'use strict';
 // In-memory atomic model mock: exercises the compiled service without starting Mongo or an API server.
 const assert = require('node:assert/strict');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const { PrivacyLock } = require('../../dist/models/PrivacyLock.js');
 const { User } = require('../../dist/models/User.js');
 const { privacyLockService } = require('../../dist/services/privacyLock.service.js');

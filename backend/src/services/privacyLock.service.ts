@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { PrivacyLock } from '../models/PrivacyLock.js';
 import { User } from '../models/User.js';
 import { AppError, Errors } from '../utils/errors.js';
