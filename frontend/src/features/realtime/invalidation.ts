@@ -31,6 +31,7 @@ const map: Record<Domain, readonly QueryKey[]> = {
   'friend-outings': [['friends', 'outings'], ['friends', 'outing']],
   'friend-notifications': [['friends', 'notifications'], ['friends', 'unread']],
   'friend-profile': [['friends', 'profile'], ['friends', 'user-friends'], ['friends', 'user-stories'], ['friends', 'overview'], ['friends', 'search'], ['friends', 'suggestions']],
+  'friend-card-pvp': [['friends', 'cards', 'pvp-challenges'], ['friends', 'cards', 'pvp-match']],
 };
 const coupleDomains = DOMAINS.filter((d) => !d.startsWith('friend') && d !== 'friends');
 const friendDomains = DOMAINS.filter((d) => d.startsWith('friend') || d === 'account');

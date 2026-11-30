@@ -104,6 +104,8 @@ try {
   await page.goto(`${UI}/friends/cards`);
   await page.getByText('Ember', { exact: true }).first().waitFor();
   assert.equal(await page.locator('.ember-pill strong').first().textContent(), '1.200');
+  await page.locator('.cards-pvp').waitFor();
+  assert.match(await page.locator('.cards-pvp').innerText(), /Đấu với bạn bè/);
   await shot('03-hub');
   await page.getByRole('button', { name: /\+40/ }).click();
   await page.locator('.ember-pill strong').filter({ hasText: '1.240' }).first().waitFor();
@@ -173,7 +175,7 @@ try {
   await page.locator('.battle-lane--frontline').first().waitFor();
   await page.locator('.battle-lane--backline').first().waitFor();
   await page.locator('.battle__lane-phase').waitFor();
-  assert.match(await page.locator('.battle__lane-phase').innerText(), /Phase/);
+  assert.match(await page.locator('.battle__lane-phase').innerText(), /Đội hình|Main Phase/);
   await shot('08b-formation-lanes');
   await page.getByRole('link', { name: 'Rời' }).click();
   await page.goto(`${UI}/friends/cards/upgrade`); await page.locator('.merge-bench').waitFor();
@@ -230,7 +232,8 @@ try {
         else { const cancel = page.getByRole('button', { name: 'Hủy' }); if (await cancel.count()) await cancel.click(); }
       }
     }
-    if (!mainPhaseSeen && await page.locator('.battle__lane-phase').innerText() === 'Formation Phase: có thể di chuyển hoặc đổi chỗ một lần.') {
+    const phaseLabel = await page.locator('.battle__lane-phase strong').innerText();
+    if (!mainPhaseSeen && phaseLabel !== 'Main Phase') {
       const phaseButton = page.locator('.battle__end');
       if (await phaseButton.count() && await phaseButton.isEnabled()) { await phaseButton.click(); mainPhaseSeen = true; await page.locator('.battle__lane-phase', { hasText: 'Main Phase' }).waitFor(); }
     }

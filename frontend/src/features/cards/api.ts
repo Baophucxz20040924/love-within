@@ -1,5 +1,5 @@
 import { apiRequest } from '../../lib/apiClient';
-import type { Action, Board, BuyResult, Catalog, Difficulty, MatchResult, OpenResult, PlayerView, UpgradeResult, WriteResult } from './types';
+import type { Action, Board, BuyResult, Catalog, Difficulty, MatchResult, OpenResult, PlayerView, PvpChallengeList, PvpMatchView, UpgradeResult, WriteResult } from './types';
 
 const base = '/friends/cards';
 export const cardsKey = (userId: string) => ['friends', 'cards', userId] as const;
@@ -25,4 +25,10 @@ export const cardsApi = {
   activateDeck: (op: Operation, deckId: string) => post<{ deckId: string }>(`decks/${deckId}/activate`, op),
   startMatch: (op: Operation, difficulty: Difficulty, deckId?: string, formation?: import('./types').FormationSnapshot) => post<MatchResult>('match/start', { ...op, difficulty, ...(deckId ? { deckId } : {}), ...(formation ? { formation } : {}) }),
   action: (op: Operation, action: Action) => post<MatchResult>('match/action', { ...op, action }),
+  pvpChallenges: (signal?: AbortSignal) => apiRequest<PvpChallengeList>(`${base}/pvp/challenges`, { signal, timeoutMs: 15_000 }),
+  pvpChallenge: (op: Operation, targetUserId: string, deckId?: string, formation?: import('./types').FormationSnapshot) => apiRequest<{ id: string; status: string; expiresAt: string }>(`${base}/pvp/challenges`, { method: 'POST', body: { ...op, targetUserId, ...(deckId ? { deckId } : {}), ...(formation ? { formation } : {}) } }),
+  pvpAccept: (challengeId: string, op: Operation, deckId?: string, formation?: import('./types').FormationSnapshot) => apiRequest<{ matchId: string }>(`${base}/pvp/challenges/${encodeURIComponent(challengeId)}/accept`, { method: 'POST', body: { ...op, ...(deckId ? { deckId } : {}), ...(formation ? { formation } : {}) } }),
+  pvpDecline: (challengeId: string, op: Operation) => apiRequest<{ ok: true }>(`${base}/pvp/challenges/${encodeURIComponent(challengeId)}/decline`, { method: 'POST', body: op }),
+  pvpMatch: (matchId: string, signal?: AbortSignal) => apiRequest<PvpMatchView>(`${base}/pvp/${encodeURIComponent(matchId)}`, { signal, timeoutMs: 15_000 }),
+  pvpAction: (matchId: string, op: Operation, action: Action) => apiRequest<PvpMatchView>(`${base}/pvp/${encodeURIComponent(matchId)}/action`, { method: 'POST', body: { ...op, action }, timeoutMs: 20_000 }),
 };

@@ -6,6 +6,7 @@ import { asyncHandler } from '../middleware/errorHandler.js';
 import { validate } from '../middleware/validate.js';
 import { cardActionLimiter, cardWriteLimiter, expensiveReadLimiter } from '../middleware/rateLimit.js';
 import { cardGameService } from '../services/cardGame.service.js';
+import { cardGamePvpService } from '../services/cardGamePvp.service.js';
 import { RULES } from '../config/cardGame/rules.js';
 import { ok } from '../utils/response.js';
 
@@ -34,6 +35,7 @@ const action = z.discriminatedUnion('type', [
   z.object({ type: z.literal('endTurn') }),
   z.object({ type: z.literal('concede') }),
 ]);
+const mongoId = z.string().regex(/^[a-f\d]{24}$/i);
 const me = (req: Request) => req.friendsMember!._id;
 
 cardGameRouter.get('/catalog', asyncHandler(async (_req, res) => {
@@ -74,3 +76,21 @@ cardGameRouter.post('/match/start', cardWriteLimiter, validate({ body: base.exte
   asyncHandler(async (req, res) => ok(res, await cardGameService.startMatch(me(req), req.body, req.body.difficulty, req.body.deckId, req.body.formation))));
 cardGameRouter.post('/match/action', cardActionLimiter, validate({ body: base.extend({ matchId: z.uuid(), action }) }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.action(me(req), req.body, req.body.action))));
+
+const pvpChallengeBody = base.extend({ targetUserId: mongoId, deckId: deckId.optional(), formation: formation.optional() });
+const pvpAcceptBody = base.extend({ deckId: deckId.optional(), formation: formation.optional() });
+const challengeParams = z.object({ id: z.uuid() });
+const pvpMatchParams = z.object({ matchId: z.uuid() });
+
+cardGameRouter.get('/pvp/challenges', expensiveReadLimiter,
+  asyncHandler(async (req, res) => ok(res, await cardGamePvpService.listChallenges(me(req)))));
+cardGameRouter.post('/pvp/challenges', cardWriteLimiter, validate({ body: pvpChallengeBody }),
+  asyncHandler(async (req, res) => ok(res, await cardGamePvpService.createChallenge(me(req), req.body.targetUserId, req.body, req.body.deckId, req.body.formation), 201)));
+cardGameRouter.post('/pvp/challenges/:id/accept', cardWriteLimiter, validate({ params: challengeParams, body: pvpAcceptBody }),
+  asyncHandler(async (req, res) => ok(res, await cardGamePvpService.respond(me(req), req.params.id as string, req.body, true, req.body.deckId, req.body.formation))));
+cardGameRouter.post('/pvp/challenges/:id/decline', cardWriteLimiter, validate({ params: challengeParams, body: base }),
+  asyncHandler(async (req, res) => ok(res, await cardGamePvpService.respond(me(req), req.params.id as string, req.body, false))));
+cardGameRouter.get('/pvp/:matchId', expensiveReadLimiter, validate({ params: pvpMatchParams }),
+  asyncHandler(async (req, res) => ok(res, await cardGamePvpService.getMatch(me(req), req.params.matchId as string))));
+cardGameRouter.post('/pvp/:matchId/action', cardActionLimiter, validate({ params: pvpMatchParams, body: base.extend({ action }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGamePvpService.action(me(req), { ...req.body, matchId: req.params.matchId }, req.body.action))));

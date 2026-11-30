@@ -27,6 +27,7 @@ const loaders = {
   cardsPacks: () => import('../cards/PacksPage'),
   cardsUpgrade: () => import('../cards/UpgradePage'),
   cardsBattle: () => import('../cards/BattlePage'),
+  cardsPvpBattle: () => import('../cards/PvpBattlePage'),
 };
 
 function page<K extends string, M extends Record<K, ComponentType>>(load: () => Promise<M>, name: K) {
@@ -56,6 +57,7 @@ export const DeckBuilderPage = page(loaders.cardsDeckBuilder, 'DeckBuilderPage')
 export const PacksPage = page(loaders.cardsPacks, 'PacksPage');
 export const UpgradePage = page(loaders.cardsUpgrade, 'UpgradePage');
 export const BattlePage = page(loaders.cardsBattle, 'BattlePage');
+export const PvpBattlePage = page(loaders.cardsPvpBattle, 'PvpBattlePage');
 /** Public landing of /j/<code>: loaded on its own (not prefetched with the space). */
 export const InviteLandingPage = page(() => import('../../pages/InviteLandingPage'), 'InviteLandingPage');
 

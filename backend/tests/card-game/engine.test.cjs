@@ -18,7 +18,7 @@ const decks = load('config/cardGame/decks.ts');
 const packs = load('config/cardGame/packs.ts');
 const engine = load('services/cardGame/engine/engine.ts');
 const { runAiTurn } = load('services/cardGame/engine/ai.ts');
-const { matchView } = load('services/cardGame/engine/view.ts');
+const { matchView, matchViewForSide } = load('services/cardGame/engine/view.ts');
 const rng = load('services/cardGame/engine/rng.ts');
 const HP = rules.RULES.heroHp;
 const SCALE = rules.STAT_SCALE;
@@ -235,10 +235,10 @@ test('battle: attack position trades and leaks excess damage to the controller o
   assert.equal(even.player.board.length + even.ai.board.length, 0, 'both die'); assert.equal(even.player.hp, HP); assert.equal(even.ai.hp, HP, 'no excess on an exact kill');
 });
 
-test('battle: defense position is a wall (ATK vs health), never leaks, and punishes attackers that fall short', () => {
+test('battle: defense position takes half damage from weaker attacks and punishes the attacker', () => {
   const wall = position({ playerBoard: ['c013'], aiBoard: [{ id: 'c018', position: 'defense' }] }); // c013 attack is below the fisher's health
   hit(wall, wall.player.board[0].iid, m(wall.ai.board[0].iid));
-  assert.equal(wall.ai.board[0].health, hp('c018'), 'the wall is untouched');
+  assert.equal(wall.ai.board[0].health, hp('c018') - Math.floor(atk('c013') / 2), 'the wall takes half the weaker attack');
   assert.equal(wall.player.hp, HP - (hp('c018') - atk('c013')), 'attacker controller takes wall health minus attack');
   assert.equal(wall.player.board[0].health, hp('c013'), 'no counter damage from a defender');
   const breach = position({ playerBoard: ['c045'], aiBoard: [{ id: 'c018', position: 'defense' }] }); // dragon attack exceeds the wall health
@@ -466,6 +466,21 @@ test('view hides the AI hand, deck order and trap identities', () => {
   assert.equal(v.player.deck, undefined); assert.equal(v.ai.deck, undefined); assert.equal(v.ai.traps, undefined); assert.equal(v.ai.trapCount, 1);
   assert.equal(JSON.stringify(v).includes('c122'), false, 'the legendary trap id never leaves the server');
   same(Object.keys(v.legal), ['playable', 'targets', 'attackers', 'positions', 'slots', 'moves', 'swaps']);
+});
+
+test('pvp perspective exposes only the caller hand and remaps hero targets', () => {
+  const s = match(31);
+  s.player.hand = [{ iid: 900, cardId: 'c001', level: 0 }];
+  s.ai.hand = [{ iid: 901, cardId: 'c002', level: 0 }];
+  const a = matchViewForSide(s, 'player');
+  const b = matchViewForSide(s, 'ai');
+  assert.deepEqual(a.player.hand.map(card => card.iid), [900]);
+  assert.deepEqual(b.player.hand.map(card => card.iid), [901]);
+  assert.equal(a.ai.handCount, 1);
+  assert.equal(b.ai.handCount, 1);
+  assert.equal(a.ai.hand, undefined);
+  assert.equal(b.ai.hand, undefined);
+  assert.equal(a.legal.targets[0], undefined);
 });
 
 function randomLegal(state, r) {

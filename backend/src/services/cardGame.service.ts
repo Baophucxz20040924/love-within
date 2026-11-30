@@ -23,6 +23,7 @@ import { profileService, profileOf } from './profile.service.js';
 export interface CardOperation { operationId: string; expectedRevision: number; matchId?: string }
 export interface WriteResult<T = unknown> { player: PlayerView; result: T }
 export type PlayerView = ReturnType<typeof view>;
+export interface CardDeckSnapshot { deckName: string; cards: { cardId: string; level: number }[]; formation: FormationSnapshot }
 
 const rng: EconomyRng = { int: n => (n <= 1 ? 0 : randomInt(n)) };
 const fingerprint = (kind: string, op: CardOperation, payload: unknown) =>
@@ -110,6 +111,20 @@ function finishIfOver(p: CardPlayer): MatchReward | null {
 export const cardGameService = {
   catalog() { return catalog(); },
   async state(userId: Types.ObjectId) { return view(await settled(userId)); },
+
+  /** Returns an immutable deck snapshot for a PvP challenge. The live deck remains editable until acceptance. */
+  async pvpDeckSnapshot(userId: Types.ObjectId, deckId?: string, formation?: FormationSnapshot): Promise<CardDeckSnapshot> {
+    const p = await settled(userId);
+    requireOnboarded(p);
+    const deck = p.decks.find(d => d.id === (deckId ?? p.activeDeckId));
+    if (!deck) throw new AppError(422, 'CARD_DECK_INVALID', 'Hãy chọn một bộ bài trước khi thách đấu.');
+    const problems = deckProblems(p, deck.cardIds);
+    if (problems.length) throw new AppError(422, 'CARD_DECK_INVALID', problems[0]!, { problems, deckId: deck.id });
+    let selectedFormation: FormationSnapshot;
+    try { selectedFormation = cloneFormation(formation ?? deck.formation ?? DEFAULT_FORMATION); }
+    catch (error) { throw new AppError(422, 'CARD_FORMATION_INVALID', (error as Error).message); }
+    return { deckName: deck.name, cards: deckCards(p, deck.cardIds), formation: selectedFormation };
+  },
 
   async onboard(userId: Types.ObjectId, op: CardOperation) {
     const p = await settled(userId), hash = fingerprint('onboard', op, null);

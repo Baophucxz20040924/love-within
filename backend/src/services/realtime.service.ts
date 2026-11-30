@@ -6,7 +6,7 @@ export const REALTIME_DOMAINS = [
   'account', 'couple', 'pairing', 'quests', 'wallet', 'water', 'market', 'proposals', 'stories', 'story-unread',
   'questions', 'events', 'letters', 'moods', 'bucket', 'moments', 'savings', 'finance', 'assistant',
   'couple-notifications', 'couple-notification-unread',
-  'friends', 'friend-posts', 'friend-events', 'friend-outings', 'friend-notifications', 'friend-profile',
+  'friends', 'friend-posts', 'friend-events', 'friend-outings', 'friend-notifications', 'friend-profile', 'friend-card-pvp',
 ] as const;
 export type RealtimeDomain = (typeof REALTIME_DOMAINS)[number];
 export type RealtimeSpace = 'couple' | 'friends';

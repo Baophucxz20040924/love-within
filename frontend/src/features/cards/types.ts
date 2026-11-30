@@ -89,6 +89,9 @@ export interface OpenResult { packId: string; count: number; cards: PackCard[]; 
 export interface UpgradeResult { cardId: string; success: boolean; fromLevel: number; level: number; dropped: number; copiesSpent: number; emberSpent: number; copies: number; byLevel: number[]; invalidDeckIds: string[] }
 export interface MatchReward { ember: number; firstWinBonus: number; reducedRate: boolean; outcome: MatchStatus }
 export interface MatchResult { matchId?: string; events: LogEvent[]; reward: MatchReward | null }
+export interface PvpChallenge { id: string; status: 'pending' | 'accepted' | 'declined' | 'expired'; role: 'sent' | 'received'; opponent: { id: string; displayName: string }; revision: number; expiresAt: string; active: boolean; matchId: string | null }
+export interface PvpChallengeList { challenges: PvpChallenge[]; friends: { id: string; displayName: string }[] }
+export interface PvpMatchView extends MatchView { revision: number; opponent: { id: string; displayName: string; avatarUrl: string | null } }
 export interface WriteResult<T> { player: PlayerView; result: T }
 export type Action =
   | { type: 'play'; handIndex: number; targetId?: string; position?: Position; slotId?: string }
