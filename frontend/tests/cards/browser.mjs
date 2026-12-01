@@ -216,26 +216,25 @@ try {
   await page.locator('.battle').waitFor();
   await page.locator('.battle__hand .cardface').first().waitFor();
   await shot('09-battle-start');
-  let turns = 0, ended = false, screenshotTaken = false, positionShot = false, moveSwapSeen = false, summonSlotSeen = false, mainPhaseSeen = false;
+  let turns = 0, ended = false, screenshotTaken = false, positionShot = false, sellSeen = false, summonSlotSeen = false, mainPhaseSeen = false;
   while (turns++ < 60) {
     if (await page.locator('.battle-end').count()) { ended = true; break; }
     await page.locator('.battle:not(.is-narrating)').waitFor({ timeout: 30_000 });
     await page.locator('.battle__end:not([disabled])').waitFor({ timeout: 30_000 }).catch(() => undefined);
     if (await page.locator('.battle-end').count()) { ended = true; break; }
-    // Exercise one formation action before entering Main Phase after a creature has been summoned.
-    if (!moveSwapSeen && !(await page.locator('.battle-end').count())) {
+    // Selling a board minion refunds half its mana cost.
+    if (!sellSeen && !(await page.locator('.battle-end').count())) {
       const idle = page.locator('.battle-lane-wrap--player .minion').first();
       if (await idle.count()) {
         await idle.click();
-        const formationAction = page.getByRole('button', { name: /^(Move|Swap)/ }).first();
-        if (await formationAction.count()) { await formationAction.click(); moveSwapSeen = true; await page.locator('.battle:not([aria-busy="true"])').waitFor(); await shot('10c-battle-formation-action'); }
-        else { const cancel = page.getByRole('button', { name: 'Hủy' }); if (await cancel.count()) await cancel.click(); }
+        const sellButton = page.locator('.battle__sell').first();
+        if (await sellButton.count() && await sellButton.isEnabled()) { await sellButton.click(); sellSeen = true; await page.locator('.battle:not([aria-busy="true"])').waitFor(); await shot('10c-battle-sell'); }
+        else { const cancel = page.getByRole('button', { name: /^H/ }); if (await cancel.count()) await cancel.click(); }
       }
     }
-    const phaseLabel = await page.locator('.battle__lane-phase strong').innerText();
-    if (!mainPhaseSeen && phaseLabel !== 'Main Phase') {
-      const phaseButton = page.locator('.battle__end');
-      if (await phaseButton.count() && await phaseButton.isEnabled()) { await phaseButton.click(); mainPhaseSeen = true; await page.locator('.battle__lane-phase', { hasText: 'Main Phase' }).waitFor(); }
+    if (!mainPhaseSeen) {
+      assert.equal(await page.locator('.battle__lane-phase strong').innerText(), 'Main Phase');
+      mainPhaseSeen = true;
     }
     // Play every highlighted card, resolving targets by tapping the first glowing enemy.
     for (let guard = 0; guard < 8; guard++) {
@@ -268,8 +267,9 @@ try {
     await page.locator('.battle:not([aria-busy="true"])').waitFor({ timeout: 60_000 });
   }
   assert(ended, 'the match ended within 60 turns');
-  assert(mainPhaseSeen, 'Main Phase control is visible and usable');
-  assert(moveSwapSeen, 'Move or Swap control is visible and usable');
+  assert(mainPhaseSeen, 'Main Phase is visible');
+  assert(sellSeen, 'Sell control is visible and usable');
+  assert.equal(await page.getByRole('button', { name: /^(Move|Swap)/ }).count(), 0, 'Move and Swap controls are removed');
   assert(summonSlotSeen, 'summon slot picker is visible and usable');
   await page.waitForTimeout(500); // let the overlay fade in before the screenshot
   await shot('11-battle-end');

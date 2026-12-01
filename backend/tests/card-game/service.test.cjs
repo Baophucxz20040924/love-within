@@ -177,7 +177,7 @@ test('a full match through the service: start, actions, AI replies, settlement a
   assert(['won', 'lost', 'draw'].includes(match.status), match.status);
   assert(last.result.reward, 'the final action carries the reward');
   assert.equal(last.result.reward.outcome, match.status);
-  const expected = match.status === 'won' ? 30 + 100 : 10;
+  const expected = match.status === 'won' ? 50 + 100 : 10;
   assert.equal(get().ember, emberBefore + expected);
   assert.equal(logs.filter(l => l.kind === 'matchEnd').length, 1);
   assert.equal(match.endedAt !== null, true);

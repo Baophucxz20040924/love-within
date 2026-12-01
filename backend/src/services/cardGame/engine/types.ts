@@ -48,7 +48,7 @@ export interface SideState {
   deckName: string;
   stats: SideStats;
 }
-export type LogKind = 'turn' | 'draw' | 'burn' | 'discard' | 'fatigue' | 'play' | 'set' | 'trap' | 'position' | 'attack' | 'cancel' | 'damage' | 'heal' | 'death' | 'summon' | 'transform' | 'buff' | 'grant' | 'silence' | 'swap' | 'freeze' | 'shield' | 'mana' | 'end' | 'info';
+export type LogKind = 'turn' | 'draw' | 'burn' | 'discard' | 'fatigue' | 'play' | 'set' | 'trap' | 'sell' | 'position' | 'attack' | 'cancel' | 'damage' | 'heal' | 'death' | 'summon' | 'transform' | 'buff' | 'grant' | 'silence' | 'swap' | 'freeze' | 'shield' | 'mana' | 'end' | 'info';
 /** Human text is built on the server so the client only highlights the referenced pieces. */
 export interface LogEvent { t: LogKind; text: string; side?: Side; iids?: number[]; hero?: Side; amount?: number; cardId?: string; attack?: number; health?: number; position?: Position; slotId?: string }
 export interface MatchState {
@@ -75,9 +75,7 @@ export interface MatchState {
 }
 export type Action =
   | { type: 'play'; handIndex: number; targetId?: string; position?: Position; slotId?: string }
-  | { type: 'move'; iid: number; slotId: string }
-  | { type: 'swap'; firstIid: number; secondIid: number }
-  | { type: 'mainPhase' }
+  | { type: 'sell'; iid: number }
   | { type: 'attack'; attackerIid: number; targetId: string }
   | { type: 'position'; iid: number }
   | { type: 'endTurn' }

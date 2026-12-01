@@ -62,9 +62,9 @@ export type BattlePhase = 'start' | 'formation' | 'main' | 'end';
 export interface QuestState { id: string; progress: number; target: number; claimed: boolean }
 export interface CardInstance { iid: number; cardId: string; level: number }
 export interface Minion extends CardInstance { attack: number; health: number; maxHealth: number; slotId?: string; keywords: Keyword[]; silenced: boolean; shield: boolean; frozen: boolean; stealth: boolean; attacksLeft: number; summonedTurn: number; position: Position; canSwitch: boolean }
-export interface FormationLegal { slots: string[]; moves: { iid: number; slotId: string }[]; swaps: { firstIid: number; secondIid: number }[] }
+export interface FormationLegal { slots: string[] }
 export interface TrapInstance extends CardInstance { setTurn: number }
-export interface LegalMoves extends FormationLegal { playable: number[]; targets: Record<number, string[]>; attackers: Record<number, string[]>; positions: number[] }
+export interface LegalMoves extends FormationLegal { playable: number[]; targets: Record<number, string[]>; attackers: Record<number, string[]>; positions: number[]; sellable: number[] }
 export type MatchStatus = 'active' | 'won' | 'lost' | 'draw' | 'conceded' | 'expired';
 export interface MatchView {
   id: string; difficulty: Difficulty; status: MatchStatus; turn: number; whoseTurn: Side; first: Side; startedAt: string; expiresAt: number; endedAt: string | null;
@@ -96,9 +96,7 @@ export interface WriteResult<T> { player: PlayerView; result: T }
 export type Action =
   | { type: 'play'; handIndex: number; targetId?: string; position?: Position; slotId?: string }
   | { type: 'attack'; attackerIid: number; targetId: string }
-  | { type: 'move'; iid: number; slotId: string }
-  | { type: 'swap'; firstIid: number; secondIid: number }
-  | { type: 'mainPhase' }
+  | { type: 'sell'; iid: number }
   | { type: 'position'; iid: number }
   | { type: 'endTurn' }
   | { type: 'concede' };

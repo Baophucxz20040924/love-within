@@ -107,7 +107,7 @@ function startTurn(state: MatchState): void {
   state.turn += 1;
   s.turns += 1;
   s.playedThisTurn = 0;
-  s.phase = 'formation';
+  s.phase = 'main';
   s.formationActionUsed = false;
   const preTurnMana = s.mana;
   const bonus = manaThresholdBonus(preTurnMana);
@@ -186,7 +186,7 @@ export function chosenOptions(state: MatchState, side: Side, def: CardDef): Targ
     default: return [];
   }
 }
-/** Frontline is the first combat layer. Backline creatures can be bypassed for a direct attack. */
+/** Frontline is the only combat gate. Backline creatures can be bypassed for a direct attack. */
 export function attackOptions(state: MatchState, side: Side, attacker: Minion): TargetRef[] {
   const enemy = state[other(side)];
   const visible = enemy.board.filter(m => !m.stealth);
@@ -204,17 +204,13 @@ export function canAttack(m: Minion): boolean {
 export function canSwitchPosition(m: Minion): boolean {
   return m.canSwitch && !m.frozen;
 }
-export interface LegalMoves { playable: number[]; targets: Record<number, string[]>; attackers: Record<number, string[]>; positions: number[]; slots: string[]; moves: { iid: number; slotId: string }[]; swaps: { firstIid: number; secondIid: number }[] }
+export interface LegalMoves { playable: number[]; targets: Record<number, string[]>; attackers: Record<number, string[]>; positions: number[]; slots: string[]; sellable: number[] }
 export function legalMoves(state: MatchState, side: Side): LegalMoves {
-  const moves: LegalMoves = { playable: [], targets: {}, attackers: {}, positions: [], slots: [], moves: [], swaps: [] };
+  const moves: LegalMoves = { playable: [], targets: {}, attackers: {}, positions: [], slots: [], sellable: [] };
   if (state.status !== 'active' || state.whoseTurn !== side) return moves;
   const s = state[side];
   moves.slots = s.formation.slots.filter(slot => !occupiedSlots(s.board).has(slot.id)).map(slot => slot.id);
-  if (s.phase === 'formation' && !s.formationActionUsed) {
-    const movable = s.board.filter(m => !m.frozen && m.summonedTurn !== state.turn);
-    for (const m of movable) for (const slotId of moves.slots) moves.moves.push({ iid: m.iid, slotId });
-    for (let i = 0; i < movable.length; i++) for (let j = i + 1; j < movable.length; j++) moves.swaps.push({ firstIid: movable[i]!.iid, secondIid: movable[j]!.iid });
-  }
+  moves.sellable = s.board.map(m => m.iid);
   s.hand.forEach((card, index) => {
     const def = cardDef(card.cardId);
     if (cardCost(def, card.level) > s.mana) return;
@@ -228,7 +224,6 @@ export function legalMoves(state: MatchState, side: Side): LegalMoves {
     moves.playable.push(index);
   });
   for (const m of s.board) {
-    // Lane changes use move/swap rather than independent position changes.
     if (!canAttack(m)) continue;
     const options = attackOptions(state, side, m);
     if (options.length) moves.attackers[m.iid] = options.map(targetKey);
@@ -598,29 +593,17 @@ function describeTarget(state: MatchState, ref: TargetRef): string {
   const found = findMinion(state, ref.iid);
   return found ? cardDef(found.minion.cardId).name : 'mục tiêu';
 }
-function formationAction(state: MatchState, side: Side, action: Extract<Action, { type: 'move' | 'swap' }>): void {
+function sellMinion(state: MatchState, side: Side, iid: number): void {
   const s = state[side];
-  if (s.phase !== 'formation' || s.formationActionUsed) throw new EngineError('Chỉ điều chỉnh đội hình một lần trước khi chơi bài hoặc tấn công.');
-  const get = (iid: number) => {
-    const m = s.board.find(x => x.iid === iid);
-    if (!m || m.frozen || m.summonedTurn === state.turn) throw new EngineError('Sinh vật không thể di chuyển lúc này.');
-    return m;
-  };
-  if (action.type === 'move') {
-    const m = get(action.iid), slot = slotFor(s.formation, action.slotId);
-    if (!slot || occupiedSlots(s.board).has(slot.id)) throw new EngineError('Ô đích phải là ô trống trong đội hình.');
-    m.slotId = slot.id; m.position = positionForLane(slot.lane);
-    log(state, { t: 'position', side, iids: [m.iid], slotId: m.slotId, position: m.position, text: `${cardDef(m.cardId).name} chuyển sang ${slot.lane === 'frontline' ? 'hàng trước' : 'hàng sau'}.` });
-  } else {
-    const a = get(action.firstIid), b = get(action.secondIid);
-    if (a === b || !a.slotId || !b.slotId) throw new EngineError('Chọn hai sinh vật khác nhau để đổi chỗ.');
-    [a.slotId, b.slotId] = [b.slotId, a.slotId];
-    for (const m of [a, b]) {
-      m.position = positionForLane(slotFor(s.formation, m.slotId!)!.lane);
-      log(state, { t: 'position', side, iids: [m.iid], slotId: m.slotId, position: m.position, text: `${cardDef(m.cardId).name} đổi chỗ trong đội hình.` });
-    }
-  }
-  s.formationActionUsed = true;
+  const index = s.board.findIndex(m => m.iid === iid);
+  if (index < 0) throw new EngineError('Sinh v\u1eadt n\u00e0y kh\u00f4ng c\u00f3 tr\u00ean s\u00e2n c\u1ee7a b\u1ea1n.');
+  const minion = s.board[index]!;
+  const def = cardDef(minion.cardId);
+  const refund = Math.floor(cardCost(def, minion.level) / 2);
+  s.board.splice(index, 1);
+  s.mana += refund;
+  s.phase = 'main';
+  log(state, { t: 'sell', side, iids: [iid], cardId: minion.cardId, amount: refund, text: `${def.name} duoc ban, nhan ${refund} mana.` });
 }
 function attack(state: MatchState, side: Side, attackerIid: number, targetId: string): void {
   const attacker = state[side].board.find(m => m.iid === attackerIid);
@@ -720,9 +703,8 @@ export function apply(state: MatchState, side: Side, action: Action): void {
   switch (action.type) {
     case 'play': playCard(state, side, action.handIndex, action.targetId, action.position ?? 'attack', action.slotId); break;
     case 'attack': attack(state, side, action.attackerIid, action.targetId); break;
-    case 'position': throw new EngineError('Đổi thế bằng cách chuyển sinh vật giữa hàng trước và hàng sau.');
-    case 'move': case 'swap': formationAction(state, side, action); break;
-    case 'mainPhase': state[side].phase = 'main'; break;
+    case 'sell': sellMinion(state, side, action.iid); break;
+    case 'position': throw new EngineError('Vi tri sinh vat duoc quyet dinh boi Formation.');
     case 'endTurn': endTurn(state); break;
     default: throw new EngineError('Hành động không hợp lệ.');
   }

@@ -6,7 +6,7 @@ export const THEME_ORDER: Theme[] = ['harbor', 'alley', 'lantern', 'ember', 'mis
 export const THEME_LABEL: Record<Theme, string> = { harbor: 'Bến tàu', alley: 'Hẻm tối', lantern: 'Đèn lồng', ember: 'Than hồng', mist: 'Sương mù' };
 export const KEYWORD_LABEL: Record<Keyword, string> = { taunt: 'Chắn', rush: 'Xông', charge: 'Lao', lifesteal: 'Hút máu', shield: 'Khiên', poison: 'Độc', stealth: 'Ẩn thân', windfury: 'Song kích', spellPower: 'Phép mạnh' };
 export const KEYWORD_HELP: Record<Keyword, string> = {
-  taunt: 'Đối thủ phải tấn công lá này trước khi đánh lá khác hoặc tướng.',
+  taunt: 'Không ép mục tiêu. Hàng thủ quyết định thứ tự tấn công, hàng công có thể bỏ qua.',
   rush: 'Đánh ngay lượt vào sân, nhưng chỉ đánh sinh vật.',
   charge: 'Đánh ngay lượt vào sân, kể cả tướng.',
   lifesteal: 'Gây bao nhiêu sát thương thì hồi cho tướng của bạn bấy nhiêu.',

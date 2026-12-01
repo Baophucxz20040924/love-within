@@ -19,8 +19,6 @@ function randomLegal(state, r) {
     else options.push({ type: 'play', handIndex: index, position });
   }
   for (const [iid, targets] of Object.entries(legal.attackers)) options.push({ type: 'attack', attackerIid: Number(iid), targetId: targets[rng.nextInt(r, targets.length)] });
-  for (const move of legal.moves) options.push({ type: 'move', ...move });
-  for (const swap of legal.swaps) options.push({ type: 'swap', ...swap });
   if (!options.length || rng.nextInt(r, 8) === 0) return { type: 'endTurn' };
   return options[rng.nextInt(r, options.length)];
 }

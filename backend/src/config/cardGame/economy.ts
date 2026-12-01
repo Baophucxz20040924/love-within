@@ -54,7 +54,7 @@ export const REWARDS = {
   onboardingEmber: 300,
   onboardingPacks: 2,
   dailyLogin: 40,
-  winBase: 30,
+  winBase: 50,
   /** Wins per day paid at the full rate; later wins pay `winReduced`. */
   fullRewardWinsPerDay: 3,
   winReduced: 10,

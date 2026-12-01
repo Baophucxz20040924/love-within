@@ -1,6 +1,6 @@
 import { cardDef, type CardDef, type Effect } from '../../../config/cardGame/cards.js';
 import { STAT_SCALE as U, cardCost, type Difficulty } from '../../../config/cardGame/rules.js';
-import { apply, hasKeyword, legalMoves, parseTarget, targetKey } from './engine.js';
+import { apply, legalMoves, parseTarget, targetKey } from './engine.js';
 import { pick } from './rng.js';
 import type { Action, MatchState, Minion, Position } from './types.js';
 
@@ -11,13 +11,11 @@ import type { Action, MatchState, Minion, Position } from './types.js';
  */
 export function runAiTurn(state: MatchState): void {
   const skipped = new Set<number>();
-  const switched = new Set<number>();
   for (let guard = 0; guard < 80 && state.status === 'active' && state.whoseTurn === 'ai'; guard++) {
-    const action = choosePosition(state, switched) ?? choosePlay(state) ?? chooseAttack(state, skipped) ?? ({ type: 'endTurn' } as Action);
+    const action = choosePlay(state) ?? chooseAttack(state, skipped) ?? ({ type: 'endTurn' } as Action);
     try { apply(state, 'ai', action); }
     catch {
       if (action.type === 'attack') skipped.add(action.attackerIid);
-      else if (action.type === 'position') switched.add(action.iid);
       else if (action.type !== 'endTurn') apply(state, 'ai', { type: 'endTurn' });
       else return;
     }
@@ -44,25 +42,6 @@ function canKill(m: Minion, v: Minion): boolean {
 const bounces = (m: Minion, v: Minion) => v.position === 'defense' && !v.shield && m.attack < v.health;
 
 // ---------------------------------------------------------------------------------------------- positions
-
-/** Wake up walls when it is safe to swing; tuck bodies into defense only when standing in attack would hand the enemy excess damage. */
-function choosePosition(state: MatchState, switched: Set<number>): Action | null {
-  if (state.difficulty === 'easy') return null;
-  const legal = legalMoves(state, 'ai');
-  const threatened = state.player.board.some(m => m.position === 'attack' && !m.frozen && m.attack > 0);
-  const front = state.ai.board.find(m => m.position === 'defense');
-  if (!front && threatened) {
-    const candidate = [...state.ai.board].filter(m => !m.frozen).sort((a,b) => (b.health - b.attack) - (a.health - a.attack))[0];
-    const move = candidate && legal.moves.find(x => x.iid === candidate.iid && state.ai.formation.slots.find(s => s.id === x.slotId)?.lane === 'frontline');
-    if (move) return { type: 'move', ...move };
-  }
-  if (front && !threatened && front.attack > 0) {
-    const move = legal.moves.find(x => x.iid === front.iid && state.ai.formation.slots.find(s => s.id === x.slotId)?.lane === 'backline');
-    if (move) return { type: 'move', ...move };
-  }
-  void switched;
-  return null;
-}
 function summonPosition(state: MatchState, def: CardDef): Position {
   if (state.difficulty === 'easy' || def.type !== 'minion') return 'attack';
   const attack = def.attack ?? 0, health = def.health ?? 1;
@@ -85,11 +64,10 @@ function choosePlay(state: MatchState): Action | null {
     const choice = options ? pick(state, options) : undefined;
     return { type: 'play', handIndex: index, ...(choice ? { targetId: choice } : {}) };
   }
-  const lowHp = state.ai.hp <= 10 * U;
   const comboReady = state.ai.playedThisTurn > 0;
   const ordered = [...legal.playable].sort((a, b) => {
     const da = cardDef(hand[a]!.cardId), db = cardDef(hand[b]!.cardId);
-    const score = (d: CardDef, index: number) => cardCost(d, hand[index]!.level) + (lowHp && d.keywords?.includes('taunt') ? 100 : 0) + (d.type === 'minion' ? 1 : 0)
+    const score = (d: CardDef, index: number) => cardCost(d, hand[index]!.level) + (d.type === 'minion' ? 1 : 0)
       // Combo cards wait until something else has been played; zero-cost enablers go first; traps are set last with spare mana.
       + (wantsCombo(d) && !comboReady ? -50 : 0) + (d.cost === 0 ? 20 : 0) + (d.type === 'trap' ? -30 : 0);
     return score(db, b) - score(da, a);
@@ -255,11 +233,6 @@ function chooseAttack(state: MatchState, skipped: Set<number>): Action | null {
     // Even trades and value trades: the attacker may die if what it takes down is worth at least as much (hard: a little less).
     const worthy = killable.filter(v => value(v) >= value(m) + (hard ? -U : 0) || v.attack >= 4 * U).sort(byValueDesc);
     if (worthy.length) return { type: 'attack', attackerIid: m.iid, targetId: ref(worthy[0]!) };
-    const taunts = victims.filter(v => hasKeyword(v, 'taunt') && v.position === 'attack' && v.attack < m.health);
-    if (taunts.length) {
-      const target = [...taunts].sort((a, b) => a.health - b.health)[0]!;
-      return { type: 'attack', attackerIid: m.iid, targetId: ref(target) };
-    }
     if (!hard) {
       // Normal keeps pressure on attack-position bodies it can hit back harder than they hit it.
       const soft = victims.filter(v => v.position === 'attack' && v.attack < m.attack && v.attack < m.health).sort((a, b) => a.health - b.health)[0];

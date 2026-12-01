@@ -45,8 +45,8 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 export const DIFFICULTIES: Difficulty[] = ['easy', 'normal', 'hard'];
 export const DIFFICULTY_INFO: Record<Difficulty, { label: string; description: string; aiLevel: number; rewardMultiplier: number }> = {
   easy: { label: 'Dễ', description: 'AI chơi bộ cơ bản, không tính toán nhiều. Hợp để học luật.', aiLevel: 0, rewardMultiplier: 1 },
-  normal: { label: 'Vừa', description: 'AI biết tìm nước kết liễu, chọn thế thủ và trao đổi có lợi. Mỗi trận một bộ bài khác.', aiLevel: 0, rewardMultiplier: 1.5 },
-  hard: { label: 'Khó', description: 'Bộ bài mạnh, mọi lá ở +2, úp bẫy và giữ phép giải cho lá nguy hiểm.', aiLevel: 2, rewardMultiplier: 2.2 },
+  normal: { label: 'Vừa', description: 'AI biết tìm nước kết liễu, chọn thế thủ và trao đổi có lợi. Mỗi trận một bộ bài khác.', aiLevel: 0, rewardMultiplier: 2 },
+  hard: { label: 'Khó', description: 'Bộ bài mạnh, mọi lá ở +2, úp bẫy và giữ phép giải cho lá nguy hiểm.', aiLevel: 2, rewardMultiplier: 3 },
 };
 
 /**

@@ -51,7 +51,7 @@ function remapLegal(state: MatchState, viewer: Side): LegalMoves {
     playable: legal.playable,
     targets: Object.fromEntries(Object.entries(legal.targets).map(([index, targets]) => [index, targets.map(target => remapTarget(target, viewer))])),
     attackers: Object.fromEntries(Object.entries(legal.attackers).map(([iid, targets]) => [iid, targets.map(target => remapTarget(target, viewer))])),
-    positions: legal.positions, slots: legal.slots, moves: legal.moves, swaps: legal.swaps,
+    positions: legal.positions, slots: legal.slots, sellable: legal.sellable,
   };
 }
 

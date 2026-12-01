@@ -223,12 +223,12 @@ test('match rewards: multipliers, daily caps, first-win bonus, nothing for conce
   const p = player({ ember: 0 });
   p.daily.quests = [{ id: 'q-damage-20', progress: 0, target: 20, claimed: false }, { id: 'q-win-normal', progress: 0, target: 1, claimed: false }, { id: 'q-matches-2', progress: 0, target: 2, claimed: false }];
   let r = eco.settleMatch(p, finished('won'));
-  same(r, { ember: 45, firstWinBonus: 100, reducedRate: false, outcome: 'won' });
-  assert.equal(p.ember, 145); assert.equal(p.stats.wins, 1); assert.equal(p.daily.fullRewardWins, 1);
+  same(r, { ember: 100, firstWinBonus: 100, reducedRate: false, outcome: 'won' });
+  assert.equal(p.ember, 200); assert.equal(p.stats.wins, 1); assert.equal(p.daily.fullRewardWins, 1);
   same(p.daily.quests.map(q => q.progress), [12, 1, 1]);
-  eco.settleMatch(p, finished('won', 'hard')); // 66 + 100 first hard win
-  eco.settleMatch(p, finished('won', 'easy')); // 30 + 100
-  assert.equal(p.ember, 145 + 166 + 130);
+  eco.settleMatch(p, finished('won', 'hard')); // 150 + 100 first hard win
+  eco.settleMatch(p, finished('won', 'easy')); // 50 + 100
+  assert.equal(p.ember, 200 + 250 + 150);
   r = eco.settleMatch(p, finished('won', 'hard'));
   same(r, { ember: 10, firstWinBonus: 0, reducedRate: true, outcome: 'won' }, 'fourth win pays the reduced rate');
   for (let i = 0; i < 5; i++) assert.equal(eco.settleMatch(p, finished('lost')).ember, 10);
@@ -262,5 +262,5 @@ test('catalog exposes cards, odds and rules without server-only state', () => {
   same(c.levelBonus, rules.LEVEL_BONUS);
   assert.equal(c.packs[0].price, 100);
   assert.equal(c.quests.length, 12);
-  assert.equal(c.difficulties.hard.rewardMultiplier, 2.2);
+  assert.equal(c.difficulties.hard.rewardMultiplier, 3);
 });

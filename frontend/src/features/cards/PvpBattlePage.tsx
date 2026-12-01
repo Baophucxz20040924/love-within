@@ -5,6 +5,7 @@ import { useToast } from '../../components/Toast';
 import { cardsApi } from './api';
 import { CardArt } from './CardArt';
 import { CardFace } from './CardFace';
+import { cardCost } from './presentation';
 import { useCatalog } from './useCardGame';
 import type { Action, CardDef, FormationSnapshot, Minion, PvpMatchView } from './types';
 import './cards.css';
@@ -40,6 +41,9 @@ function PvpBoard({ initial, byId }: { initial: PvpMatchView; byId: Map<string, 
   const selectedCard = selected === null ? null : view.player.hand[selected];
   const selectedDef = selectedCard ? byId.get(selectedCard.cardId) : undefined;
   const targetForCard = selected === null ? undefined : view.legal.targets[selected];
+  const selectedMinion = selectedIid === null ? null : view.player.board.find(minion => minion.iid === selectedIid) ?? null;
+  const selectedMinionDef = selectedMinion ? byId.get(selectedMinion.cardId) : undefined;
+  const selectedMinionRefund = selectedMinionDef && selectedMinion ? Math.floor(cardCost(selectedMinionDef, selectedMinion.level) / 2) : 0;
   useEffect(() => { if (attackMotion.attackerIid < 0) return; const timer = window.setTimeout(() => setAttackMotion({ attackerIid: -1 }), 1050); return () => window.clearTimeout(timer); }, [attackMotion]);
   useEffect(() => { if (!flash) return; const timer = window.setTimeout(() => setFlash(null), 1400); return () => window.clearTimeout(timer); }, [flash]);
   async function send(action: Action) {
@@ -86,7 +90,7 @@ function PvpBoard({ initial, byId }: { initial: PvpMatchView; byId: Map<string, 
       <header className="battle__top"><Link to="/friends/cards" className="battle__leave">← <span>Rời</span></Link><div className="battle__turn"><strong>{view.status === 'active' ? (myTurn ? 'Lượt của bạn' : 'Đối thủ đang đi') : 'Trận đã kết thúc'}</strong><span>{view.player.hp} máu · {view.ai.hp} máu · revision {view.revision}</span></div><span className="chip chip--brand">PvP</span></header>
       <PvpHero name={view.opponent.displayName} hp={view.ai.hp} maxHp={view.ai.maxHp} flash={flash?.hero === 'ai' ? flash : null} />
       <PvpLaneBoard minions={view.ai.board} formation={view.ai.formation} byId={byId} flash={flash} attackMotion={attackMotion} targetable={id => Boolean((selected !== null && targetForCard?.includes(id)) || (selectedIid !== null && view.legal.attackers[selectedIid]?.includes(id)))} onTarget={target} />
-      <p className="battle__lane-phase"><strong>{view.player.phase === 'formation' ? 'Đội hình' : 'Main Phase'}</strong> · {myTurn ? 'Lượt của bạn' : 'Chờ đối thủ'}</p>
+      <p className="battle__lane-phase"><strong>Main Phase</strong> - {myTurn ? 'Luot cua ban' : 'Cho doi thu'}</p>
       <BattleLegend />
       {flash?.amount ? <CombatFeedback flash={flash} /> : null}
       {error && <p className="battle__error" role="alert">{error}</p>}
@@ -95,8 +99,8 @@ function PvpBoard({ initial, byId }: { initial: PvpMatchView; byId: Map<string, 
       <div className="battle__dock">
       <div className="battle__hand pvp-battle__hand">{view.player.hand.map((card, index) => { const def = byId.get(card.cardId); return def ? <button key={`${card.iid}-${index}`} type="button" className={`battle__card${view.legal.playable.includes(index) ? ' is-highlight' : ''}`} onClick={() => play(index)}><CardFace def={def} level={card.level} size="sm" /><span className="text-sm">{def.name}</span></button> : null; })}</div>
       {selected !== null && selectedDef && <div className="battle__selected"><strong>{selectedDef.name}</strong>{selectedDef.type === 'minion' && !(targetForCard ?? []).length ? <><span>Chọn hàng, hệ thống tự xếp từ trái qua phải</span><div className="battle__slot-buttons">{(['frontline', 'backline'] as const).map(lane => { const slotId = view.player.formation.slots.find(slot => slot.lane === lane && view.legal.slots.includes(slot.id))?.id; return slotId ? <button key={lane} type="button" className={`chip${summonSlot === slotId ? ' chip--brand' : ''}`} aria-pressed={summonSlot === slotId} onClick={() => chooseSlot(slotId)}>{lane === 'frontline' ? 'Hàng thủ' : 'Hàng công'}</button> : null; })}</div></> : <><span>Chọn mục tiêu trên sân</span><div className="pvp-battle__targets">{(targetForCard ?? []).map(id => <button key={id} type="button" className="btn btn-sm btn-secondary" onClick={() => target(id)}>{id.startsWith('m:') ? (view.player.board.find(minion => `m:${minion.iid}` === id) ?? view.ai.board.find(minion => `m:${minion.iid}` === id) ? 'Sinh vật' : id) : id === 'h:ai' ? 'Tướng đối thủ' : 'Tướng của bạn'}</button>)}<button type="button" className="btn btn-sm btn-ghost" onClick={() => { setSelected(null); setSummonSlot(null); }}>Hủy</button></div></>}{selectedDef.type === 'minion' && view.legal.slots.length === 0 && <span className="chip chip--warning">Không còn ô trống</span>}</div>}
-      {selectedIid !== null && view.player.phase === 'formation' && <div className="pvp-battle__targets">{view.legal.moves.filter(move => move.iid === selectedIid).map(move => <button key={move.slotId} type="button" className="btn btn-sm btn-secondary" onClick={() => void send({ type: 'move', iid: selectedIid, slotId: move.slotId })}>Move · {move.slotId}</button>)}{view.legal.swaps.filter(pair => pair.firstIid === selectedIid || pair.secondIid === selectedIid).map(pair => <button key={`${pair.firstIid}-${pair.secondIid}`} type="button" className="btn btn-sm btn-secondary" onClick={() => void send({ type: 'swap', firstIid: pair.firstIid, secondIid: pair.secondIid })}>Swap</button>)}</div>}
-      <div className="pvp-battle__actions"><button type="button" className="btn btn-primary btn-lg" disabled={!myTurn || busy} onClick={() => void send({ type: view.player.phase === 'formation' ? 'mainPhase' : 'endTurn' })}>{view.player.phase === 'formation' ? 'Vào Main Phase' : 'Kết thúc lượt'}</button>{view.status === 'active' && <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void send({ type: 'concede' })}>Bỏ cuộc</button>}</div>
+      {selectedMinion && <div className="battle__selected"><strong>{selectedMinionDef?.name}</strong><span>{selectedMinion.attack}/{selectedMinion.health} - {selectedMinion.position === 'attack' ? 'Cong' : 'Thu'}</span><button type="button" className="btn btn-outline battle__sell" disabled={busy || !myTurn || !view.legal.sellable.includes(selectedMinion.iid)} onClick={() => void send({ type: 'sell', iid: selectedMinion.iid })}>Ban - +{selectedMinionRefund} mana</button></div>}
+      <div className="pvp-battle__actions"><button type="button" className="btn btn-primary btn-lg" disabled={!myTurn || busy} onClick={() => void send({ type: 'endTurn' })}>Ket thuc luot</button>{view.status === 'active' && <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void send({ type: 'concede' })}>Bo cuoc</button>}</div>
       </div>
     </section>
   </Page>;

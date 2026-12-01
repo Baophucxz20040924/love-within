@@ -115,7 +115,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
         if (final.status !== 'active') { setResult(r.result.reward); setShowEnd(true); }
       } else {
         // Only `endTurn` is followed by AI events: the current board is exactly what the AI saw, so narrate on top of it.
-        setView(v => ({ ...v, whoseTurn: 'ai', legal: { playable: [], targets: {}, attackers: {}, positions: [], slots: [], moves: [], swaps: [] } }));
+        setView(v => ({ ...v, whoseTurn: 'ai', legal: { playable: [], targets: {}, attackers: {}, positions: [], slots: [], sellable: [] } }));
         setNarration({ events: events.slice(aiStart), index: 0, final, reward: r.result.reward });
       }
     } catch (e) {
@@ -132,6 +132,8 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
   const selectedHand = selection?.kind === 'hand' ? view.player.hand[selection.index] : undefined;
   const selectedDef = selectedHand ? def(selectedHand.cardId) : undefined;
   const selectedMinion = selection?.kind === 'minion' ? view.player.board.find(m => m.iid === selection.iid) : undefined;
+  const selectedMinionDef = selectedMinion ? def(selectedMinion.cardId) : undefined;
+  const selectedMinionRefund = selectedMinionDef && selectedMinion ? Math.floor(cardCost(selectedMinionDef, selectedMinion.level) / 2) : 0;
   const targets: string[] | null = useMemo(() => {
     if (!myTurn || !selection) return null;
     if (selection.kind === 'hand') return legal.targets[selection.index] ?? null;
@@ -215,7 +217,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
         hint={selection?.kind === 'minion' && !targetable('h:ai') && enemyVisible > 0 ? 'Còn sinh vật địch: chưa đánh thẳng tướng được' : undefined} />
 
       <LaneBoard minions={view.ai.board} formation={view.ai.formation} side="ai" def={def} flash={flash} attackMotion={attackMotion} targetable={targetable} onTap={tapEnemyMinion} inspectIid={inspect?.iid} />
-      <p className="battle__lane-phase"><strong>{view.player.phase === 'formation' ? 'Đội hình' : 'Main Phase'}</strong>{view.player.phase === 'formation' ? ' · Move/Swap một lần' : ''}</p>
+      <p className="battle__lane-phase"><strong>Main Phase</strong></p>
       <BattleLegend />
 
       <div className="battle__mid" aria-live="polite">
@@ -230,7 +232,6 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
       </div>
 
       <LaneBoard minions={view.player.board} formation={view.player.formation} side="player" def={def} flash={flash} attackMotion={attackMotion} targetable={targetable} selectedIid={selection?.kind === 'minion' ? selection.iid : undefined} canAttack={iid => Boolean(legal.attackers[iid]) && myTurn} onTap={tapOwnMinion} inspectIid={inspect?.iid} />
-      {myTurn && view.player.phase === 'formation' && <div className="battle__formation-tools"><span className="chip chip--brand">{view.player.formationActionUsed ? 'Đội hình đã khóa cho lượt này.' : 'Chọn sinh vật rồi dùng Move hoặc Swap một lần'}</span></div>}
 
       <HeroBar side="player" name={view.player.deckName} hp={view.player.hp} maxHp={view.player.maxHp} mana={view.player.mana} deck={view.player.deckCount}
         traps={view.player.traps.length} trapNames={view.player.traps.map(t => def(t.cardId)?.name ?? 'Bẫy')}
@@ -259,7 +260,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
               <span>{legal.attackers[selectedMinion.iid] ? (targets?.includes('h:ai') ? 'Chạm vào tướng AI đang sáng để đánh thẳng.' : `Chạm vào sinh vật địch đang sáng để tấn công.${view.ai.board.some(m => m.position === 'defense') ? ' Thế thủ: cần công ≥ máu để phá, không thì bạn chịu phần chênh.' : ' Thế công: hai bên cùng đánh, phần dư dồn vào tướng.'}`) : whyNoAttack(selectedMinion)}</span>
               <small>{def(selectedMinion.cardId)?.text}</small>
             </div>
-            {myTurn && view.player.phase === 'formation' && !view.player.formationActionUsed && <FormationActions minion={selectedMinion} board={view.player.board} formation={view.player.formation} moves={legal.moves} swaps={legal.swaps} disabled={locked} onMove={slotId => void send({ type: 'move', iid: selectedMinion.iid, slotId })} onSwap={iid => void send({ type: 'swap', firstIid: selectedMinion.iid, secondIid: iid })} />}
+            {myTurn && legal.sellable.includes(selectedMinion.iid) && <button type="button" className="btn btn-outline battle__sell" disabled={locked} onClick={() => void send({ type: 'sell', iid: selectedMinion.iid })}>Bán · +{selectedMinionRefund} mana</button>}
             <button type="button" className="btn btn-ghost" onClick={() => setSelection(null)}>Hủy</button>
           </div>
         ) : inspect && def(inspect.cardId) ? (
@@ -273,8 +274,8 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
             <button type="button" className="btn btn-ghost" onClick={() => setInspect(null)}>Đóng</button>
           </div>
         ) : (
-          <button type="button" className="btn btn-primary btn-lg battle__end" disabled={locked} onClick={() => void send({ type: view.player.phase === 'formation' ? 'mainPhase' : 'endTurn' })}>
-            {busy || narration ? <span className="spinner" aria-hidden="true" /> : null}{narration ? 'AI đang đi…' : view.player.phase === 'formation' ? 'Vào Main Phase' : 'Kết thúc lượt'}
+          <button type="button" className="btn btn-primary btn-lg battle__end" disabled={locked} onClick={() => void send({ type: 'endTurn' })}>
+            {busy || narration ? <span className="spinner" aria-hidden="true" /> : null}{narration ? 'AI dang di...' : 'Ket thuc luot'}
           </button>
         )}
       </section>
@@ -356,21 +357,6 @@ function SummonSlotPicker({ formation, slots, selected, onSelect }: { formation:
       {lanes.map(({ lane, slot }) => <button key={lane} type="button" className={`chip${selected === slot!.id ? ' chip--brand' : ''}`} aria-pressed={selected === slot!.id} onClick={() => onSelect(slot!.id)}>{lane === 'frontline' ? 'Hàng thủ' : 'Hàng công'}</button>)}
       {!lanes.length && <span className="chip chip--warning">Không còn ô trống</span>}
     </div>
-  </div>;
-}
-
-function FormationActions({ minion, board, formation, moves, swaps, disabled, onMove, onSwap }: { minion: Minion; board: Minion[]; formation: import('./types').FormationSnapshot; moves: { iid: number; slotId: string }[]; swaps: { firstIid: number; secondIid: number }[]; disabled: boolean; onMove: (slotId: string) => void; onSwap: (iid: number) => void }) {
-  const moveTargets = moves.filter(move => move.iid === minion.iid);
-  const swapTargets = swaps.map(pair => pair.firstIid === minion.iid ? pair.secondIid : pair.secondIid === minion.iid ? pair.firstIid : null).filter((iid): iid is number => iid !== null);
-  return <div className="battle__formation-actions" aria-label="Điều chỉnh đội hình">
-    {moveTargets.length > 0 && <div className="battle__formation-action-group"><strong>Move</strong><div className="battle__slot-buttons">{moveTargets.map(move => {
-      const slot = formation.slots.find(item => item.id === move.slotId);
-      return <button key={move.slotId} type="button" className="chip" disabled={disabled} onClick={() => onMove(move.slotId)}>Move → {slot?.lane === 'frontline' ? 'Frontline' : 'Backline'} · {move.slotId}</button>;
-    })}</div></div>}
-    {swapTargets.length > 0 && <div className="battle__formation-action-group"><strong>Swap</strong><div className="battle__slot-buttons">{swapTargets.map(iid => {
-      const other = board.find(item => item.iid === iid);
-      return <button key={iid} type="button" className="chip" disabled={disabled} onClick={() => onSwap(iid)}>Swap với {other?.cardId ?? `#${iid}`}</button>;
-    })}</div></div>}
   </div>;
 }
 
