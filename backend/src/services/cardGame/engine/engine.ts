@@ -186,18 +186,12 @@ export function chosenOptions(state: MatchState, side: Side, def: CardDef): Targ
     default: return [];
   }
 }
-/** Frontline is the first combat layer. Taunt breaks ties within that layer. */
+/** Frontline is the first combat layer. Backline creatures can be bypassed for a direct attack. */
 export function attackOptions(state: MatchState, side: Side, attacker: Minion): TargetRef[] {
   const enemy = state[other(side)];
   const visible = enemy.board.filter(m => !m.stealth);
   const front = visible.filter(m => m.slotId && slotFor(enemy.formation, m.slotId)?.lane === 'frontline');
-  if (front.length) {
-    const taunts = front.filter(m => hasKeyword(m, 'taunt'));
-    const targets = taunts.length ? taunts : front;
-    return targets.map(m => ({ kind: 'minion', iid: m.iid }));
-  }
-  const taunts = visible.filter(m => hasKeyword(m, 'taunt'));
-  if (taunts.length) return taunts.map(m => ({ kind: 'minion', iid: m.iid }));
+  if (front.length) return front.map(m => ({ kind: 'minion', iid: m.iid }));
   const rushOnly = attacker.summonedTurn === state.turn && hasKeyword(attacker, 'rush') && !hasKeyword(attacker, 'charge');
   const targets: TargetRef[] = visible.map(m => ({ kind: 'minion', iid: m.iid }));
   if (!rushOnly) targets.push({ kind: 'hero', side: other(side) });
@@ -639,8 +633,8 @@ function attack(state: MatchState, side: Side, attackerIid: number, targetId: st
   const options = attackOptions(state, side, attacker);
   if (!ref || !options.some(o => targetKey(o) === targetKey(ref))) {
     const enemy = state[other(side)].board.filter(m => !m.stealth);
-    if (ref?.kind === 'hero' && enemy.length) throw new EngineError('Địch còn sinh vật trên sân: phải tấn công sinh vật trước, không đánh thẳng tướng.');
-    if (enemy.some(m => hasKeyword(m, 'taunt'))) throw new EngineError('Phải tấn công sinh vật có Chắn trước.');
+    const frontline = enemy.filter(m => !m.stealth && m.slotId && slotFor(state[other(side)].formation, m.slotId)?.lane === 'frontline');
+    if (ref?.kind === 'hero' && frontline.length) throw new EngineError('Hàng thủ còn sinh vật: phải tấn công hàng thủ trước.');
     throw new EngineError('Mục tiêu tấn công không hợp lệ.');
   }
   state[side].phase = 'main';
