@@ -30,8 +30,8 @@ export function BattlePage() {
   const { catalog, byId, isLoading, refetch } = useCatalog();
   const location = useLocation();
   const initialEvents = (location.state as { events?: LogEvent[] } | null)?.events ?? null;
-  if (state.isLoading || (isLoading && !catalog)) return <Page title="Trận đấu" back="/friends/cards" bell={false}><Skeleton height={200} count={2} /></Page>;
-  if (state.isError || !state.data || !catalog) return <Page title="Trận đấu" back="/friends/cards" bell={false}><ErrorState onRetry={() => { void state.refetch(); void refetch(); }} /></Page>;
+  if (state.isLoading || (isLoading && !catalog)) return <Page title="Trận đấu" back="/friends/cards" bell={false} className="cards-page cards-page--battle"><Skeleton height={200} count={2} /></Page>;
+  if (state.isError || !state.data || !catalog) return <Page title="Trận đấu" back="/friends/cards" bell={false} className="cards-page cards-page--battle"><ErrorState onRetry={() => { void state.refetch(); void refetch(); }} /></Page>;
   const match = state.data.match;
   if (!match) return <Navigate to="/friends/cards" replace />;
   return <Battle key={match.id} initial={match} catalog={catalog} byId={byId} initialEvents={initialEvents} />;
@@ -202,7 +202,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
   const statusLine = narration ? 'AI đang đi…' : busy ? 'Đang gửi…' : view.status !== 'active' ? 'Trận đã kết thúc' : myTurn ? 'Lượt của bạn' : 'Lượt của AI';
   const spotlightDef = spotlight?.cardId ? def(spotlight.cardId) : undefined;
   return (
-    <div className={`battle${narration ? ' is-narrating' : ''}`} aria-busy={busy || Boolean(narration)}>
+    <div className={`battle battle--one-screen${narration ? ' is-narrating' : ''}`} aria-busy={busy || Boolean(narration)}>
       <header className="battle__top">
         <Link to="/friends/cards" className="battle__leave" aria-label="Rời trận, có thể quay lại trong 30 phút"><Icon name="chevronLeft" size={22} /> <span>Rời</span></Link>
         <div className="battle__turn" aria-live="polite">

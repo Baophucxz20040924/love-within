@@ -20,8 +20,8 @@ export function PvpBattlePage() {
     async function load() { try { const next = await cardsApi.pvpMatch(matchId); if (alive) setView(next); } catch (e) { if (alive) setError(e instanceof Error ? e.message : 'Không tải được trận PvP.'); } }
     void load(); const timer = window.setInterval(load, 3_000); return () => { alive = false; window.clearInterval(timer); };
   }, [matchId]);
-  if (catalogLoading || !catalog) return <Page title="Ember Duel PvP" back="/friends/cards" bell={false}><Skeleton height={180} count={2} /></Page>;
-  if (!view) return <Page title="Ember Duel PvP" back="/friends/cards" bell={false}><p role="alert" className="form-feedback">{error ?? 'Đang tải trận đấu…'}</p></Page>;
+  if (catalogLoading || !catalog) return <Page title="Ember Duel PvP" back="/friends/cards" bell={false} className="cards-page cards-page--battle"><Skeleton height={180} count={2} /></Page>;
+  if (!view) return <Page title="Ember Duel PvP" back="/friends/cards" bell={false} className="cards-page cards-page--battle"><p role="alert" className="form-feedback">{error ?? 'Đang tải trận đấu…'}</p></Page>;
   return <PvpBoard initial={view} byId={byId} />;
 }
 
@@ -81,8 +81,8 @@ function PvpBoard({ initial, byId }: { initial: PvpMatchView; byId: Map<string, 
       void send({ type: 'play', handIndex: selected, slotId });
     }
   }
-  return <Page title="Ember Duel PvP" subtitle={`${view.opponent.displayName} · ${myTurn ? 'Lượt của bạn' : view.status === 'active' ? 'Đối thủ đang đi' : 'Trận đã kết thúc'}`} back="/friends/cards" bell={false} className="cards-page">
-    <section className="battle pvp-battle" aria-busy={busy}>
+  return <Page title="Ember Duel PvP" subtitle={`${view.opponent.displayName} · ${myTurn ? 'Lượt của bạn' : view.status === 'active' ? 'Đối thủ đang đi' : 'Trận đã kết thúc'}`} back="/friends/cards" bell={false} className="cards-page cards-page--battle">
+    <section className="battle battle--one-screen pvp-battle" aria-busy={busy}>
       <header className="battle__top"><Link to="/friends/cards" className="battle__leave">← <span>Rời</span></Link><div className="battle__turn"><strong>{view.status === 'active' ? (myTurn ? 'Lượt của bạn' : 'Đối thủ đang đi') : 'Trận đã kết thúc'}</strong><span>{view.player.hp} máu · {view.ai.hp} máu · revision {view.revision}</span></div><span className="chip chip--brand">PvP</span></header>
       <PvpHero name={view.opponent.displayName} hp={view.ai.hp} maxHp={view.ai.maxHp} flash={flash?.hero === 'ai' ? flash : null} />
       <PvpLaneBoard minions={view.ai.board} formation={view.ai.formation} byId={byId} flash={flash} attackMotion={attackMotion} targetable={id => Boolean((selected !== null && targetForCard?.includes(id)) || (selectedIid !== null && view.legal.attackers[selectedIid]?.includes(id)))} onTarget={target} />
