@@ -211,6 +211,8 @@ test('yu-gi-oh targeting: no direct attack while the enemy has monsters; taunt f
   same(engine.legalMoves(t, 'player').attackers[t.player.board[0].iid], [m(t.ai.board[0].iid), 'h:ai'], 'backline alone does not shield the hero');
   t.ai.board[0].slotId = 'front-1'; t.ai.board[0].position = 'defense';
   same(engine.legalMoves(t, 'player').attackers[t.player.board[0].iid], [m(t.ai.board[0].iid)], 'frontline blocks the hero');
+  const layered = position({ playerBoard: ['c013'], aiBoard: [{ id: 'c001', slotId: 'front-1', position: 'defense' }, { id: 'c002', slotId: 'back-1', position: 'attack' }] });
+  same(engine.legalMoves(layered, 'player').attackers[layered.player.board[0].iid], [m(layered.ai.board[0].iid)], 'frontline must be targeted before a backline taunt');
   const st = position({ playerBoard: ['c013'], aiBoard: ['c015'] });
   same(engine.legalMoves(st, 'player').attackers[st.player.board[0].iid], ['h:ai'], 'a stealth-only board is invisible: the hero is open');
   const open = position({ playerBoard: ['c013'] });

@@ -47,7 +47,6 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
   const [history, setHistory] = useState<LogEvent[]>(() => initialEvents ?? []);
   const [flash, setFlash] = useState<CombatFlash | null>(null);
   const [attackMotion, setAttackMotion] = useState<AttackMotion | null>(null);
-  const [spotlight, setSpotlight] = useState<{ cardId: string; title: string; kind: 'play' | 'trap' | 'set' } | null>(null);
   const [result, setResult] = useState<MatchReward | null>(() => (initial.status !== 'active' ? { ember: 0, firstWinBonus: 0, reducedRate: false, outcome: initial.status } : null));
   const [showEnd, setShowEnd] = useState(initial.status !== 'active');
   const [confirmConcede, setConfirmConcede] = useState(false);
@@ -64,7 +63,6 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
   useEffect(() => { if (!narration && !busy && initial.id === viewRef.current.id) setView(initial); }, [initial, narration, busy]);
   useEffect(() => { if (!flash || narration) return; const t = setTimeout(() => setFlash(null), 900); return () => clearTimeout(t); }, [flash, narration]);
   useEffect(() => { if (!attackMotion) return; const t = setTimeout(() => setAttackMotion(null), 700); return () => clearTimeout(t); }, [attackMotion]);
-  useEffect(() => { if (!spotlight || narration) return; const t = setTimeout(() => setSpotlight(null), 1400); return () => clearTimeout(t); }, [spotlight, narration]);
   // A match can end without a local action (idle expiry, another device): always surface the result screen.
   useEffect(() => { if (view.status !== 'active' && !narration && !showEnd) { setResult(r => r ?? { ember: 0, firstWinBonus: 0, reducedRate: false, outcome: view.status }); setShowEnd(true); } }, [view.status, narration, showEnd]);
   useEffect(() => { if (logOpen) logEnd.current?.scrollIntoView({ block: 'end' }); }, [history, logOpen]);
@@ -78,7 +76,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
   useEffect(() => {
     if (!narration) return;
     if (narration.index >= narration.events.length) {
-      setNarration(null); setFlash(null); setSpotlight(null); setView(narration.final);
+      setNarration(null); setFlash(null); setView(narration.final);
       if (narration.final.status !== 'active') { setResult(narration.reward); setShowEnd(true); }
       return;
     }
@@ -86,8 +84,6 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
     if (!(event.side === 'ai' && (event.t === 'play' || event.t === 'set'))) setHistory(h => [...h, event]);
     setFlash(event.iids?.length || event.hero ? { iids: event.iids ?? [], hero: event.hero, amount: event.amount, kind: event.t } : null);
     if (event.t === 'attack' && event.iids?.[0] !== undefined) setAttackMotion({ attackerIid: event.iids[0], targetIid: event.iids[1], hero: event.hero });
-    else if (event.t === 'trap' && event.cardId && event.side === 'player') setSpotlight({ cardId: event.cardId, title: 'Bẫy kích hoạt', kind: 'trap' });
-    else if (event.t === 'turn' || event.t === 'end') setSpotlight(null);
     setView(v => applyEvent(v, event, def, aiLevel));
     const timer = setTimeout(() => setNarration(n => (n ? { ...n, index: n.index + 1 } : n)), Math.round(SPEED_MS[speed] * (WEIGHT[event.t] ?? 1)));
     return () => clearTimeout(timer);
@@ -95,7 +91,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
   function skipNarration() {
     if (!narration) return;
     setHistory(h => [...h, ...narration.events.slice(narration.index).filter(event => !(event.side === 'ai' && (event.t === 'play' || event.t === 'set')))]);
-    setNarration(null); setFlash(null); setSpotlight(null); setAttackMotion(null); setView(narration.final);
+    setNarration(null); setFlash(null); setAttackMotion(null); setView(narration.final);
     if (narration.final.status !== 'active') { setResult(narration.reward); setShowEnd(true); }
   }
 
@@ -113,8 +109,6 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
       if (hit) setFlash({ iids: hit.iids ?? [], hero: hit.hero, amount: hit.amount, kind: hit.t });
       const attackEvent = [...mine].reverse().find(e => e.t === 'attack');
       if (attackEvent?.iids?.[0] !== undefined) setAttackMotion({ attackerIid: attackEvent.iids[0], targetIid: attackEvent.iids[1], hero: attackEvent.hero });
-      const trap = mine.find(e => e.t === 'trap' && e.side === 'player');
-      if (trap?.cardId) setSpotlight({ cardId: trap.cardId, title: 'Bẫy kích hoạt', kind: 'trap' });
       if (aiStart === -1 || reducedMotion()) {
         if (aiStart !== -1) setHistory(h => [...h, ...events.slice(aiStart)]);
         setView(final);
@@ -200,7 +194,6 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
 
   const last = history[history.length - 1];
   const statusLine = narration ? 'AI đang đi…' : busy ? 'Đang gửi…' : view.status !== 'active' ? 'Trận đã kết thúc' : myTurn ? 'Lượt của bạn' : 'Lượt của AI';
-  const spotlightDef = spotlight?.cardId ? def(spotlight.cardId) : undefined;
   return (
     <div className={`battle battle--one-screen${narration ? ' is-narrating' : ''}`} aria-busy={busy || Boolean(narration)}>
       <header className="battle__top">
@@ -227,14 +220,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
 
       <div className="battle__mid" aria-live="polite">
         {flash?.amount ? <CombatFeedback flash={flash} /> : null}
-        {spotlight ? (
-          <div className={`battle__spot battle__spot--${spotlight.kind}`}>
-            {spotlightDef ? <CardFace def={spotlightDef} size="md" level={spotlight.kind === 'play' ? aiLevel : 0} /> : <span className="battle__spot-back" aria-hidden="true">?</span>}
-            <div className="battle__spot-text"><strong>{spotlight.title}</strong><span>{spotlightDef ? `${spotlightDef.name} — ${spotlightDef.text}` : 'Lá úp sấp sẽ kích hoạt khi bạn hành động trong lượt tới.'}</span></div>
-          </div>
-        ) : (
-          <p className="battle__ticker">{last ? last.text : 'Trận đấu bắt đầu.'}</p>
-        )}
+        <p className="battle__ticker">{last ? last.text : 'Trận đấu bắt đầu.'}</p>
         {error && <p className="battle__error" role="alert">{error}</p>}
         {narration && <div className="battle__narration-bar">
           <span className="text-sm text-muted">Tốc độ:</span>
