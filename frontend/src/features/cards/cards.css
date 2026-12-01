@@ -504,12 +504,12 @@ button.cardface { cursor: pointer; }
   .cards-page--battle > .page-header { display: none; }
   .battle--one-screen { --board-h: clamp(58px, 8.2dvh, 76px); position: fixed; inset: 0; z-index: 35; width: 100%; max-width: none; min-height: 0; height: 100dvh; overflow: hidden; gap: 3px; padding: max(4px, env(safe-area-inset-top, 0px)) 4px env(safe-area-inset-bottom, 0px); box-sizing: border-box; background: linear-gradient(160deg, #090d1a, #11172a 55%, #1b1422); }
   .battle--one-screen .battle__top { min-height: 30px; }
-  .battle--one-screen .battle__leave, .battle--one-screen .battle__concede-btn { min-height: 30px; font-size: 11px; }
+  .battle--one-screen .battle__leave, .battle--one-screen .battle__concede-btn { min-height: 44px; font-size: 11px; }
   .battle--one-screen .battle__turn { font-size: 10px; line-height: 1.15; }
   .battle--one-screen .battle__turn strong { font-size: 12px; }
   .battle--one-screen .battle__turn span { display: none; }
   .battle--one-screen .duel-hero { gap: 6px; padding: 4px 7px; border-radius: 10px; }
-  .battle--one-screen .duel-hero__portrait { width: 32px; height: 32px; border-radius: 9px; font-size: 16px; }
+  .battle--one-screen .duel-hero__portrait { width: 40px; height: 40px; border-radius: 9px; font-size: 18px; }
   .battle--one-screen .duel-hero__body { gap: 2px; }
   .battle--one-screen .duel-hero__name { font-size: 10px; }
   .battle--one-screen .duel-hero__name strong { font-size: 11px; }
@@ -538,16 +538,19 @@ button.cardface { cursor: pointer; }
   .battle--one-screen .battle__impact { min-height: 22px; }
   .battle--one-screen .battle__impact strong { font-size: 18px; }
   .battle--one-screen .battle__impact span { font-size: 9px; }
-  .battle--one-screen .battle__dock { position: absolute; left: 4px; right: 4px; bottom: env(safe-area-inset-bottom, 0px); width: auto; max-height: 29dvh; overflow: hidden; transform: none; padding: 4px 6px; gap: 3px; border-radius: 12px 12px 0 0; }
-  .battle--one-screen .battle__action { min-height: 40px; max-height: 92px; overflow: hidden; }
-  .battle--one-screen .battle__end { min-height: 40px; font-size: 13px; }
-  .battle--one-screen .battle__selected { max-height: 88px; overflow: hidden; gap: 5px; padding: 5px 7px; border-radius: 9px; font-size: 10px; }
+  .battle--one-screen .battle__dock { position: absolute; left: 4px; right: 4px; bottom: env(safe-area-inset-bottom, 0px); width: auto; max-height: 34dvh; overflow: visible; transform: none; padding: 4px 6px; gap: 3px; border-radius: 12px 12px 0 0; }
+  .battle--one-screen .battle__action { min-height: 44px; max-height: none; overflow: visible; }
+  .battle--one-screen .battle__end { min-height: 44px; font-size: 13px; }
+  .battle--one-screen .battle__selected { max-height: none; overflow: visible; gap: 5px; padding: 5px 7px; border-radius: 9px; font-size: 10px; }
   .battle--one-screen .battle__selected-info { flex-basis: 130px; font-size: 10px; }
   .battle--one-screen .battle__selected-info strong { font-size: 11px; }
   .battle--one-screen .battle__selected-info small { display: none; }
   .battle--one-screen .battle__slot-picker { gap: 2px; }
-  .battle--one-screen .battle__slot-buttons { gap: 3px; }
-  .battle--one-screen .battle__slot-buttons .chip { min-height: 25px; padding: 3px 7px; font-size: 10px; }
+  .battle--one-screen .battle__slot-buttons, .battle--one-screen .pvp-battle__targets { flex-wrap: nowrap; overflow-x: auto; padding: 1px 0 3px; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-x; }
+  .battle--one-screen .battle__slot-buttons::-webkit-scrollbar, .battle--one-screen .pvp-battle__targets::-webkit-scrollbar { display: none; }
+  .battle--one-screen .battle__slot-buttons { gap: 4px; }
+  .battle--one-screen .battle__slot-buttons .chip { min-height: 40px; flex: 0 0 auto; padding: 6px 10px; font-size: 11px; cursor: pointer; }
+  .battle--one-screen .pvp-battle__targets .btn { min-height: 44px; flex: 0 0 auto; padding: 8px 12px; }
   .battle--one-screen .battle__hand { min-height: 0; max-height: 123px; padding: 2px 1px 1px; gap: 5px; }
   .battle--one-screen .battle__hand .cardface--md { width: 84px; flex-basis: 84px; }
   .battle--one-screen .battle__hand .cardface--sm { width: 84px; flex-basis: 84px; }
