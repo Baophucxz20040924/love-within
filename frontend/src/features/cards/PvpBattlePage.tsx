@@ -40,8 +40,8 @@ function PvpBoard({ initial, byId }: { initial: PvpMatchView; byId: Map<string, 
   const selectedCard = selected === null ? null : view.player.hand[selected];
   const selectedDef = selectedCard ? byId.get(selectedCard.cardId) : undefined;
   const targetForCard = selected === null ? undefined : view.legal.targets[selected];
-  useEffect(() => { if (attackMotion.attackerIid < 0) return; const timer = window.setTimeout(() => setAttackMotion({ attackerIid: -1 }), 700); return () => window.clearTimeout(timer); }, [attackMotion]);
-  useEffect(() => { if (!flash) return; const timer = window.setTimeout(() => setFlash(null), 950); return () => window.clearTimeout(timer); }, [flash]);
+  useEffect(() => { if (attackMotion.attackerIid < 0) return; const timer = window.setTimeout(() => setAttackMotion({ attackerIid: -1 }), 1050); return () => window.clearTimeout(timer); }, [attackMotion]);
+  useEffect(() => { if (!flash) return; const timer = window.setTimeout(() => setFlash(null), 1400); return () => window.clearTimeout(timer); }, [flash]);
   async function send(action: Action) {
     if ((action.type !== 'concede' && !myTurn) || busy) return;
     setBusy(true); setError(null);

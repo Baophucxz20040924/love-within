@@ -17,7 +17,7 @@ interface Narration { events: LogEvent[]; index: number; final: MatchView; rewar
 interface AttackMotion { attackerIid: number; targetIid?: number; hero?: 'player' | 'ai' }
 interface CombatFlash { iids: number[]; hero?: 'player' | 'ai'; amount?: number; kind: string }
 type Speed = 'slow' | 'normal' | 'fast';
-const SPEED_MS: Record<Speed, number> = { slow: 1700, normal: 1150, fast: 650 };
+const SPEED_MS: Record<Speed, number> = { slow: 2200, normal: 1500, fast: 850 };
 const SPEED_LABEL: Record<Speed, string> = { slow: 'Chậm', normal: 'Vừa', fast: 'Nhanh' };
 /** Events that deserve a longer beat than a plain state change. */
 const WEIGHT: Record<string, number> = { trap: 1.9, play: 1.4, attack: 1.3, death: 1.2, transform: 1.4, end: 1.5, cancel: 1.3, turn: 0.7, draw: 0.6, mana: 0.6, set: 1.1, position: 0.9 };
@@ -61,8 +61,8 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
   useEffect(() => { localStorage.setItem('lw.cards.speed', speed); }, [speed]);
   // Server state can move underneath us (another tab). Adopt it when we are idle.
   useEffect(() => { if (!narration && !busy && initial.id === viewRef.current.id) setView(initial); }, [initial, narration, busy]);
-  useEffect(() => { if (!flash || narration) return; const t = setTimeout(() => setFlash(null), 900); return () => clearTimeout(t); }, [flash, narration]);
-  useEffect(() => { if (!attackMotion) return; const t = setTimeout(() => setAttackMotion(null), 700); return () => clearTimeout(t); }, [attackMotion]);
+  useEffect(() => { if (!flash || narration) return; const t = setTimeout(() => setFlash(null), 1400); return () => clearTimeout(t); }, [flash, narration]);
+  useEffect(() => { if (!attackMotion) return; const t = setTimeout(() => setAttackMotion(null), 1050); return () => clearTimeout(t); }, [attackMotion]);
   // A match can end without a local action (idle expiry, another device): always surface the result screen.
   useEffect(() => { if (view.status !== 'active' && !narration && !showEnd) { setResult(r => r ?? { ember: 0, firstWinBonus: 0, reducedRate: false, outcome: view.status }); setShowEnd(true); } }, [view.status, narration, showEnd]);
   useEffect(() => { if (logOpen) logEnd.current?.scrollIntoView({ block: 'end' }); }, [history, logOpen]);

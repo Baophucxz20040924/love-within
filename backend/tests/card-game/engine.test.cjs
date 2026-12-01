@@ -199,20 +199,21 @@ test('play: mana, board limit, hand index, combo counter, summon position', () =
   same(engine.legalMoves(full, 'player').playable, []);
 });
 
-test('yu-gi-oh targeting: no direct attack while the enemy has monsters; taunt first; stealth cannot be targeted', () => {
+test('formation targeting: frontline first, backline can be bypassed, stealth cannot be targeted', () => {
   const s = position({ playerBoard: ['c013'], aiBoard: ['c002', 'c001'] });
   const [att] = s.player.board, [taunt, rat] = s.ai.board;
-  same(engine.legalMoves(s, 'player').attackers[att.iid], [m(taunt.iid)]);
-  assert.throws(() => hit(s, att.iid, m(rat.iid)), /Chắn/);
-  assert.throws(() => hit(s, att.iid, 'h:ai'), /sinh vật trước/);
+  same(engine.legalMoves(s, 'player').attackers[att.iid], [m(taunt.iid), m(rat.iid), 'h:ai']);
   hit(s, att.iid, m(taunt.iid));
-  assert.equal(s.ai.board.length, 1, 'taunt died to the bigger attack'); assert.equal(att.health, hp('c013'), 'ATK winner keeps its DEF');
+  assert.equal(s.ai.board.length, 1, 'the selected backline target can still be attacked'); assert.equal(att.health, hp('c013'), 'ATK winner keeps its DEF');
+  const bypass = position({ playerBoard: ['c013'], aiBoard: ['c001'] });
+  hit(bypass, bypass.player.board[0].iid, 'h:ai');
+  assert.equal(bypass.ai.hp, HP - atk('c013'), 'a backline can be bypassed for a direct attack');
   const t = position({ playerBoard: ['c013'], aiBoard: ['c001'] });
   same(engine.legalMoves(t, 'player').attackers[t.player.board[0].iid], [m(t.ai.board[0].iid), 'h:ai'], 'backline alone does not shield the hero');
   t.ai.board[0].slotId = 'front-1'; t.ai.board[0].position = 'defense';
   same(engine.legalMoves(t, 'player').attackers[t.player.board[0].iid], [m(t.ai.board[0].iid)], 'frontline blocks the hero');
   const layered = position({ playerBoard: ['c013'], aiBoard: [{ id: 'c001', slotId: 'front-1', position: 'defense' }, { id: 'c002', slotId: 'back-1', position: 'attack' }] });
-  same(engine.legalMoves(layered, 'player').attackers[layered.player.board[0].iid], [m(layered.ai.board[0].iid)], 'frontline must be targeted before a backline taunt');
+  same(engine.legalMoves(layered, 'player').attackers[layered.player.board[0].iid], [m(layered.ai.board[0].iid)], 'frontline must be targeted before backline targets');
   const st = position({ playerBoard: ['c013'], aiBoard: ['c015'] });
   same(engine.legalMoves(st, 'player').attackers[st.player.board[0].iid], ['h:ai'], 'a stealth-only board is invisible: the hero is open');
   const open = position({ playerBoard: ['c013'] });
