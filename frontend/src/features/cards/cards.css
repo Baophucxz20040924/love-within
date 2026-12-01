@@ -497,6 +497,66 @@ button.cardface { cursor: pointer; }
   .battle__lane-phase { font-size: 10px; }
 }
 
+/* Phone battle canvas: keep the whole duel in the viewport. The hand remains
+   horizontally scrollable, while the board and controls never create page scroll. */
+@media (max-width: 520px) {
+  .cards-page--battle { gap: 0; height: 100dvh; max-width: none; overflow: hidden; }
+  .cards-page--battle > .page-header { display: none; }
+  .battle--one-screen { --board-h: clamp(58px, 8.2dvh, 76px); position: fixed; inset: 0; z-index: 35; width: 100%; max-width: none; min-height: 0; height: 100dvh; overflow: hidden; gap: 3px; padding: max(4px, env(safe-area-inset-top, 0px)) 4px env(safe-area-inset-bottom, 0px); box-sizing: border-box; background: linear-gradient(160deg, #090d1a, #11172a 55%, #1b1422); }
+  .battle--one-screen .battle__top { min-height: 30px; }
+  .battle--one-screen .battle__leave, .battle--one-screen .battle__concede-btn { min-height: 30px; font-size: 11px; }
+  .battle--one-screen .battle__turn { font-size: 10px; line-height: 1.15; }
+  .battle--one-screen .battle__turn strong { font-size: 12px; }
+  .battle--one-screen .battle__turn span { display: none; }
+  .battle--one-screen .duel-hero { gap: 6px; padding: 4px 7px; border-radius: 10px; }
+  .battle--one-screen .duel-hero__portrait { width: 32px; height: 32px; border-radius: 9px; font-size: 16px; }
+  .battle--one-screen .duel-hero__body { gap: 2px; }
+  .battle--one-screen .duel-hero__name { font-size: 10px; }
+  .battle--one-screen .duel-hero__name strong { font-size: 11px; }
+  .battle--one-screen .duel-hero__meta { gap: 5px; font-size: 9px; }
+  .battle--one-screen .duel-hero__hp { height: 11px; }
+  .battle--one-screen .duel-hero__hp b { font-size: 9px; }
+  .battle--one-screen .battle-lane-wrap { gap: 1px; }
+  .battle--one-screen .battle-lane__label { font-size: 8px; line-height: 1; }
+  .battle--one-screen .battle-lane { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; min-height: var(--board-h); padding: 2px; overflow: hidden; }
+  .battle--one-screen .battle-lane--slots-1 { grid-template-columns: minmax(0, 1fr); }
+  .battle--one-screen .battle-lane .formation-slot, .battle--one-screen .battle-lane .minion { flex: none; width: 100%; min-width: 0; min-height: 0; height: var(--board-h); }
+  .battle--one-screen .minion { border-radius: 8px; border-width: 1px; }
+  .battle--one-screen .minion__inner { padding: 2px 2px 0; row-gap: 0; }
+  .battle--one-screen .minion__art { max-width: 22px; }
+  .battle--one-screen .minion__name { font-size: 8px; }
+  .battle--one-screen .minion__badges { min-height: 8px; font-size: 8px; }
+  .battle--one-screen .minion__pos { font-size: 7px; padding: 0 3px; }
+  .battle--one-screen .minion__stats { margin-bottom: 7px; }
+  .battle--one-screen .minion__stats b { min-width: 17px; height: 16px; padding: 0 2px; font-size: 10px; }
+  .battle--one-screen .battle__lane-phase { margin: 0 auto; padding: 2px 7px; font-size: 8px; }
+  .battle--one-screen .battle__lane-phase strong { font-size: 9px; }
+  .battle--one-screen .battle__legend { gap: 7px; margin: 0; font-size: 8px; }
+  .battle--one-screen .battle__legend-swatch { width: 7px; height: 7px; }
+  .battle--one-screen .battle__mid { min-height: 26px; max-height: 34px; padding: 3px 7px; border-radius: 8px; overflow: hidden; }
+  .battle--one-screen .battle__ticker { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .battle--one-screen .battle__impact { min-height: 22px; }
+  .battle--one-screen .battle__impact strong { font-size: 18px; }
+  .battle--one-screen .battle__impact span { font-size: 9px; }
+  .battle--one-screen .battle__dock { left: 4px; right: 4px; bottom: env(safe-area-inset-bottom, 0px); width: auto; max-height: 29dvh; overflow: hidden; padding: 4px 6px; gap: 3px; border-radius: 12px 12px 0 0; }
+  .battle--one-screen .battle__action { min-height: 40px; max-height: 92px; overflow: hidden; }
+  .battle--one-screen .battle__end { min-height: 40px; font-size: 13px; }
+  .battle--one-screen .battle__selected { max-height: 88px; overflow: hidden; gap: 5px; padding: 5px 7px; border-radius: 9px; font-size: 10px; }
+  .battle--one-screen .battle__selected-info { flex-basis: 130px; font-size: 10px; }
+  .battle--one-screen .battle__selected-info strong { font-size: 11px; }
+  .battle--one-screen .battle__selected-info small { display: none; }
+  .battle--one-screen .battle__slot-picker { gap: 2px; }
+  .battle--one-screen .battle__slot-buttons { gap: 3px; }
+  .battle--one-screen .battle__slot-buttons .chip { min-height: 25px; padding: 3px 7px; font-size: 10px; }
+  .battle--one-screen .battle__hand { min-height: 0; max-height: 123px; padding: 2px 1px 1px; gap: 5px; }
+  .battle--one-screen .battle__hand .cardface--md { width: 84px; flex-basis: 84px; }
+  .battle--one-screen .battle__hand .cardface--sm { width: 84px; flex-basis: 84px; }
+  .battle--one-screen .battle__hand > button.battle__card:not(.cardface) { width: 84px; flex-basis: 84px; }
+  .battle--one-screen .battle__hand > button.battle__card:not(.cardface) .cardface { width: 84px; }
+  .battle--one-screen .pvp-battle__hero { padding: 5px 8px; }
+  .battle--one-screen .pvp-battle__hand { min-height: 0; }
+}
+
 
 /* ---- pack wrappers, inventory, shop list */
 .pack-wrapper { --pack-a: #1f2a44; --pack-b: #3b5bdb; position: relative; display: grid; grid-template-rows: 1fr auto; width: 84px; height: 112px; flex: 0 0 84px; border-radius: 14px; background: radial-gradient(90% 60% at 50% 0%, rgba(255, 255, 255, .35), transparent 60%), linear-gradient(160deg, var(--pack-a), var(--pack-b)); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .22), 0 10px 22px rgba(15, 23, 42, .25); overflow: hidden; }
