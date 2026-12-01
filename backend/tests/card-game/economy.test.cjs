@@ -261,6 +261,6 @@ test('catalog exposes cards, odds and rules without server-only state', () => {
   assert.equal(c.upgradeSteps.length, rules.RULES.maxLevel);
   same(c.levelBonus, rules.LEVEL_BONUS);
   assert.equal(c.packs[0].price, 100);
-  assert.equal(c.quests.length, 12);
+  assert.equal(c.quests.length, 11);
   assert.equal(c.difficulties.hard.rewardMultiplier, 3);
 });

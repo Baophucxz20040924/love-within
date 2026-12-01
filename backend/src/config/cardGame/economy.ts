@@ -86,7 +86,6 @@ export const QUEST_POOL: readonly QuestDef[] = [
   { id: 'q-heal-8', kind: 'healed', target: 8, text: 'Hồi 8 máu' },
   { id: 'q-kills-4', kind: 'kills', target: 4, text: 'Tiêu diệt 4 sinh vật địch' },
   { id: 'q-draw-6', kind: 'drawn', target: 6, text: 'Rút 6 lá trong trận' },
-  { id: 'q-taunt-2', kind: 'tauntsPlayed', target: 2, text: 'Chơi 2 lá Chắn' },
   { id: 'q-upgrade-1', kind: 'upgrades', target: 1, text: 'Thử nâng cấp 1 lần' },
 ];
 export const QUEST_BY_ID: ReadonlyMap<string, QuestDef> = new Map(QUEST_POOL.map(quest => [quest.id, quest]));

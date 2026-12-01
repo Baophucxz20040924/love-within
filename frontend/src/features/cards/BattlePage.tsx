@@ -6,7 +6,7 @@ import { ApiRequestError } from '../../lib/apiClient';
 import { cardsApi } from './api';
 import { CardArt } from './CardArt';
 import { CardFace } from './CardFace';
-import { DIFFICULTY_ICON, EMBER, KEYWORD_BADGE, KEYWORD_LABEL, cardCost, scaledStats } from './presentation';
+import { DIFFICULTY_ICON, EMBER, KEYWORD_BADGE, KEYWORD_LABEL, cardCost, cardText, scaledStats, visibleKeywords } from './presentation';
 import type { Action, CardDef, Catalog, Keyword, LogEvent, MatchReward, MatchView, Minion, Position } from './types';
 import { useCardOps, useCardState, useCatalog } from './useCardGame';
 import './cards.css';
@@ -244,7 +244,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
             <div className="battle__selected-info">
               <strong>{selectedDef.name}{selectedHand && selectedHand.level > 0 ? ` +${selectedHand.level}` : ''}</strong>
               <span>{cardCost(selectedDef, selectedHand?.level ?? 0)} mana · {selectedDef.type === 'minion' ? `${scaledStats(selectedDef, selectedHand?.level ?? 0).attack}/${scaledStats(selectedDef, selectedHand?.level ?? 0).health}` : selectedDef.type === 'trap' ? 'Bẫy úp sấp' : 'Phép'}{selectedDef.keywords?.length ? ` · ${selectedDef.keywords.map(k => KEYWORD_LABEL[k]).join(', ')}` : ''}</span>
-              <small>{selectedDef.text}</small>
+              <small>{cardText(selectedDef)}</small>
             </div>
             {playableReason(selection.index) ? <span className="chip chip--warning">{playableReason(selection.index)}</span> : <>
               {selectedDef.type === 'minion' && <SummonSlotPicker formation={view.player.formation} slots={legal.slots} selected={summonSlot} onSelect={setSummonSlot} />}
@@ -258,7 +258,7 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
             <div className="battle__selected-info">
               <strong>{def(selectedMinion.cardId)?.name} · {selectedMinion.attack}/{selectedMinion.health} · {selectedMinion.position === 'attack' ? 'thế công' : 'thế thủ'}</strong>
               <span>{legal.attackers[selectedMinion.iid] ? (targets?.includes('h:ai') ? 'Chạm vào tướng AI đang sáng để đánh thẳng.' : `Chạm vào sinh vật địch đang sáng để tấn công.${view.ai.board.some(m => m.position === 'defense') ? ' Thế thủ: cần công ≥ máu để phá, không thì bạn chịu phần chênh.' : ' Thế công: hai bên cùng đánh, phần dư dồn vào tướng.'}`) : whyNoAttack(selectedMinion)}</span>
-              <small>{def(selectedMinion.cardId)?.text}</small>
+              <small>{def(selectedMinion.cardId) ? cardText(def(selectedMinion.cardId)!) : ''}</small>
             </div>
             {myTurn && legal.sellable.includes(selectedMinion.iid) && <button type="button" className="btn btn-outline battle__sell" disabled={locked} onClick={() => void send({ type: 'sell', iid: selectedMinion.iid })}>Bán · +{selectedMinionRefund} mana</button>}
             <button type="button" className="btn btn-ghost" onClick={() => setSelection(null)}>Hủy</button>
@@ -267,8 +267,8 @@ function Battle({ initial, catalog, byId, initialEvents }: { initial: MatchView;
           <div className="battle__selected battle__selected--inspect">
             <div className="battle__selected-info">
               <strong>{def(inspect.cardId)!.name}{inspect.level > 0 ? ` +${inspect.level}` : ''} · {inspect.attack}/{inspect.health} · {inspect.position === 'attack' ? 'thế công' : 'thế thủ'}</strong>
-              <span>{[...inspect.keywords.filter(k => k !== 'shield' && k !== 'stealth').map(k => KEYWORD_LABEL[k]), inspect.shield ? 'Khiên' : '', inspect.stealth ? 'Ẩn thân' : '', inspect.frozen ? 'Đóng băng' : '', inspect.silenced ? 'Im lặng (mất hiệu ứng)' : ''].filter(Boolean).join(', ') || 'Không có từ khóa'}{inspect.position === 'defense' ? ` · Cần ${inspect.health} công để phá` : ''}</span>
-              <small>{def(inspect.cardId)!.text}</small>
+              <span>{[...inspect.keywords.filter(k => k !== 'taunt' && k !== 'shield' && k !== 'stealth').map(k => KEYWORD_LABEL[k]), inspect.shield ? 'Khiên' : '', inspect.stealth ? 'Ẩn thân' : '', inspect.frozen ? 'Đóng băng' : '', inspect.silenced ? 'Im lặng (mất hiệu ứng)' : ''].filter(Boolean).join(', ') || 'Không có từ khóa'}{inspect.position === 'defense' ? ` · Cần ${inspect.health} công để phá` : ''}</span>
+              <small>{cardText(def(inspect.cardId)!)}</small>
             </div>
             {!locked && <button type="button" className="btn btn-outline" onClick={() => { setInspect(null); void send({ type: 'endTurn' }); }}>Kết thúc lượt</button>}
             <button type="button" className="btn btn-ghost" onClick={() => setInspect(null)}>Đóng</button>
@@ -369,7 +369,7 @@ function LaneBoard({ minions, formation, side, def, flash, attackMotion, targeta
   return <div className={`battle-lane-wrap battle-lane-wrap--${side}`}><span className="battle-lane__label">{side === 'ai' ? 'Sân đối thủ' : 'Sân của bạn'}</span>{ordered.map(lane)}</div>;
 }
 function LaneSlot({ slotId, minions, def, flash, attackMotion, targetable, onTap, selectedIid, canAttack, inspectIid }: { slotId: string; minions: Minion[]; def: (id: string) => CardDef | undefined; flash: CombatFlash | null; attackMotion: AttackMotion | null; targetable: (id: string) => boolean; onTap: (m: Minion) => void; selectedIid?: number; canAttack?: (iid: number) => boolean; inspectIid?: number }) {
-  const m = minions.find(item => item.slotId === slotId); if (!m) return <span className="formation-slot" aria-label={`Ô trống ${slotId}`}>Ô trống</span>; const d = def(m.cardId); const id = `m:${m.iid}`; const hit = flash?.iids.includes(m.iid) ? flash : null; const motionClass = attackMotion?.attackerIid === m.iid ? ' is-attacking' : attackMotion?.targetIid === m.iid ? ' is-colliding' : ''; const classes = ['minion', `minion--${d?.rarity ?? 'common'}`, `minion--${m.position}`, targetable(id) ? 'is-targetable' : '', selectedIid === m.iid || inspectIid === m.iid ? 'is-selected' : '', canAttack?.(m.iid) ? 'can-attack' : '', m.frozen ? 'is-frozen' : '', m.stealth ? 'is-stealth' : '', hit ? `is-flash is-flash--${hit.kind}` : '', motionClass].filter(Boolean).join(' '); return <button type="button" className={classes} onClick={() => onTap(m)} aria-label={`${d?.name ?? 'Sinh vật'}, ${m.attack} công, ${m.health} máu, ${m.position === 'attack' ? 'thế công' : 'thế thủ'}`}><span className="minion__inner">{d ? <CardArt def={d} size="xs" className="minion__art" /> : null}<span className="minion__name">{d?.name}</span><span className="minion__badges">{m.keywords.map(k => <i key={k}>{KEYWORD_BADGE[k]}</i>)}</span><span className={`minion__pos minion__pos--${m.position}`}>{m.position === 'attack' ? 'Công' : 'Thủ'}</span><span className="minion__stats"><b className="minion__atk">{m.attack}</b><b className="minion__hp">{m.health}</b></span>{hit?.amount ? <span className={`minion__float minion__float--${hit.kind}`} aria-hidden="true">{hit.kind === 'heal' ? `+${hit.amount}` : `−${hit.amount}`}</span> : null}</span></button>;
+  const m = minions.find(item => item.slotId === slotId); if (!m) return <span className="formation-slot" aria-label={`Ô trống ${slotId}`}>Ô trống</span>; const d = def(m.cardId); const id = `m:${m.iid}`; const hit = flash?.iids.includes(m.iid) ? flash : null; const motionClass = attackMotion?.attackerIid === m.iid ? ' is-attacking' : attackMotion?.targetIid === m.iid ? ' is-colliding' : ''; const classes = ['minion', `minion--${d?.rarity ?? 'common'}`, `minion--${m.position}`, targetable(id) ? 'is-targetable' : '', selectedIid === m.iid || inspectIid === m.iid ? 'is-selected' : '', canAttack?.(m.iid) ? 'can-attack' : '', m.frozen ? 'is-frozen' : '', m.stealth ? 'is-stealth' : '', hit ? `is-flash is-flash--${hit.kind}` : '', motionClass].filter(Boolean).join(' '); return <button type="button" className={classes} onClick={() => onTap(m)} aria-label={`${d?.name ?? 'Sinh vật'}, ${m.attack} công, ${m.health} máu, ${m.position === 'attack' ? 'thế công' : 'thế thủ'}`}><span className="minion__inner">{d ? <CardArt def={d} size="xs" className="minion__art" /> : null}<span className="minion__name">{d?.name}</span><span className="minion__badges">{visibleKeywords(m.keywords).map(k => <i key={k}>{KEYWORD_BADGE[k]}</i>)}</span><span className={`minion__pos minion__pos--${m.position}`}>{m.position === 'attack' ? 'Công' : 'Thủ'}</span><span className="minion__stats"><b className="minion__atk">{m.attack}</b><b className="minion__hp">{m.health}</b></span>{hit?.amount ? <span className={`minion__float minion__float--${hit.kind}`} aria-hidden="true">{hit.kind === 'heal' ? `+${hit.amount}` : `−${hit.amount}`}</span> : null}</span></button>;
 }
 
 
