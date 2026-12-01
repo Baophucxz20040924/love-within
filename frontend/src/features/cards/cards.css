@@ -538,7 +538,7 @@ button.cardface { cursor: pointer; }
   .battle--one-screen .battle__impact { min-height: 22px; }
   .battle--one-screen .battle__impact strong { font-size: 18px; }
   .battle--one-screen .battle__impact span { font-size: 9px; }
-  .battle--one-screen .battle__dock { left: 4px; right: 4px; bottom: env(safe-area-inset-bottom, 0px); width: auto; max-height: 29dvh; overflow: hidden; padding: 4px 6px; gap: 3px; border-radius: 12px 12px 0 0; }
+  .battle--one-screen .battle__dock { position: absolute; left: 4px; right: 4px; bottom: env(safe-area-inset-bottom, 0px); width: auto; max-height: 29dvh; overflow: hidden; transform: none; padding: 4px 6px; gap: 3px; border-radius: 12px 12px 0 0; }
   .battle--one-screen .battle__action { min-height: 40px; max-height: 92px; overflow: hidden; }
   .battle--one-screen .battle__end { min-height: 40px; font-size: 13px; }
   .battle--one-screen .battle__selected { max-height: 88px; overflow: hidden; gap: 5px; padding: 5px 7px; border-radius: 9px; font-size: 10px; }
