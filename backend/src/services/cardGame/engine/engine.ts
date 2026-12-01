@@ -186,14 +186,18 @@ export function chosenOptions(state: MatchState, side: Side, def: CardDef): Targ
     default: return [];
   }
 }
-/** Yu-Gi-Oh targeting: monsters first (Taunt before others); the hero only when no visible enemy monster remains. */
+/** Frontline is the first combat layer. Taunt breaks ties within that layer. */
 export function attackOptions(state: MatchState, side: Side, attacker: Minion): TargetRef[] {
   const enemy = state[other(side)];
   const visible = enemy.board.filter(m => !m.stealth);
+  const front = visible.filter(m => m.slotId && slotFor(enemy.formation, m.slotId)?.lane === 'frontline');
+  if (front.length) {
+    const taunts = front.filter(m => hasKeyword(m, 'taunt'));
+    const targets = taunts.length ? taunts : front;
+    return targets.map(m => ({ kind: 'minion', iid: m.iid }));
+  }
   const taunts = visible.filter(m => hasKeyword(m, 'taunt'));
   if (taunts.length) return taunts.map(m => ({ kind: 'minion', iid: m.iid }));
-  const front = visible.filter(m => m.slotId && slotFor(enemy.formation, m.slotId)?.lane === 'frontline');
-  if (front.length) return front.map(m => ({ kind: 'minion', iid: m.iid }));
   const rushOnly = attacker.summonedTurn === state.turn && hasKeyword(attacker, 'rush') && !hasKeyword(attacker, 'charge');
   const targets: TargetRef[] = visible.map(m => ({ kind: 'minion', iid: m.iid }));
   if (!rushOnly) targets.push({ kind: 'hero', side: other(side) });
