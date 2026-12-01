@@ -4,9 +4,8 @@ export const RARITY_LABEL: Record<Rarity, string> = { common: 'Thường', rare:
 export const RARITY_ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
 export const THEME_ORDER: Theme[] = ['harbor', 'alley', 'lantern', 'ember', 'mist'];
 export const THEME_LABEL: Record<Theme, string> = { harbor: 'Bến tàu', alley: 'Hẻm tối', lantern: 'Đèn lồng', ember: 'Than hồng', mist: 'Sương mù' };
-export const KEYWORD_LABEL: Record<Keyword, string> = { taunt: 'Chắn', rush: 'Xông', charge: 'Lao', lifesteal: 'Hút máu', shield: 'Khiên', poison: 'Độc', stealth: 'Ẩn thân', windfury: 'Song kích', spellPower: 'Phép mạnh' };
-export const KEYWORD_HELP: Record<Keyword, string> = {
-  taunt: 'Không ép mục tiêu. Hàng thủ quyết định thứ tự tấn công, hàng công có thể bỏ qua.',
+export const KEYWORD_LABEL: Partial<Record<Keyword, string>> = { rush: 'Xông', charge: 'Lao', lifesteal: 'Hút máu', shield: 'Khiên', poison: 'Độc', stealth: 'Ẩn thân', windfury: 'Song kích', spellPower: 'Phép mạnh' };
+export const KEYWORD_HELP: Partial<Record<Keyword, string>> = {
   rush: 'Đánh ngay lượt vào sân, nhưng chỉ đánh sinh vật.',
   charge: 'Đánh ngay lượt vào sân, kể cả tướng.',
   lifesteal: 'Gây bao nhiêu sát thương thì hồi cho tướng của bạn bấy nhiêu.',
@@ -17,7 +16,13 @@ export const KEYWORD_HELP: Record<Keyword, string> = {
   spellPower: 'Mỗi lá Phép mạnh của bạn trên sân cộng +10 sát thương cho phép bạn dùng.',
 };
 /** Short glyphs for the tiny badge row on board minions. */
-export const KEYWORD_BADGE: Record<Keyword, string> = { taunt: '🛡', rush: '»', charge: '⚡', lifesteal: '💗', shield: '🔰', poison: '☠', stealth: '👁', windfury: '🌀', spellPower: '✨' };
+export const KEYWORD_BADGE: Partial<Record<Keyword, string>> = { rush: '»', charge: '⚡', lifesteal: '💗', shield: '🔰', poison: '☠', stealth: '👁', windfury: '🌀', spellPower: '✨' };
+export function visibleKeywords(keywords: Keyword[] | undefined): Keyword[] {
+  return (keywords ?? []).filter(keyword => keyword !== 'taunt');
+}
+export function cardText(def: Pick<CardDef, 'text'>): string {
+  return def.text.replace(/Chắn\.?\s*/gu, '').replace(/\s{2,}/g, ' ').trim();
+}
 export const DIFFICULTY_ICON: Record<Difficulty, string> = { easy: '🌙', normal: '⚓', hard: '🔥' };
 export const EMBER = '🔥';
 /** Rule words used in card text that deserve a one-line explanation in the detail sheet. */

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { BottomSheet } from '../../components/BottomSheet';
 import { Icon } from '../../components/Icon';
 import { CardFace } from './CardFace';
-import { KEYWORD_HELP, KEYWORD_LABEL, RARITY_LABEL, RULE_TERMS, THEME_LABEL, bestLevel, canMerge, cardCost, decksUsing, defaultMainLevel, levelGroups, levelLabel, levelPerk, plusLevel, upgradeQuote } from './presentation';
+import { KEYWORD_HELP, KEYWORD_LABEL, RARITY_LABEL, RULE_TERMS, THEME_LABEL, bestLevel, canMerge, cardCost, cardText, decksUsing, defaultMainLevel, levelGroups, levelLabel, levelPerk, plusLevel, upgradeQuote, visibleKeywords } from './presentation';
 import type { CardDef, Catalog, PlayerView } from './types';
 
 interface Props {
@@ -41,10 +41,10 @@ export function CardDetailSheet({ def, state, catalog, onClose, footerAction }: 
             <p className="text-sm text-muted">{entry?.copies ? `Bạn có ${entry.copies} thẻ${inDecks ? ` · có trong ${inDecks} bộ bài` : ''} · trong bộ đấu ở ${plusLevel(best)}` : 'Chưa sở hữu'}</p>
           </div>
         </div>
-        <p className="card-detail__text">{def.text}</p>
-        {(def.keywords?.length || def.type === 'trap' || RULE_TERMS.some(t => t.match.test(def.text))) ? <ul className="card-detail__keywords">
-          {def.keywords?.map(k => <li key={k}><strong>{KEYWORD_LABEL[k]}</strong><span>{KEYWORD_HELP[k]}</span></li>)}
-          {RULE_TERMS.filter(t => t.match.test(def.text)).map(t => <li key={t.label}><strong>{t.label}</strong><span>{t.help}</span></li>)}
+        <p className="card-detail__text">{cardText(def)}</p>
+        {(visibleKeywords(def.keywords).length || def.type === 'trap' || RULE_TERMS.some(t => t.match.test(cardText(def)))) ? <ul className="card-detail__keywords">
+          {visibleKeywords(def.keywords).map(k => <li key={k}><strong>{KEYWORD_LABEL[k]}</strong><span>{KEYWORD_HELP[k]}</span></li>)}
+          {RULE_TERMS.filter(t => t.match.test(cardText(def))).map(t => <li key={t.label}><strong>{t.label}</strong><span>{t.help}</span></li>)}
           {def.type === 'trap' && def.trigger && catalog.trapTriggers[def.trigger] && <li><strong>{catalog.trapTriggers[def.trigger].label}</strong><span>{catalog.trapTriggers[def.trigger].help}</span></li>}
         </ul> : null}
 

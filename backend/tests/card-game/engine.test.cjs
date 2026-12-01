@@ -72,6 +72,8 @@ const end = (s, side = 'player') => engine.apply(s, side, { type: 'endTurn' });
 test('card set integrity: 122 collectible cards (incl. 12 traps), themes, effects, tokens, art files, packs', () => {
   const collectible = cards.COLLECTIBLE_CARDS;
   assert.equal(collectible.length, 122);
+  assert.equal(cards.CARDS.some(card => card.text.includes('Chắn')), false, 'card text no longer exposes the retired Chắn label');
+  assert.equal(cards.CARDS.some(card => card.keywords?.includes('taunt')), false, 'new cards no longer carry the retired taunt keyword');
   const byRarity = r => collectible.filter(c => c.rarity === r).length;
   same([byRarity('common'), byRarity('rare'), byRarity('epic'), byRarity('legendary')], [57, 36, 20, 9]);
   assert.equal(collectible.filter(c => c.type === 'trap').length, 12);
@@ -353,7 +355,7 @@ test('grant, silence, conditions and target filters', () => {
   const c = position({ hand: ['c055', 'c066', 'c055'] });
   play(c, 0, 'h:ai'); play(c, 0, 'h:ai'); play(c, 0, 'h:ai'); assert.equal(c.ai.hp, HP - n('c055') - n('c066') - (n('c055') + n('c055', 1)), 'combo adds the bonus damage on the third card');
   const g = position({ hand: ['c085', 'c085'], mana: 10 });
-  play(g, 0); assert.equal(g.player.board[0].shield, false); play(g, 0); assert.equal(g.player.board[1].shield, true, 'second guardian sees the first');
+  play(g, 0); assert.equal(g.player.board[0].shield, true); play(g, 0); assert.equal(g.player.board[1].shield, true, 'each guardian receives its own shield');
   const f = position({ hand: ['c092', 'c082'], aiBoard: [{ id: 'c023', health: 50 }, 'c013', 'c001'] });
   same(engine.legalMoves(f, 'player').targets[0], [m(f.ai.board[0].iid)], 'only the damaged minion');
   same(engine.legalMoves(f, 'player').targets[1], [m(f.ai.board[2].iid)], `only attack <= ${def('c082').targetFilter.maxAttack}`);
@@ -368,9 +370,9 @@ test('transform, swapStats, summonCopy, randomDamage, discard', () => {
   const w = position({ hand: ['c074', 'c074'], aiBoard: [{ id: 'c021' }], playerBoard: ['c010'] });
   play(w, 0, m(w.ai.board[0].iid)); same([w.ai.board[0].attack, w.ai.board[0].health], [hp('c021'), atk('c021')]);
   play(w, 0, m(w.player.board[0].iid)); assert.equal(w.player.board.length, 0, '0-attack boat swapped to 0 health dies');
-  const c = position({ hand: ['c075', 'c103'], playerBoard: [{ id: 'c013', attack: 70, health: 90, maxHealth: 90, keywords: ['taunt'] }], aiBoard: ['c033'], mana: 9 });
+  const c = position({ hand: ['c075', 'c103'], playerBoard: [{ id: 'c013', attack: 70, health: 90, maxHealth: 90, keywords: [] }], aiBoard: ['c033'], mana: 9 });
   play(c, 0, m(c.player.board[0].iid));
-  same([c.player.board[1].attack, c.player.board[1].health, c.player.board[1].keywords], [70, 90, ['taunt']]);
+  same([c.player.board[1].attack, c.player.board[1].health, c.player.board[1].keywords], [70, 90, []]);
   play(c, 0, m(c.ai.board[0].iid));
   assert.equal(c.player.board[3].cardId, 'c033'); assert.equal(c.player.board[3].shield, true);
   const r = position({ hand: ['c068'], aiBoard: ['c001', 'c001'] });

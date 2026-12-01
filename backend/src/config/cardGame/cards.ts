@@ -89,7 +89,7 @@ const spell = (id: string, theme: Theme, name: string, rarity: Rarity, cost: num
 export const CARDS: CardDef[] = [
   // ============================================================ common (52)
   minion('c001', 'alley', 'Chuột cống', 'common', 1, 13, 23, 'rat', 'Nhỏ, nhanh và không bao giờ thiếu.'),
-  minion('c002', 'lantern', 'Lính gác hẻm', 'common', 2, 19, 33, 'checked-shield', 'Chắn.', { keywords: ['taunt'] }),
+  minion('c002', 'lantern', 'Lính gác hẻm', 'common', 2, 19, 33, 'checked-shield', 'Phòng thủ tốt.', ),
   minion('c003', 'alley', 'Thợ săn đêm', 'common', 3, 34, 21, 'bow-arrow', 'Xông.', { keywords: ['rush'] }),
   spell('c004', 'ember', 'Mồi lửa', 'common', 1, 'flame', 'Gây 18 sát thương lên một mục tiêu.', [{ k: 'damage', target: 'chosenAny', n: 18 }]),
   spell('c005', 'lantern', 'Hớp hơi ấm', 'common', 2, 'coffee-cup', 'Hồi 37 máu cho tướng của bạn. Rút 1 lá.', [{ k: 'heal', target: 'friendlyHero', n: 37 }, { k: 'draw', n: 1 }]),
@@ -97,7 +97,7 @@ export const CARDS: CardDef[] = [
   minion('c007', 'lantern', 'Người bán đèn', 'common', 2, 23, 18, 'paper-lantern', 'Khi vào sân: hồi 23 máu cho tướng của bạn.', { effects: [{ k: 'heal', target: 'friendlyHero', n: 23 }] }),
   minion('c008', 'alley', 'Mèo hoang', 'common', 2, 33, 13, 'cat', 'Nhanh hơn cả tiếng động.'),
   minion('c009', 'harbor', 'Người chèo đò', 'common', 3, 21, 37, 'canoe', 'Chở ai cũng được, miễn là trả tiền.'),
-  minion('c010', 'harbor', 'Thuyền giấy', 'common', 1, 0, 34, 'paper-boat', 'Chắn.', { keywords: ['taunt'] }),
+  minion('c010', 'harbor', 'Thuyền giấy', 'common', 1, 0, 34, 'paper-boat', 'Phòng thủ tốt.', ),
   spell('c011', 'alley', 'Rượu đêm', 'common', 1, 'beer-stein', 'Một sinh vật của bạn được +21 công.', [{ k: 'buff', target: 'chosenFriendlyMinion', attack: 21, health: 0 }]),
   spell('c012', 'mist', 'Gió lạnh', 'common', 2, 'windy-stripes', 'Đóng băng một sinh vật địch và gây 8 sát thương lên nó.', [{ k: 'freeze', target: 'chosenEnemyMinion' }, { k: 'damage', target: 'chosenEnemyMinion', n: 8 }]),
   minion('c013', 'alley', 'Kẻ lang thang', 'common', 4, 38, 36, 'hooded-figure', 'Không ai biết hắn từ đâu tới.'),
@@ -105,7 +105,7 @@ export const CARDS: CardDef[] = [
   minion('c015', 'alley', 'Bước chân nhẹ', 'common', 2, 19, 22, 'footprint', 'Ẩn thân.', { keywords: ['stealth'] }),
   spell('c016', 'lantern', 'Bùa hộ mệnh', 'common', 2, 'tied-scroll', 'Một sinh vật của bạn nhận Khiên và +9 máu.', [{ k: 'shield', target: 'chosenFriendlyMinion' }, { k: 'buff', target: 'chosenFriendlyMinion', attack: 0, health: 9 }]),
   spell('c017', 'ember', 'Lửa trại', 'common', 3, 'campfire', 'Gây 34 sát thương lên một mục tiêu.', [{ k: 'damage', target: 'chosenAny', n: 34 }]),
-  minion('c018', 'harbor', 'Ngư dân già', 'common', 4, 29, 54, 'boat-fishing', 'Chắn.', { keywords: ['taunt'] }),
+  minion('c018', 'harbor', 'Ngư dân già', 'common', 4, 29, 54, 'boat-fishing', 'Phòng thủ tốt.', ),
   minion('c019', 'lantern', 'Bà bán xôi', 'common', 3, 22, 38, 'bowl-of-rice', 'Khi vào sân: hồi 33 máu cho tướng của bạn.', { effects: [{ k: 'heal', target: 'friendlyHero', n: 33 }] }),
   minion('c020', 'mist', 'Cú đêm', 'common', 4, 31, 28, 'owl', 'Khi vào sân: rút 1 lá.', { effects: [{ k: 'draw', n: 1 }] }),
   minion('c021', 'alley', 'Chó đi hoang', 'common', 3, 39, 23, 'sniffing-dog', 'Sủa to, cắn còn to hơn.'),
@@ -127,7 +127,7 @@ export const CARDS: CardDef[] = [
   minion('c059', 'alley', 'Kẻ nghe lén', 'common', 3, 26, 33, 'domino-mask', 'Combo: rút 1 lá.', { effects: [{ k: 'draw', n: 1, if: 'combo' }] }),
   // ---- lantern
   minion('c060', 'lantern', 'Tiểu đồng', 'common', 1, 11, 17, 'monk-face', 'Khi chết: hồi 22 máu cho tướng của bạn.', { onDeath: [{ k: 'heal', target: 'friendlyHero', n: 22 }] }),
-  minion('c061', 'lantern', 'Thợ xây', 'common', 2, 9, 29, 'brick-wall', 'Khi vào sân: một sinh vật của bạn được Chắn.', { effects: [{ k: 'grant', target: 'chosenFriendlyMinion', keyword: 'taunt' }] }),
+  minion('c061', 'lantern', 'Thợ xây', 'common', 2, 9, 29, 'brick-wall', 'Khi vào sân: một sinh vật của bạn được +0/+12.', { effects: [{ k: 'buff', target: 'chosenFriendlyMinion', attack: 0, health: 12 }] }),
   spell('c062', 'lantern', 'Lời cầu an', 'common', 1, 'incense', 'Hồi 31 máu cho một mục tiêu.', [{ k: 'heal', target: 'chosenAny', n: 31 }]),
   minion('c063', 'lantern', 'Sư cô', 'common', 4, 32, 37, 'meditation', 'Cuối lượt của bạn: hồi 12 máu cho tướng của bạn.', { onTurnEnd: [{ k: 'heal', target: 'friendlyHero', n: 12 }] }),
   spell('c064', 'lantern', 'Chuông chùa', 'common', 3, 'ringing-bell', 'Tất cả sinh vật của bạn được +0/+22.', [{ k: 'buff', target: 'allFriendlyMinions', attack: 0, health: 22 }]),
@@ -155,7 +155,7 @@ export const CARDS: CardDef[] = [
   minion('c030', 'ember', 'Tay đấm lò rèn', 'rare', 5, 47, 52, 'blacksmith', 'Xông.', { keywords: ['rush'] }),
   spell('c031', 'mist', 'Hồi ức', 'rare', 2, 'open-book', 'Rút 2 lá.', [{ k: 'draw', n: 2 }]),
   spell('c032', 'harbor', 'Dây thừng', 'rare', 5, 'rope-coil', 'Tiêu diệt một sinh vật địch.', [{ k: 'destroy', target: 'chosenEnemyMinion' }]),
-  minion('c033', 'lantern', 'Người gác đền', 'rare', 4, 19, 58, 'temple-gate', 'Chắn. Khiên.', { keywords: ['taunt', 'shield'] }),
+  minion('c033', 'lantern', 'Người gác đền', 'rare', 4, 19, 58, 'temple-gate', 'Khiên.', { keywords: ['shield'] }),
   spell('c034', 'ember', 'Sấm đêm', 'rare', 4, 'lightning-storm', 'Gây 43 sát thương lên một mục tiêu.', [{ k: 'damage', target: 'chosenAny', n: 43 }]),
   minion('c035', 'alley', 'Đứa trẻ nhặt ve chai', 'rare', 2, 17, 17, 'knapsack', 'Khi chết: rút 1 lá.', { onDeath: [{ k: 'draw', n: 1 }] }),
   minion('c036', 'harbor', 'Lính đánh thuê', 'rare', 5, 44, 49, 'crossed-swords', 'Lao.', { keywords: ['charge'] }),
@@ -172,10 +172,10 @@ export const CARDS: CardDef[] = [
   minion('c083', 'alley', 'Tay ném dao', 'rare', 3, 23, 18, 'thrown-knife', 'Ẩn thân. Cuối lượt của bạn: gây 11 sát thương lên tướng địch.', { keywords: ['stealth'], onTurnEnd: [{ k: 'damage', target: 'enemyHero', n: 11 }] }),
   spell('c084', 'alley', 'Bóng đêm hẻm', 'rare', 3, 'hooded-assassin', 'Các sinh vật của bạn được Ẩn thân.', [{ k: 'grant', target: 'allFriendlyMinions', keyword: 'stealth' }]),
   // ---- lantern
-  minion('c085', 'lantern', 'Hộ pháp', 'rare', 5, 27, 72, 'static-guard', 'Chắn. Khi vào sân: nếu bạn có sinh vật Chắn khác, nhận Khiên.', { keywords: ['taunt'], effects: [{ k: 'shield', target: 'self', if: 'friendlyTaunt' }] }),
-  spell('c086', 'lantern', 'Nến hồng', 'rare', 2, 'candle-flame', 'Một sinh vật của bạn được +21/+19 và Chắn.', [{ k: 'buff', target: 'chosenFriendlyMinion', attack: 21, health: 19 }, { k: 'grant', target: 'chosenFriendlyMinion', keyword: 'taunt' }]),
+  minion('c085', 'lantern', 'Hộ pháp', 'rare', 5, 27, 72, 'static-guard', 'Khi vào sân: nhận Khiên.', { keywords: [], effects: [{ k: 'shield', target: 'self' }] }),
+  spell('c086', 'lantern', 'Nến hồng', 'rare', 2, 'candle-flame', 'Một sinh vật của bạn được +21/+19.', [{ k: 'buff', target: 'chosenFriendlyMinion', attack: 21, health: 19 }]),
   minion('c087', 'lantern', 'Người gieo duyên', 'rare', 3, 23, 34, 'lotus', 'Cuối lượt của bạn: một sinh vật khác của bạn được +9/+8.', { onTurnEnd: [{ k: 'buff', target: 'randomFriendlyOther', attack: 9, health: 8 }] }),
-  spell('c088', 'lantern', 'Hàng đèn lồng', 'rare', 2, 'asian-lantern', 'Triệu hồi hai Đèn lồng 0/21 có Chắn.', [{ k: 'summon', cardId: 't004', count: 2 }]),
+  spell('c088', 'lantern', 'Hàng đèn lồng', 'rare', 2, 'asian-lantern', 'Triệu hồi hai Đèn lồng 0/21.', [{ k: 'summon', cardId: 't004', count: 2 }]),
   // ---- ember
   minion('c089', 'ember', 'Pháp sư than', 'rare', 3, 21, 37, 'fire-spell-cast', 'Phép mạnh. Khi vào sân: gây 9 sát thương lên một mục tiêu.', { keywords: ['spellPower'], effects: [{ k: 'damage', target: 'chosenAny', n: 9 }] }),
   spell('c090', 'ember', 'Bão lửa', 'rare', 5, 'fire-ring', 'Gây 49 sát thương chia ngẫu nhiên cho kẻ địch.', [{ k: 'randomDamage', n: 49 }]),
@@ -186,7 +186,7 @@ export const CARDS: CardDef[] = [
   minion('c094', 'mist', 'Hơi lạnh', 'rare', 4, 21, 49, 'snowflake-1', 'Cuối lượt của bạn: đóng băng một sinh vật địch ngẫu nhiên.', { onTurnEnd: [{ k: 'freeze', target: 'randomEnemyMinion' }] }),
 
   // ============================================================ epic (18)
-  minion('c039', 'lantern', 'Người gác đèn', 'epic', 5, 38, 56, 'lighthouse', 'Chắn. Khiên.', { keywords: ['taunt', 'shield'] }),
+  minion('c039', 'lantern', 'Người gác đèn', 'epic', 5, 38, 56, 'lighthouse', 'Khiên.', { keywords: ['shield'] }),
   minion('c040', 'mist', 'Bóng trong gương', 'epic', 4, 28, 26, 'mirror-mirror', 'Khi vào sân: triệu hồi một Bóng phản chiếu 33/31.', { effects: [{ k: 'summon', cardId: 't001', count: 1 }] }),
   spell('c041', 'harbor', 'Thủy triều đen', 'epic', 6, 'big-wave', 'Gây 28 sát thương lên tất cả sinh vật địch. Hồi 33 máu cho tướng của bạn.', [{ k: 'damage', target: 'allEnemyMinions', n: 28 }, { k: 'heal', target: 'friendlyHero', n: 33 }]),
   minion('c042', 'mist', 'Kẻ mộng du', 'epic', 6, 61, 58, 'night-sleep', 'Ẩn thân.', { keywords: ['stealth'] }),
@@ -201,7 +201,7 @@ export const CARDS: CardDef[] = [
   spell('c098', 'alley', 'Độc dược hoàn hảo', 'epic', 4, 'poison', 'Một sinh vật của bạn được Độc và Song kích.', [{ k: 'grant', target: 'chosenFriendlyMinion', keyword: 'poison' }, { k: 'grant', target: 'chosenFriendlyMinion', keyword: 'windfury' }]),
   // ---- lantern
   spell('c099', 'lantern', 'Đại hồng chung', 'epic', 6, 'gong', 'Hồi 83 máu cho tướng của bạn. Tất cả sinh vật của bạn nhận Khiên.', [{ k: 'heal', target: 'friendlyHero', n: 83 }, { k: 'shield', target: 'allFriendlyMinions' }]),
-  minion('c100', 'lantern', 'Thần giữ cửa', 'epic', 6, 32, 87, 'temple-door', 'Chắn. Cuối lượt của bạn: hồi 21 máu cho tướng và mọi sinh vật của bạn.', { keywords: ['taunt'], onTurnEnd: [{ k: 'heal', target: 'friendlyHero', n: 21 }, { k: 'heal', target: 'allFriendlyMinions', n: 21 }] }),
+  minion('c100', 'lantern', 'Thần giữ cửa', 'epic', 6, 32, 87, 'temple-door', 'Cuối lượt của bạn: hồi 21 máu cho tướng và mọi sinh vật của bạn.', { keywords: [], onTurnEnd: [{ k: 'heal', target: 'friendlyHero', n: 21 }, { k: 'heal', target: 'allFriendlyMinions', n: 21 }] }),
   // ---- ember
   minion('c101', 'ember', 'Phượng hoàng than', 'epic', 6, 53, 41, 'flaming-claw', 'Khi chết: gây 26 sát thương chia ngẫu nhiên cho kẻ địch.', { onDeath: [{ k: 'randomDamage', n: 26 }] }),
   spell('c102', 'ember', 'Lửa thiêu', 'epic', 6, 'flame-tunnel', 'Gây 26 sát thương lên tất cả sinh vật, kể cả của bạn, và 21 sát thương lên tướng địch.', [{ k: 'damage', target: 'allMinions', n: 26 }, { k: 'damage', target: 'enemyHero', n: 21 }]),
@@ -213,10 +213,10 @@ export const CARDS: CardDef[] = [
   // ============================================================ legendary (8)
   minion('c046', 'harbor', 'Thuyền đêm', 'legendary', 7, 46, 73, 'sailboat', 'Lao. Hút máu.', { keywords: ['charge', 'lifesteal'] }),
   spell('c047', 'lantern', 'Nhịp tim thứ tư', 'legendary', 6, 'heart-beats', 'Gây 36 sát thương lên tướng địch. Hồi 36 máu cho tướng của bạn. Rút 1 lá.', [{ k: 'damage', target: 'enemyHero', n: 36 }, { k: 'heal', target: 'friendlyHero', n: 36 }, { k: 'draw', n: 1 }]),
-  minion('c048', 'ember', 'Người giữ lửa', 'legendary', 8, 58, 76, 'fire-bowl', 'Chắn. Khi vào sân: các sinh vật khác của bạn được +23/+22.', { keywords: ['taunt'], effects: [{ k: 'buff', target: 'allFriendlyOthers', attack: 23, health: 22 }] }),
-  minion('c106', 'harbor', 'Thuyền ma Vô Định', 'legendary', 7, 39, 84, 'ship-wreck', 'Chắn. Hút máu. Cuối lượt của bạn: hồi 34 máu cho tướng của bạn.', { keywords: ['taunt', 'lifesteal'], onTurnEnd: [{ k: 'heal', target: 'friendlyHero', n: 34 }] }),
+  minion('c048', 'ember', 'Người giữ lửa', 'legendary', 8, 58, 76, 'fire-bowl', 'Khi vào sân: các sinh vật khác của bạn được +23/+22.', { keywords: [], effects: [{ k: 'buff', target: 'allFriendlyOthers', attack: 23, health: 22 }] }),
+  minion('c106', 'harbor', 'Thuyền ma Vô Định', 'legendary', 7, 39, 84, 'ship-wreck', 'Hút máu. Cuối lượt của bạn: hồi 34 máu cho tướng của bạn.', { keywords: ['lifesteal'], onTurnEnd: [{ k: 'heal', target: 'friendlyHero', n: 34 }] }),
   minion('c107', 'alley', 'Vua Hẻm Không Tên', 'legendary', 6, 51, 48, 'cowled', 'Ẩn thân. Cuối lượt của bạn: nếu lượt này bạn đã chơi bài, đối thủ bỏ 1 lá và bạn rút 1 lá.', { keywords: ['stealth'], onTurnEnd: [{ k: 'discard', side: 'enemy', n: 1, if: 'combo' }, { k: 'draw', n: 1, if: 'combo' }] }),
-  minion('c108', 'lantern', 'Tổ sư Đèn Lồng', 'legendary', 7, 42, 77, 'lotus-flower', 'Chắn. Cuối lượt của bạn: các sinh vật khác của bạn được +13/+11.', { keywords: ['taunt'], onTurnEnd: [{ k: 'buff', target: 'allFriendlyOthers', attack: 13, health: 11 }] }),
+  minion('c108', 'lantern', 'Tổ sư Đèn Lồng', 'legendary', 7, 42, 77, 'lotus-flower', 'Cuối lượt của bạn: các sinh vật khác của bạn được +13/+11.', { keywords: [], onTurnEnd: [{ k: 'buff', target: 'allFriendlyOthers', attack: 13, health: 11 }] }),
   minion('c109', 'ember', 'Hỏa Long Than Hồng', 'legendary', 5, 43, 51, 'dragon-breath', 'Phép mạnh. Cuối lượt của bạn: gây 17 sát thương chia ngẫu nhiên cho kẻ địch.', { keywords: ['spellPower'], onTurnEnd: [{ k: 'randomDamage', n: 17 }] }),
   minion('c110', 'mist', 'Bà Chúa Sương', 'legendary', 8, 56, 83, 'moon', 'Khi vào sân: biến tất cả sinh vật địch thành Cóc 13/11.', { effects: [{ k: 'transform', target: 'allEnemyMinions', cardId: 't005' }] }),
 
@@ -238,7 +238,7 @@ export const CARDS: CardDef[] = [
   minion('t001', 'mist', 'Bóng phản chiếu', 'epic', 4, 33, 31, 'mirror-mirror', 'Một hình bóng không có chủ.', { token: true }),
   minion('t002', 'harbor', 'Thủy thủ', 'common', 1, 12, 12, 'anchor', 'Nghe lệnh thuyền trưởng.', { token: true }),
   minion('t003', 'alley', 'Chuột nhắt', 'common', 1, 12, 8, 'seated-mouse', 'Đi theo bầy.', { token: true }),
-  minion('t004', 'lantern', 'Đèn lồng', 'common', 1, 0, 21, 'paper-lantern', 'Chắn.', { keywords: ['taunt'], token: true }),
+  minion('t004', 'lantern', 'Đèn lồng', 'common', 1, 0, 21, 'paper-lantern', 'Phòng thủ tốt.', { keywords: [], token: true }),
   minion('t005', 'mist', 'Cóc', 'common', 1, 13, 11, 'frog', 'Ộp.', { token: true }),
   minion('t006', 'mist', 'Hồn ma', 'epic', 3, 29, 34, 'floating-ghost', 'Ẩn thân.', { keywords: ['stealth'], token: true }),
 ];
@@ -267,7 +267,7 @@ export const TRAP_TRIGGER_INFO: Record<TrapTrigger, { label: string; help: strin
 export const THEME_INFO: Record<Theme, { label: string; blurb: string }> = {
   harbor: { label: 'Bến tàu', blurb: 'Thủy thủ, sóng và những cú lao thẳng. Lao, Hút máu, Song kích, triệu hồi.' },
   alley: { label: 'Hẻm tối', blurb: 'Chuột, dao và mưu mẹo. Ẩn thân, Độc, Combo, làm đối thủ bỏ bài.' },
-  lantern: { label: 'Đèn lồng', blurb: 'Người gác và lời cầu an. Chắn, Khiên, hồi máu, cường hóa.' },
+  lantern: { label: 'Đèn lồng', blurb: 'Người gác và lời cầu an. Khiên, hồi máu, cường hóa.' },
   ember: { label: 'Than hồng', blurb: 'Lửa và sát thương diện rộng. Phép mạnh, sát thương ngẫu nhiên, rồng.' },
   mist: { label: 'Sương mù', blurb: 'Lạnh và khó lường. Đóng băng, im lặng, biến hình, đổi công máu, sao chép.' },
 };
