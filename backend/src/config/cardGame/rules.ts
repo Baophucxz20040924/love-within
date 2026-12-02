@@ -5,8 +5,9 @@ import type { CardDef, Rarity } from './cards.js';
  * v4: stats in tens, +8 upgrades. v5: every copy has its own level (merge two copies), rarity-scaled level bonus,
  * spells/traps without numbers get cheaper. v6: one owned copy lets a deck run the full copy limit, every copy plays at the
  * best level you own, and decks hold at most 4 epic + 2 legendary cards. v7: unbounded mana pool with threshold bonuses.
+ * v8: balance pass uses a 1-10 mana range, with only the two top legendary minions at 10 mana.
  */
-export const RULE_VERSION = 7;
+export const RULE_VERSION = 8;
 /** Every attack/health/damage number is a multiple of this; upgrades add small flat amounts on top. */
 export const STAT_SCALE = 10;
 

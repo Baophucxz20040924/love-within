@@ -72,6 +72,8 @@ const end = (s, side = 'player') => engine.apply(s, side, { type: 'endTurn' });
 test('card set integrity: 122 collectible cards (incl. 12 traps), themes, effects, tokens, art files, packs', () => {
   const collectible = cards.COLLECTIBLE_CARDS;
   assert.equal(collectible.length, 122);
+  assert(cards.CARDS.every(card => card.cost >= 1 && card.cost <= 10), 'every released card uses a 1-10 mana cost');
+  same(cards.CARDS.filter(card => card.type === 'minion' && card.rarity === 'legendary' && card.cost === 10).map(card => card.id), ['c048', 'c110'], 'only the two top legendary minions cost 10');
   assert.equal(cards.CARDS.some(card => card.text.includes('Chắn')), false, 'card text no longer exposes the retired Chắn label');
   assert.equal(cards.CARDS.some(card => card.keywords?.includes('taunt')), false, 'new cards no longer carry the retired taunt keyword');
   const byRarity = r => collectible.filter(c => c.rarity === r).length;
@@ -84,7 +86,7 @@ test('card set integrity: 122 collectible cards (incl. 12 traps), themes, effect
     assert.match(card.id, /^[ct]\d{3}$/);
     assert(card.text.length > 0 && card.name.length > 0, card.id);
     assert(cards.THEMES.includes(card.theme), `${card.id} theme`);
-    assert(card.cost >= 0 && card.cost <= 8, card.id);
+    assert(card.cost >= 1 && card.cost <= 10, card.id);
     assert(fs.existsSync(path.join(artDir, `${card.art}.svg`)), `${card.id}: art ${card.art}.svg exists`);
     if (card.type === 'minion') assert(Number.isInteger(card.attack) && Number.isInteger(card.health) && card.health >= 1, card.id);
     else assert(card.effects?.length && !card.onDeath && !card.onTurnEnd && !card.keywords, `${card.id} spell/trap shape`);
@@ -362,7 +364,7 @@ test('grant, silence, conditions and target filters', () => {
 });
 
 test('transform, swapStats, summonCopy, randomDamage, discard', () => {
-  const t = position({ hand: ['c093', 'c110'], aiBoard: ['c013', { id: 'c023', position: 'defense' }], mana: 12 });
+  const t = position({ hand: ['c093', 'c110'], aiBoard: ['c013', { id: 'c023', position: 'defense' }], mana: 14 });
   play(t, 0, m(t.ai.board[0].iid));
   assert.equal(t.ai.board[0].cardId, 't005'); assert.equal(t.ai.board[0].position, 'attack', 'keeps its slot and position');
   play(t, 0);

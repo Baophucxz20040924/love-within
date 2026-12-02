@@ -41,7 +41,7 @@ test('state creates the player lazily and hides nothing it should show', async (
   const s = await service.state(user);
   assert.equal(s.onboarded, false); assert.equal(s.ember, 0); assert.equal(s.revision, 0);
   assert.equal(get().revision, 0);
-  assert.equal(s.setVersion, 'core-v4');
+  assert.equal(s.setVersion, 'core-v5');
 });
 
 test('onboarding grants starter deck, ember and two unopened packs; replay returns the same result; a second onboarding is refused', async () => {

@@ -45,7 +45,7 @@ async function main() {
     r = await api('POST', '/friends/join', {});
     assert(r.status < 300, `join ${r.status}`);
     const catalog = await api('GET', '/friends/cards/catalog');
-    assert.equal(catalog.data.cards.length, 128); assert.equal(catalog.data.setVersion, 'core-v4'); assert.equal(catalog.data.packs.length, 6); assert.equal(catalog.data.upgradeSteps.length, 8); assert.deepEqual(catalog.data.levelBonus.minion.legendary, { attack: 4, health: 5 }); assert.equal(catalog.data.upgradeSteps[0].chance, undefined, 'catalog carries no odds'); assert.equal(catalog.data.rules.heroHp, 250);
+    assert.equal(catalog.data.cards.length, 128); assert.equal(catalog.data.setVersion, 'core-v5'); assert.equal(catalog.data.packs.length, 6); assert.equal(catalog.data.upgradeSteps.length, 8); assert.deepEqual(catalog.data.levelBonus.minion.legendary, { attack: 4, health: 5 }); assert.equal(catalog.data.upgradeSteps[0].chance, undefined, 'catalog carries no odds'); assert.equal(catalog.data.rules.heroHp, 250);
     r = await api('GET', '/friends/cards/state');
     assert.equal(r.data.onboarded, false); rev = r.data.revision;
     const onboarded = await write('/friends/cards/onboard', op());

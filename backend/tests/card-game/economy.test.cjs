@@ -257,7 +257,7 @@ test('day keys follow Asia/Ho_Chi_Minh and idle matches expire after 30 minutes'
 
 test('catalog exposes cards, odds and rules without server-only state', () => {
   const c = eco.catalog();
-  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v4'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 6); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.length); assert(c.trapTriggers.enemyAttack);
+  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v5'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 6); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.length); assert(c.trapTriggers.enemyAttack);
   assert.equal(c.upgradeSteps.length, rules.RULES.maxLevel);
   same(c.levelBonus, rules.LEVEL_BONUS);
   assert.equal(c.packs[0].price, 100);
