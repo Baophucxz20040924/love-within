@@ -60,8 +60,8 @@ export const LEVEL_BONUS = {
    * Same as minion health growth of that rarity, so removal keeps pace with upgraded bodies. Spell power is separate.
    */
   spell: { common: 2, rare: 3, epic: 4, legendary: 5 },
-  /** Spells and traps without numbers (freeze, silence, destroy, transform, summon, draw, shield…): mana -1 at each of these levels, never below 0. */
-  cheaperAt: [4, 8],
+  /** Spells and traps without numbers (freeze, silence, destroy, transform, summon, draw, shield…): mana -1 at +5, never below 0. */
+  cheaperAt: [5],
 } as const satisfies { minion: Record<Rarity, { attack: number; health: number }>; spell: Record<Rarity, number>; cheaperAt: readonly number[] };
 
 const clampLevel = (level: number) => Math.max(0, Math.min(RULES.maxLevel, Math.floor(level)));

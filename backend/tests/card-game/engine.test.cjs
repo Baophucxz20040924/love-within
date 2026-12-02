@@ -142,7 +142,7 @@ test('level scaling: rarer cards gain more per level; spells with numbers grow e
   assert.equal(kinds.stats, cards.COLLECTIBLE_CARDS.filter(c => c.type === 'minion').length);
   assert(kinds.numbers > 0 && kinds.cost > 0);
   assert.equal(rules.upgradeKind(def('c017')), 'numbers'); assert.equal(rules.upgradeKind(def('c022')), 'cost'); assert.equal(rules.upgradeKind(def('c057')), 'numbers', 'a debuff counts as a number');
-  same([0, 3, 4, 7, 8].map(l => rules.cardCost(def('c022'), l)), [3, 3, 2, 2, 1]);
+  same([0, 4, 5, 7, 8].map(l => rules.cardCost(def('c022'), l)), [3, 3, 2, 2, 2]);
   assert.equal(rules.cardCost(def('c113'), 8), 0, 'never below 0');
   assert.equal(rules.cardCost(def('c017'), 8), def('c017').cost, 'number spells keep their cost');
   assert.equal(rules.cardCost(def('c013'), 8), def('c013').cost, 'minions keep their cost');
@@ -152,7 +152,9 @@ test('cheaper spells: legal moves and the mana bill use the level cost; debuffs 
   assert(!engine.legalMoves(s, 'player').playable.includes(0), 'at +0 it costs 3');
   assert.throws(() => play(s, 0), /mana/);
   s.player.hand[0].level = 4;
-  assert(engine.legalMoves(s, 'player').playable.includes(0), 'at +4 it costs 2');
+  assert(!engine.legalMoves(s, 'player').playable.includes(0), 'at +4 it still costs 3');
+  s.player.hand[0].level = 5;
+  assert(engine.legalMoves(s, 'player').playable.includes(0), 'at +5 it costs 2');
   play(s, 0); assert.equal(s.player.mana, 0); assert.equal(s.ai.board[0].frozen, true);
   const d = position({ hand: ['c057'], aiBoard: ['c013'] });
   d.player.hand[0].level = 3;
@@ -489,6 +491,7 @@ test('battlecries, deathrattles, summons, tokens and board cap', () => {
   hit(d, d.player.board[0].iid, m(d.ai.board[0].iid));
   assert.equal(d.player.board.length, 0); assert.equal(d.player.hand.length, 1, 'deathrattle drew');
   const r = position({ hand: ['c058'] });
+  assert.equal(def('c058').cost, 4, 'Bầy chuột costs 4 mana');
   play(r, 0); same(r.player.board.map(x => x.cardId), ['t003', 't003']);
   const e = position({ playerBoard: ['c069'], aiBoard: ['c013'] });
   hit(e, e.player.board[0].iid, m(e.ai.board[0].iid));

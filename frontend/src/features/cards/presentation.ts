@@ -51,13 +51,13 @@ export const RULE_TERMS: { match: RegExp; label: string; help: string }[] = [
 
 /**
  * Mirrors backend config/cardGame/rules.ts. Rarer cards gain more per level. Spells and traps with scalable effects
- * gain an effect bonus. Other spells and traps get cheaper. useCatalog() checks the table against catalog.levelBonus.
+ * gain an effect bonus. Other spells and traps get cheaper at +5. useCatalog() checks the table against catalog.levelBonus.
  */
 export const MAX_LEVEL = 8;
 export const LEVEL_BONUS: LevelBonus = {
   minion: { common: { attack: 1, health: 2 }, rare: { attack: 2, health: 3 }, epic: { attack: 3, health: 4 }, legendary: { attack: 4, health: 5 } },
   spell: { common: 2, rare: 3, epic: 4, legendary: 5 },
-  cheaperAt: [4, 8],
+  cheaperAt: [5],
 };
 const clampLevel = (level: number) => Math.max(0, Math.min(MAX_LEVEL, Math.floor(level)));
 export function minionBonus(level: number, rarity: Rarity): { attack: number; health: number } {
@@ -93,7 +93,7 @@ export function scaledStats(def: CardDef, level: number): { attack: number; heal
 export const levelLabel = (level: number) => (level > 0 ? `+${level}` : '');
 /** Always shows the level, +0 included. */
 export const plusLevel = (level: number) => `+${level}`;
-/** What leveling gives this card, as a short sentence: "Mỗi cấp +1 công / +2 máu", "Rẻ hơn 1 mana ở +4 và +8". */
+/** What leveling gives this card, as a short sentence: "Mỗi cấp +1 công / +2 máu", "Rẻ hơn 1 mana ở +5". */
 export function levelPerk(def: CardDef): string {
   const kind = upgradeKind(def);
   if (kind === 'stats') { const per = LEVEL_BONUS.minion[def.rarity]; return `Mỗi cấp +${per.attack} công / +${per.health} máu`; }
