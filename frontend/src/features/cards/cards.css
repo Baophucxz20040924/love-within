@@ -104,12 +104,6 @@
 .cards-pvp__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
 .cards-pvp__list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: 12px; background: var(--surface-2); }
 .cards-pvp__list li > div { display: grid; gap: 2px; min-width: 0; }
-.pvp-battle { gap: 10px; }
-.pvp-battle__hero { display: flex; justify-content: space-between; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
-.pvp-battle__hand { min-height: 120px; }
-.pvp-battle__actions { display: flex; gap: 8px; }
-.pvp-battle__actions .btn-primary { flex: 1; }
-.pvp-battle__targets { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 @media (max-width: 520px) { .cards-pvp__challenge { grid-template-columns: 1fr; } }
 
 /* ---- daily */
@@ -475,6 +469,7 @@ button.cardface { cursor: pointer; }
 .battle-end__art { font-size: 56px; line-height: 1; animation: cards-pop .5s var(--ease); }
 .battle-end h2 { margin: 0; font-size: 26px; }
 .battle-end p { margin: 0; }
+.battle-end__reason { font-weight: 600; }
 .battle-end__reward { display: grid; gap: 2px; padding: 12px 18px; border-radius: 16px; background: #fff7ed; border: 1px solid #fdba74; }
 .battle-end__reward strong { font-size: 24px; color: #9a3412; }
 .battle-end__reward span { font-size: 12px; color: var(--text-muted); }
@@ -487,10 +482,6 @@ button.cardface { cursor: pointer; }
   .battle__dock .battle__action, .battle__dock .battle__hand { position: static; order: 0; width: auto; margin: 0; }
   .battle__dock .battle__hand { order: 3; padding: 4px 0 0; }
   .battle__dock .battle__action { order: 0; position: relative; z-index: 2; }
-  .pvp-battle__hand { order: 3; }
-  .pvp-battle__actions { order: 0; }
-  .pvp-battle .battle__selected { order: 1; }
-  .pvp-battle .pvp-battle__targets { order: 2; }
   .minion__name { font-size: 10px; }
   .minion__art { max-width: 34px; }
   .minion__stats b { min-width: 25px; height: 21px; font-size: 12px; }
@@ -546,18 +537,15 @@ button.cardface { cursor: pointer; }
   .battle--one-screen .battle__selected-info strong { font-size: 11px; }
   .battle--one-screen .battle__selected-info small { display: none; }
   .battle--one-screen .battle__slot-picker { gap: 2px; }
-  .battle--one-screen .battle__slot-buttons, .battle--one-screen .pvp-battle__targets { flex-wrap: nowrap; overflow-x: auto; padding: 1px 0 3px; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-x; }
-  .battle--one-screen .battle__slot-buttons::-webkit-scrollbar, .battle--one-screen .pvp-battle__targets::-webkit-scrollbar { display: none; }
+  .battle--one-screen .battle__slot-buttons { flex-wrap: nowrap; overflow-x: auto; padding: 1px 0 3px; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-x; }
+  .battle--one-screen .battle__slot-buttons::-webkit-scrollbar { display: none; }
   .battle--one-screen .battle__slot-buttons { gap: 4px; }
   .battle--one-screen .battle__slot-buttons .chip { min-height: 40px; flex: 0 0 auto; padding: 6px 10px; font-size: 11px; cursor: pointer; }
-  .battle--one-screen .pvp-battle__targets .btn { min-height: 44px; flex: 0 0 auto; padding: 8px 12px; }
   .battle--one-screen .battle__hand { min-height: 0; max-height: 123px; padding: 2px 1px 1px; gap: 5px; }
   .battle--one-screen .battle__hand .cardface--md { width: 84px; flex-basis: 84px; }
   .battle--one-screen .battle__hand .cardface--sm { width: 84px; flex-basis: 84px; }
   .battle--one-screen .battle__hand > button.battle__card:not(.cardface) { width: 84px; flex-basis: 84px; }
   .battle--one-screen .battle__hand > button.battle__card:not(.cardface) .cardface { width: 84px; }
-  .battle--one-screen .pvp-battle__hero { padding: 5px 8px; }
-  .battle--one-screen .pvp-battle__hand { min-height: 0; }
 }
 
 

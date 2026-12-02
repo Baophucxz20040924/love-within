@@ -1,28 +1,66 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
+import { cardDef } from '../config/cardGame/cards.js';
 import { RULES, RULE_VERSION } from '../config/cardGame/rules.js';
 import { CardGamePlayer } from '../models/CardGamePlayer.js';
-import type { Duel } from '../models/CardGameMatch.js';
-import { cardGamePvpRepository as repo } from '../repositories/cardGamePvp.repository.js';
+import type { Duel, DuelLogEntry } from '../models/CardGameMatch.js';
+import { DUEL_LOG_KEEP, cardGamePvpRepository as repo } from '../repositories/cardGamePvp.repository.js';
 import { friendshipRepository, pairKeyOf } from '../repositories/friendship.repository.js';
 import { userRepository } from '../repositories/user.repository.js';
-import { Errors } from '../utils/errors.js';
+import { AppError, Errors } from '../utils/errors.js';
 import { cardGameService, type CardOperation } from './cardGame.service.js';
 import { apply, createMatch } from './cardGame/engine/engine.js';
 import type { FormationSnapshot } from './cardGame/engine/formation.js';
-import { EngineError, type Action } from './cardGame/engine/types.js';
+import { EngineError, type Action, type LogEvent, type MatchState, type MatchStatus, type Side } from './cardGame/engine/types.js';
 import { matchViewForSide, remapTarget } from './cardGame/engine/view.js';
 import { realtimeAudience } from './realtimeAudience.service.js';
-import { AppError } from '../utils/errors.js';
 
+const RECEIPT_KEEP = 64;
 const missing = () => Errors.notFound('Không tìm thấy lời mời hoặc trận đấu.');
 const conflict = () => new AppError(409, 'CARD_STATE_CHANGED', 'Trạng thái vừa thay đổi. Hãy thử lại.');
 const occupied = () => Errors.conflict('Một người chơi đang trong trận PvP khác.');
 const fingerprint = (payload: unknown) => createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 const duplicate = (error: unknown) => (error as { code?: number })?.code === 11000;
 const opponent = (row: Duel, me: string) => row.participants.find(id => id !== me)!;
+/** The challenger plays the engine's 'player' seat, the recipient the 'ai' seat. */
+const seatOf = (row: Duel, me: string): Side => (row.participants[0] === me ? 'player' : 'ai');
 function notify(row: Duel) {
   for (const id of row.participants) void realtimeAudience.own(id, 'friends', ['friend-card-pvp']);
+}
+
+/** Renders the engine's side tokens for one viewer: their own side reads "Bạn", the other side the opponent's name. */
+export function renderText(text: string, viewer: Side, opponentName: string): string {
+  return text.replace(/\{([SsHh]):(player|ai)\}/g, (_token, kind: string, side: string) => {
+    const own = side === viewer;
+    if (kind === 'S') return own ? 'Bạn' : opponentName;
+    if (kind === 's') return own ? 'bạn' : opponentName;
+    if (kind === 'H') return own ? 'Tướng của bạn' : `Tướng của ${opponentName}`;
+    return own ? 'tướng của bạn' : `tướng của ${opponentName}`;
+  });
+}
+
+/** One viewer's copy of raw engine events: seats become player/ai, tokens are rendered and the opponent's drawn or set cards stay hidden. */
+export function eventsFor(raw: LogEvent[], viewer: Side, opponentName: string): LogEvent[] {
+  const flip = (side: Side): Side => (side === viewer ? 'player' : 'ai');
+  return raw.map(event => {
+    const out: LogEvent = { ...event, text: renderText(event.text, viewer, opponentName) };
+    if (event.side) out.side = flip(event.side);
+    if (event.hero) out.hero = flip(event.hero);
+    if (event.t === 'draw' || event.t === 'set') {
+      if (event.side !== viewer) { delete out.cardId; delete out.iids; }
+      else if (event.cardId) out.text = event.t === 'draw' ? `Bạn rút ${cardDef(event.cardId).name}.` : `Bạn úp bẫy ${cardDef(event.cardId).name}.`;
+    }
+    return out;
+  });
+}
+
+/** The result as one participant sees it: the side that conceded reads `conceded`, a forfeit by timeout reads `lost`. */
+export function outcomeFor(state: MatchState, viewer: Side): MatchStatus {
+  if (state.status === 'active') return 'active';
+  if (state.winner === null) return 'expired';
+  if (state.winner === 'draw') return 'draw';
+  if (state.winner === viewer) return 'won';
+  return state.endReason === 'concede' ? 'conceded' : 'lost';
 }
 
 async function requirePair(me: string, target: string) {
@@ -46,8 +84,12 @@ function replay(row: Duel, receipt: Duel['receipts'][number]) {
   return Boolean(previous);
 }
 
+function withLog(row: Duel, list: LogEvent[]): DuelLogEntry[] {
+  return [...(row.events ?? []), { revision: row.revision + 1, list }].slice(-DUEL_LOG_KEEP);
+}
+
 async function save(row: Duel, changes: Partial<Duel>, receipt: Duel['receipts'][number]) {
-  const next = { ...row, ...changes, revision: row.revision + 1, receipts: [...row.receipts, receipt] };
+  const next = { ...row, ...changes, revision: row.revision + 1, receipts: [...row.receipts, receipt].slice(-RECEIPT_KEEP) };
   try {
     if (await repo.cas(row, next)) { notify(next); return next; }
   } catch (error) { if (duplicate(error)) throw occupied(); throw error; }
@@ -56,14 +98,22 @@ async function save(row: Duel, changes: Partial<Duel>, receipt: Duel['receipts']
   throw conflict();
 }
 
-async function view(row: Duel, me: string) {
-  if (!row.state) throw missing();
-  const side = row.participants[0] === me ? 'player' : 'ai';
+async function opponentOf(row: Duel, me: string) {
   const id = opponent(row, me);
   const names = await userRepository.findDisplayNames([new Types.ObjectId(id)]);
-  const base = matchViewForSide(row.state, side);
-  const status = base.status === 'active' ? 'active' : base.winner === 'player' ? 'won' : base.winner === 'ai' ? 'lost' : base.status;
-  return { ...base, status, revision: row.revision, opponent: { id, displayName: names.get(id) ?? 'Đối thủ', avatarUrl: null } };
+  return { id, displayName: names.get(id) ?? 'Đối thủ', avatarUrl: null };
+}
+
+/** Perspective view plus the per-revision event log after `since` (all kept revisions when omitted). */
+function render(row: Duel, me: string, rival: Awaited<ReturnType<typeof opponentOf>>, since?: number) {
+  if (!row.state) throw missing();
+  const side = seatOf(row, me);
+  const log = (row.events ?? []).filter(entry => since === undefined || entry.revision > since)
+    .map(entry => ({ revision: entry.revision, events: eventsFor(entry.list, side, rival.displayName) }));
+  return {
+    ...matchViewForSide(row.state, side), status: outcomeFor(row.state, side), expiresAt: new Date(row.expiresAt).getTime(),
+    revision: row.revision, serverNow: Date.now(), opponent: rival, log,
+  };
 }
 
 export const cardGamePvpService = {
@@ -84,7 +134,7 @@ export const cardGamePvpService = {
     const challenges = rows.flatMap(row => {
       const id = opponent(row, me);
       if (!names.has(id)) return [];
-      return [{ id: row._id, role: row.participants[0] === me ? 'sent' : 'received', opponent: names.get(id)!,
+      return [{ id: row._id, role: row.participants[0] === me ? 'sent' : 'received', opponent: { id, displayName: names.get(id)! },
         status: row.status === 'active' ? 'accepted' : 'pending', revision: row.revision, active: row.status === 'active',
         matchId: row.status === 'active' ? row._id : null, expiresAt: row.expiresAt.toISOString() }];
     });
@@ -107,7 +157,7 @@ export const cardGamePvpService = {
     if (!await CardGamePlayer.exists({ _id: target, onboardedAt: { $ne: null } })) throw missing();
     const offeredDeck = await cardGameService.pvpDeckSnapshot(user, deckId, formation);
     const row: Duel = { _id: randomUUID(), participants, pair: pairKeyOf(me, target), status: 'pending', state: null, ruleVersion: RULE_VERSION,
-      revision: 0, offeredDeck, createdAt: now, expiresAt: new Date(now.getTime() + 15 * 60_000), creationKey, receipts: [receipt] };
+      revision: 0, offeredDeck, createdAt: now, expiresAt: new Date(now.getTime() + 15 * 60_000), creationKey, receipts: [receipt], events: [] };
     try { await repo.create(row); }
     catch (error) {
       if (!duplicate(error)) throw error;
@@ -130,45 +180,44 @@ export const cardGamePvpService = {
       await repo.expire(row.participants, new Date());
       const deck = await cardGameService.pvpDeckSnapshot(user, deckId, formation);
       const now = new Date();
-      const state = createMatch({ id, difficulty: 'normal', seed: randomInt(2 ** 31), now: now.toISOString(), player: row.offeredDeck, ai: deck });
+      const state = createMatch({ id, difficulty: 'normal', seed: randomInt(2 ** 31), now: now.toISOString(), player: row.offeredDeck, ai: deck, pvp: true });
+      // Who goes first and the opening turn stay readable for both players.
+      const opening = state.log;
       state.log = [];
-      await save(row, { status: 'active', offeredDeck: null, state, expiresAt: new Date(now.getTime() + RULES.idleTimeoutMs) }, receipt);
+      await save(row, { status: 'active', offeredDeck: null, state, expiresAt: new Date(now.getTime() + RULES.idleTimeoutMs), events: withLog(row, opening) }, receipt);
     } else await save(row, { status: 'closed', offeredDeck: null }, receipt);
     return { matchId: accept ? id : null };
   },
 
-  async getMatch(user: Types.ObjectId, id: string) { return view(await load(String(user), id), String(user)); },
+  async getMatch(user: Types.ObjectId, id: string, since?: number) {
+    const me = String(user);
+    const row = await load(me, id);
+    return render(row, me, await opponentOf(row, me), since);
+  },
 
   async action(user: Types.ObjectId, op: CardOperation & { matchId: string }, input: Action) {
     const me = String(user);
     const row = await load(me, op.matchId);
+    const rival = await opponentOf(row, me);
     const receipt = { actor: me, id: op.operationId, hash: fingerprint(['action', op.expectedRevision, input]) };
-    if (replay(row, receipt)) return view(row, me);
+    if (replay(row, receipt)) return { ...render(row, me, rival, row.revision), events: [] as LogEvent[] };
     if (!row.state || row.status !== 'active' || row.revision !== op.expectedRevision) throw conflict();
     const state = structuredClone(row.state);
-    const side = row.participants[0] === me ? 'player' : 'ai';
+    // Matches created before per-viewer text get it from their next action on.
+    state.pvp = true;
+    state.log = [];
+    const side = seatOf(row, me);
     if (input.type !== 'concede' && state.whoseTurn !== side) throw Errors.conflict('Chưa đến lượt của bạn.');
     const action = 'targetId' in input && input.targetId ? { ...input, targetId: remapTarget(input.targetId, side) } : input;
     try { apply(state, side, action); }
     catch (e) { if (e instanceof EngineError) throw new AppError(422, e.code, e.message); throw e; }
-    const events = state.log.map(event => {
-      const perspective = {
-        ...event,
-        side: event.side === side ? 'player' : event.side ? 'ai' : event.side,
-        hero: event.hero === side ? 'player' : event.hero ? 'ai' : event.hero,
-      };
-      if (event.cardId && event.side && event.side !== side) {
-        const safe = { ...perspective };
-        delete safe.cardId;
-        return safe;
-      }
-      return perspective;
-    });
+    const raw = state.log;
     const now = new Date();
     state.log = [];
     state.lastActionAt = now.toISOString();
     const active = state.status === 'active';
     if (!active) state.endedAt = state.lastActionAt;
-    return { ...(await view(await save(row, { state, status: active ? 'active' : 'closed', expiresAt: new Date(now.getTime() + RULES.idleTimeoutMs) }, receipt), me)), events };
+    const saved = await save(row, { state, status: active ? 'active' : 'closed', expiresAt: new Date(now.getTime() + RULES.idleTimeoutMs), events: withLog(row, raw) }, receipt);
+    return { ...render(saved, me, rival, saved.revision), events: eventsFor(raw, side, rival.displayName) };
   },
 };

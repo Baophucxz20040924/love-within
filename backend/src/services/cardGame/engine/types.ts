@@ -72,6 +72,11 @@ export interface MatchState {
   player: SideState;
   ai: SideState;
   log: LogEvent[];
+  /**
+   * PvP match: log text carries side tokens ({S:player}, {h:ai}, ...) that the PvP service renders per viewer,
+   * and draw/set events keep both card identities so the service can show them to their owner only.
+   */
+  pvp?: boolean;
 }
 export type Action =
   | { type: 'play'; handIndex: number; targetId?: string; position?: Position; slotId?: string }

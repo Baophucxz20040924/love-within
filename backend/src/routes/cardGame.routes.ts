@@ -88,7 +88,8 @@ cardGameRouter.post('/pvp/challenges/:id/accept', cardWriteLimiter, validate({ p
   asyncHandler(async (req, res) => ok(res, await cardGamePvpService.respond(me(req), req.params.id as string, req.body, true, req.body.deckId, req.body.formation))));
 cardGameRouter.post('/pvp/challenges/:id/decline', cardWriteLimiter, validate({ params: challengeParams, body: base }),
   asyncHandler(async (req, res) => ok(res, await cardGamePvpService.respond(me(req), req.params.id as string, req.body, false))));
-cardGameRouter.get('/pvp/:matchId', expensiveReadLimiter, validate({ params: pvpMatchParams }),
-  asyncHandler(async (req, res) => ok(res, await cardGamePvpService.getMatch(me(req), req.params.matchId as string))));
+/** `since`: the revision the client already shows; the response then carries only the events of later revisions. */
+cardGameRouter.get('/pvp/:matchId', expensiveReadLimiter, validate({ params: pvpMatchParams, query: z.object({ since: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional() }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGamePvpService.getMatch(me(req), req.params.matchId as string, (req.query as { since?: number }).since))));
 cardGameRouter.post('/pvp/:matchId/action', cardActionLimiter, validate({ params: pvpMatchParams, body: base.extend({ action }) }),
   asyncHandler(async (req, res) => ok(res, await cardGamePvpService.action(me(req), { ...req.body, matchId: req.params.matchId }, req.body.action))));

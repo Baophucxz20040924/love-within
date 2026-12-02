@@ -82,7 +82,7 @@ export interface PlayerView {
   match: MatchView | null;
   recentOperations: string[];
 }
-export interface LogEvent { t: string; text: string; side?: Side; iids?: number[]; hero?: Side; amount?: number; cardId?: string; attack?: number; health?: number; position?: Position }
+export interface LogEvent { t: string; text: string; side?: Side; iids?: number[]; hero?: Side; amount?: number; cardId?: string; attack?: number; health?: number; position?: Position; slotId?: string }
 export interface PackCard { cardId: string; rarity: Rarity; wasDuplicate: boolean; copies: number }
 export interface BuyResult { packId: string; count: number; emberSpent: number; owned: number }
 export interface OpenResult { packId: string; count: number; cards: PackCard[]; packsSinceLegendary: number; remaining: number }
@@ -91,7 +91,15 @@ export interface MatchReward { ember: number; firstWinBonus: number; reducedRate
 export interface MatchResult { matchId?: string; events: LogEvent[]; reward: MatchReward | null }
 export interface PvpChallenge { id: string; status: 'pending' | 'accepted' | 'declined' | 'expired'; role: 'sent' | 'received'; opponent: { id: string; displayName: string }; revision: number; expiresAt: string; active: boolean; matchId: string | null }
 export interface PvpChallengeList { challenges: PvpChallenge[]; friends: { id: string; displayName: string }[] }
-export interface PvpMatchView extends MatchView { revision: number; opponent: { id: string; displayName: string; avatarUrl: string | null }; events?: LogEvent[] }
+/** Engine events of one server revision, already written for this viewer. */
+export interface PvpLogEntry { revision: number; events: LogEvent[] }
+export interface PvpMatchView extends MatchView {
+  revision: number; serverNow: number; opponent: { id: string; displayName: string; avatarUrl: string | null };
+  /** Revisions after the requested `since` (all kept revisions on a first load). */
+  log: PvpLogEntry[];
+  /** Action responses only: the events of that action. */
+  events?: LogEvent[];
+}
 export interface WriteResult<T> { player: PlayerView; result: T }
 export type Action =
   | { type: 'play'; handIndex: number; targetId?: string; position?: Position; slotId?: string }

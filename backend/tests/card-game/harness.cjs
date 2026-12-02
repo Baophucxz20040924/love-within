@@ -11,6 +11,7 @@ const allowed = new Set([
   'services/cardGame/engine/types.ts', 'services/cardGame/engine/rng.ts', 'services/cardGame/engine/engine.ts', 'services/cardGame/engine/ai.ts', 'services/cardGame/engine/view.ts',
   'services/cardGame/engine/formation.ts',
   'services/cardGame/economy.ts', 'services/cardGame/time.ts', 'services/cardGame.service.ts', 'routes/cardGame.routes.ts', 'utils/errors.ts',
+  'services/cardGamePvp.service.ts',
 ]);
 function loader(overrides = {}, globals = {}) {
   const cache = new Map();

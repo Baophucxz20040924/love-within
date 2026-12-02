@@ -1,6 +1,9 @@
 import { Schema, model } from 'mongoose';
-import type { MatchState } from '../services/cardGame/engine/types.js';
+import type { LogEvent, MatchState } from '../services/cardGame/engine/types.js';
 import type { DeckInput } from '../services/cardGame/engine/engine.js';
+
+/** Engine events of one revision, stored raw (absolute sides, side tokens in text) and rendered per viewer on read. */
+export interface DuelLogEntry { revision: number; list: LogEvent[] }
 
 export interface Duel {
   _id: string;
@@ -15,6 +18,8 @@ export interface Duel {
   expiresAt: Date;
   creationKey: string;
   receipts: { actor: string; id: string; hash: string }[];
+  /** Recent revisions only: lets the waiting player replay the opponent's turn. */
+  events?: DuelLogEntry[];
 }
 
 // Accept promotes the invitation in place. The multikey index reserves both seats in that same write.
@@ -23,6 +28,7 @@ const schema = new Schema<Duel>({
   ruleVersion: Number, status: { type: String, enum: ['pending', 'active', 'closed'], required: true },
   offeredDeck: Schema.Types.Mixed, state: Schema.Types.Mixed, revision: Number,
   createdAt: Date, expiresAt: Date, creationKey: { type: String, unique: true }, receipts: { type: Schema.Types.Mixed, default: [] },
+  events: { type: Schema.Types.Mixed, default: [] },
 }, { versionKey: false, minimize: false });
 schema.index({ participants: 1 }, { unique: true, partialFilterExpression: { status: 'active' } });
 schema.index({ pair: 1 }, { unique: true, partialFilterExpression: { status: 'pending' } });

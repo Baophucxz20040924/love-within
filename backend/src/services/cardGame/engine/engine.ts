@@ -14,9 +14,13 @@ import { EngineError, type Action, type CardInstance, type LogEvent, type MatchS
  *  - traps are set face-down (cost mana, max 2) and fire once, automatically, during the opponent's turn.
  */
 export const other = (side: Side): Side => (side === 'player' ? 'ai' : 'player');
-const sideName = (side: Side) => (side === 'player' ? 'Bạn' : 'AI');
-const heroName = (side: Side) => (side === 'player' ? 'tướng của bạn' : 'tướng AI');
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+// Vs AI the text is written for the human ('player'). In PvP it holds side tokens rendered per viewer by the PvP service.
+const sideName = (state: MatchState, side: Side) => (state.pvp ? `{S:${side}}` : side === 'player' ? 'Bạn' : 'AI');
+const sideLower = (state: MatchState, side: Side) => (state.pvp ? `{s:${side}}` : sideName(state, side).toLowerCase());
+const heroName = (state: MatchState, side: Side) => (state.pvp ? `{h:${side}}` : side === 'player' ? 'tướng của bạn' : 'tướng AI');
+const heroTitle = (state: MatchState, side: Side) => (state.pvp ? `{H:${side}}` : cap(heroName(state, side)));
+const ownerName = (state: MatchState, side: Side) => (state.pvp ? `của {s:${side}}` : side === 'player' ? 'của bạn' : 'của AI');
 const KEYWORD_VI: Record<Keyword, string> = { taunt: 'Chắn', rush: 'Xông', charge: 'Lao', lifesteal: 'Hút máu', shield: 'Khiên', poison: 'Độc', stealth: 'Ẩn thân', windfury: 'Song kích', spellPower: 'Phép mạnh' };
 const POSITION_VI: Record<Position, string> = { attack: 'thế công', defense: 'thế thủ' };
 
@@ -58,10 +62,11 @@ function newSide(state: MatchState, input: DeckInput): SideState {
   return { hp: RULES.heroHp, maxHp: RULES.heroHp, mana: 0, formation: cloneFormation(input.formation ?? DEFAULT_FORMATION), formationActionUsed: false, phase: 'start', deck, hand: [], board: [], traps: [], fatigue: 0, turns: 0, playedThisTurn: 0, deckName: input.deckName,
     stats: { spellsPlayed: 0, minionsPlayed: 0, damageDealt: 0, healed: 0, kills: 0, drawn: 0, tauntsPlayed: 0, trapsFired: 0 } };
 }
-export function createMatch(input: { id: string; difficulty: Difficulty; seed: number; now: string; player: DeckInput; ai: DeckInput }): MatchState {
+export function createMatch(input: { id: string; difficulty: Difficulty; seed: number; now: string; player: DeckInput; ai: DeckInput; pvp?: boolean }): MatchState {
   const state = {
     id: input.id, ruleVersion: RULE_VERSION, difficulty: input.difficulty, status: 'active', seed: input.seed, rng: input.seed >>> 0, nextIid: 1, turn: 0,
     whoseTurn: 'player', first: 'player', startedAt: input.now, lastActionAt: input.now, endedAt: null, winner: null, endReason: null, log: [],
+    ...(input.pvp ? { pvp: true } : {}),
   } as unknown as MatchState;
   state.player = newSide(state, input.player);
   state.ai = newSide(state, input.ai);
@@ -70,7 +75,7 @@ export function createMatch(input: { id: string; difficulty: Difficulty; seed: n
   const second = other(state.first);
   for (let i = 0; i < RULES.openingHand; i++) { drawCard(state, state.first, true); drawCard(state, second, true); }
   for (let i = 0; i < RULES.secondPlayerBonusCards; i++) drawCard(state, second, true);
-  log(state, { t: 'info', text: `${state.first === 'player' ? 'Bạn' : 'AI'} đi trước. ${sideName(second)} được thêm 1 lá.` });
+  log(state, { t: 'info', text: `${sideName(state, state.first)} đi trước. ${sideName(state, second)} được thêm 1 lá.` });
   startTurn(state);
   return state;
 }
@@ -84,23 +89,25 @@ function drawCard(state: MatchState, side: Side, silent = false): void {
     s.fatigue += 1;
     const loss = s.fatigue * STAT_SCALE;
     s.hp -= loss;
-    if (!silent) log(state, { t: 'fatigue', side, hero: side, amount: loss, text: `${sideName(side)} hết bài: mất ${loss} máu vì kiệt sức.` });
+    if (!silent) log(state, { t: 'fatigue', side, hero: side, amount: loss, text: `${sideName(state, side)} hết bài: mất ${loss} máu vì kiệt sức.` });
     return;
   }
   if (s.hand.length >= RULES.handMax) {
-    if (!silent) log(state, { t: 'burn', side, cardId: card.cardId, text: `Tay ${sideName(side).toLowerCase()} đầy: ${cardDef(card.cardId).name} bị đốt.` });
+    if (!silent) log(state, { t: 'burn', side, cardId: card.cardId, text: `Tay ${sideLower(state, side)} đầy: ${cardDef(card.cardId).name} bị đốt.` });
     return;
   }
   s.hand.push(card);
   if (!silent) s.stats.drawn += 1;
-  if (!silent) log(state, { t: 'draw', side, ...(side === 'player' ? { cardId: card.cardId } : {}), text: side === 'player' ? `Bạn rút ${cardDef(card.cardId).name}.` : 'AI rút 1 lá.' });
+  // PvP keeps both identities; the PvP service shows the card to its owner only.
+  const named = side === 'player' && !state.pvp;
+  if (!silent) log(state, { t: 'draw', side, ...(side === 'player' || state.pvp ? { cardId: card.cardId } : {}), text: named ? `Bạn rút ${cardDef(card.cardId).name}.` : `${sideName(state, side)} rút 1 lá.` });
 }
 function discardCard(state: MatchState, side: Side): void {
   const s = state[side];
   if (!s.hand.length) return;
   const index = nextInt(state, s.hand.length);
   const [card] = s.hand.splice(index, 1);
-  if (card) log(state, { t: 'discard', side, cardId: card.cardId, text: `${sideName(side)} bỏ ${cardDef(card.cardId).name}.` });
+  if (card) log(state, { t: 'discard', side, cardId: card.cardId, text: `${sideName(state, side)} bỏ ${cardDef(card.cardId).name}.` });
 }
 function startTurn(state: MatchState): void {
   const side = state.whoseTurn, s = state[side];
@@ -113,8 +120,8 @@ function startTurn(state: MatchState): void {
   const bonus = manaThresholdBonus(preTurnMana);
   s.mana += RULES.manaPerTurn + bonus;
   for (const m of s.board) { m.attacksLeft = m.frozen ? 0 : attacksPerTurn(m); m.canSwitch = !m.frozen; }
-  log(state, { t: 'mana', side, amount: RULES.manaPerTurn + bonus, text: `Lượt ${s.turns} của ${sideName(side).toLowerCase()}: +${RULES.manaPerTurn} mana${bonus ? ` +${bonus} bonus vì đang giữ ${preTurnMana} mana` : ''}. Còn ${s.mana} mana.` });
-  log(state, { t: 'turn', side, amount: s.mana, text: `Lượt ${s.turns} của ${sideName(side).toLowerCase()} · ${s.mana} mana.` });
+  log(state, { t: 'mana', side, amount: RULES.manaPerTurn + bonus, text: `Lượt ${s.turns} của ${sideLower(state, side)}: +${RULES.manaPerTurn} mana${bonus ? ` +${bonus} bonus vì đang giữ ${preTurnMana} mana` : ''}. Còn ${s.mana} mana.` });
+  log(state, { t: 'turn', side, amount: s.mana, text: `Lượt ${s.turns} của ${sideLower(state, side)} · ${s.mana} mana.` });
   for (let i = 0; i < RULES.drawPerTurn; i++) drawCard(state, side);
   checkEnd(state);
 }
@@ -144,9 +151,12 @@ function finish(state: MatchState, winner: Side | 'draw', reason: string): void 
   state.winner = winner;
   state.endReason = reason;
   state.status = reason === 'concede' ? 'conceded' : winner === 'draw' ? 'draw' : winner === 'player' ? 'won' : 'lost';
-  const text = reason === 'concede' ? 'Bạn đã bỏ cuộc.' : reason === 'turnLimit'
-    ? (winner === 'draw' ? 'Hết 30 lượt, hai bên bằng máu: hòa.' : `Hết 30 lượt. ${winner === 'player' ? 'Bạn' : 'AI'} còn nhiều máu hơn và thắng.`)
-    : winner === 'draw' ? 'Hai tướng cùng gục: hòa.' : winner === 'player' ? 'Tướng AI đã gục. Bạn thắng!' : 'Tướng của bạn đã gục. Bạn thua.';
+  const loser = winner === 'draw' ? null : other(winner);
+  const text = reason === 'concede' ? `${sideName(state, loser ?? 'player')} đã bỏ cuộc.` : reason === 'turnLimit'
+    ? (winner === 'draw' ? `Hết ${RULES.turnsPerSide} lượt, hai bên bằng máu: hòa.` : `Hết ${RULES.turnsPerSide} lượt. ${sideName(state, winner)} còn nhiều máu hơn và thắng.`)
+    : winner === 'draw' ? 'Hai tướng cùng gục: hòa.'
+      : state.pvp ? `${heroTitle(state, loser!)} đã gục. ${sideName(state, winner)} thắng!`
+        : winner === 'player' ? 'Tướng AI đã gục. Bạn thắng!' : 'Tướng của bạn đã gục. Bạn thua.';
   log(state, { t: 'end', text });
 }
 function checkEnd(state: MatchState): void {
@@ -242,7 +252,7 @@ function dealDamage(state: MatchState, source: Side, target: TargetRef, amount: 
     const hero = state[target.side];
     hero.hp -= amount;
     dealt = amount;
-    log(state, { t: 'damage', hero: target.side, amount, text: `${cap(heroName(target.side))} nhận ${amount} sát thương.` });
+    log(state, { t: 'damage', hero: target.side, amount, text: `${heroTitle(state, target.side)} nhận ${amount} sát thương.` });
     if (target.side !== source) state[source].stats.damageDealt += amount;
   } else {
     const found = findMinion(state, target.iid);
@@ -272,7 +282,7 @@ function healHero(state: MatchState, side: Side, amount: number, why?: string): 
   if (healed <= 0) return;
   s.hp += healed;
   s.stats.healed += healed;
-  log(state, { t: 'heal', hero: side, amount: healed, text: `${why ? `${why}: ` : ''}${heroName(side)} hồi ${healed} máu.` });
+  log(state, { t: 'heal', hero: side, amount: healed, text: `${why ? `${why}: ${heroName(state, side)}` : heroTitle(state, side)} hồi ${healed} máu.` });
 }
 function healMinion(state: MatchState, owner: Side, m: Minion, amount: number): void {
   const healed = Math.max(0, Math.min(amount, m.maxHealth - m.health));
@@ -303,7 +313,7 @@ function placeMinion(state: MatchState, side: Side, minion: Minion, text: string
 function summon(state: MatchState, side: Side, cardId: string, level: number): Minion | null {
   if (state[side].board.length >= RULES.boardMax) return null;
   const minion = makeMinion(state, { iid: state.nextIid++, cardId, level });
-  return placeMinion(state, side, minion, `${sideName(side)} triệu hồi ${cardDef(cardId).name} ${minion.attack}/${minion.health}.`);
+  return placeMinion(state, side, minion, `${sideName(state, side)} triệu hồi ${cardDef(cardId).name} ${minion.attack}/${minion.health}.`);
 }
 interface EffectContext { self?: Minion; chosen: TargetRef | null; trigger: TargetRef | null; /** Level bonus: every number of a spell. */ bonus: number; /** Spell power: damage only. */ spellDamage: number; combo: boolean }
 function conditionMet(state: MatchState, side: Side, condition: Condition | undefined, ctx: EffectContext): boolean {
@@ -422,7 +432,7 @@ function runEffects(state: MatchState, side: Side, effects: Effect[] | undefined
           const ready = t.keywords.includes('rush') || t.keywords.includes('charge');
           const copy: Minion = { iid: state.nextIid++, cardId: t.cardId, level: t.level, attack: t.attack, health: t.health, maxHealth: t.maxHealth, keywords: [...t.keywords], silenced: t.silenced,
             shield: t.shield, frozen: false, stealth: t.stealth, attacksLeft: ready ? (t.keywords.includes('windfury') ? 2 : 1) : 0, summonedTurn: state.turn, position: 'attack', canSwitch: false };
-          placeMinion(state, side, copy, `${sideName(side)} tạo bản sao ${cardDef(t.cardId).name} ${copy.attack}/${copy.health}.`);
+          placeMinion(state, side, copy, `${sideName(state, side)} tạo bản sao ${cardDef(t.cardId).name} ${copy.attack}/${copy.health}.`);
         }
         break;
       case 'transform':
@@ -473,7 +483,7 @@ function runEffects(state: MatchState, side: Side, effects: Effect[] | undefined
       case 'gainMana': {
         const s = state[side];
         s.mana += effect.n;
-        log(state, { t: 'mana', side, amount: effect.n, text: `${sideName(side)} được +${effect.n} mana trong lượt này.` });
+        log(state, { t: 'mana', side, amount: effect.n, text: `${sideName(state, side)} được +${effect.n} mana trong lượt này.` });
         break;
       }
       default: break;
@@ -490,7 +500,7 @@ function resolveDeaths(state: MatchState): void {
     for (const { minion, side } of dead) {
       state[side].board = state[side].board.filter(m => m.iid !== minion.iid);
       state[other(side)].stats.kills += 1;
-      log(state, { t: 'death', side, iids: [minion.iid], cardId: minion.cardId, text: `${cardDef(minion.cardId).name} ${side === 'player' ? 'của bạn' : 'của AI'} đã chết.` });
+      log(state, { t: 'death', side, iids: [minion.iid], cardId: minion.cardId, text: `${cardDef(minion.cardId).name} ${ownerName(state, side)} đã chết.` });
     }
     for (const { minion, side } of dead) {
       if (minion.silenced) continue;
@@ -521,7 +531,7 @@ function fireTrap(state: MatchState, owner: Side, trigger: TrapTrigger, triggerR
   if (!trapCard) return false;
   const def = cardDef(trapCard.cardId);
   s.stats.trapsFired += 1;
-  log(state, { t: 'trap', side: owner, cardId: def.id, ...(triggerRef?.kind === 'minion' ? { iids: [triggerRef.iid] } : {}), text: `${sideName(owner)} lật bẫy ${def.name}!` });
+  log(state, { t: 'trap', side: owner, cardId: def.id, ...(triggerRef?.kind === 'minion' ? { iids: [triggerRef.iid] } : {}), text: `${sideName(state, owner)} lật bẫy ${def.name}!` });
   runEffects(state, owner, def.effects, { chosen: null, trigger: triggerRef, bonus: spellBonus(trapCard.level, def.rarity), spellDamage: 0, combo: false });
   resolveDeaths(state);
   checkEnd(state);
@@ -560,19 +570,19 @@ function playCard(state: MatchState, side: Side, handIndex: number, targetId?: s
   if (def.type === 'trap') {
     const trap: TrapInstance = { iid: card.iid, cardId: card.cardId, level: card.level, setTurn: state.turn };
     s.traps.push(trap);
-    // The opponent must not learn which trap was set: only the owner's own log names it.
-    log(state, { t: 'set', side, iids: [trap.iid], ...(side === 'player' ? { cardId: card.cardId } : {}), text: side === 'player' ? `Bạn úp bẫy ${def.name}.` : 'AI úp một lá bẫy.' });
+    // The opponent must not learn which trap was set: only the owner's own log names it (PvP: the service redacts it per viewer).
+    log(state, { t: 'set', side, iids: [trap.iid], ...(side === 'player' || state.pvp ? { cardId: card.cardId } : {}), text: side === 'player' && !state.pvp ? `Bạn úp bẫy ${def.name}.` : `${sideName(state, side)} úp một lá bẫy.` });
     s.playedThisTurn += 1;
     return;
   }
-  log(state, { t: 'play', side, cardId: card.cardId, text: `${sideName(side)} chơi ${def.name}${chosen ? ` lên ${describeTarget(state, chosen)}` : ''}${def.type === 'minion' && position === 'defense' ? ' ở thế thủ' : ''}.` });
+  log(state, { t: 'play', side, cardId: card.cardId, amount: cost, text: `${sideName(state, side)} chơi ${def.name}${chosen ? ` lên ${describeTarget(state, chosen)}` : ''}${def.type === 'minion' && position === 'defense' ? ' ở thế thủ' : ''}.` });
   if (def.type === 'minion') {
     const minion = makeMinion(state, card, positionForLane(chosenSlot!.lane));
     minion.slotId = chosenSlot!.id;
     s.board.push(minion);
     s.stats.minionsPlayed += 1;
     if (minion.keywords.includes('taunt')) s.stats.tauntsPlayed += 1;
-    log(state, { t: 'summon', side, iids: [minion.iid], cardId: card.cardId, attack: minion.attack, health: minion.health, position: minion.position, slotId: minion.slotId, text: `${def.name} ${minion.attack}/${minion.health} vào sân ${side === 'player' ? 'của bạn' : 'AI'} (${POSITION_VI[position]}).` });
+    log(state, { t: 'summon', side, iids: [minion.iid], cardId: card.cardId, attack: minion.attack, health: minion.health, position: minion.position, slotId: minion.slotId, text: `${def.name} ${minion.attack}/${minion.health} vào sân ${state.pvp ? ownerName(state, side) : side === 'player' ? 'của bạn' : 'AI'} (${POSITION_VI[minion.position]}).` });
     runEffects(state, side, def.effects, { self: minion, chosen, trigger: null, bonus: 0, spellDamage: 0, combo });
     s.playedThisTurn += 1;
     resolveDeaths(state);
@@ -589,7 +599,7 @@ function playCard(state: MatchState, side: Side, handIndex: number, targetId?: s
   checkEnd(state);
 }
 function describeTarget(state: MatchState, ref: TargetRef): string {
-  if (ref.kind === 'hero') return heroName(ref.side);
+  if (ref.kind === 'hero') return heroName(state, ref.side);
   const found = findMinion(state, ref.iid);
   return found ? cardDef(found.minion.cardId).name : 'mục tiêu';
 }
@@ -603,7 +613,7 @@ function sellMinion(state: MatchState, side: Side, iid: number): void {
   s.board.splice(index, 1);
   s.mana += refund;
   s.phase = 'main';
-  log(state, { t: 'sell', side, iids: [iid], cardId: minion.cardId, amount: refund, text: `${def.name} duoc ban, nhan ${refund} mana.` });
+  log(state, { t: 'sell', side, iids: [iid], cardId: minion.cardId, amount: refund, text: `${sideName(state, side)} bán ${def.name}, nhận ${refund} mana.` });
 }
 function attack(state: MatchState, side: Side, attackerIid: number, targetId: string): void {
   const attacker = state[side].board.find(m => m.iid === attackerIid);
@@ -704,7 +714,7 @@ export function apply(state: MatchState, side: Side, action: Action): void {
     case 'play': playCard(state, side, action.handIndex, action.targetId, action.position ?? 'attack', action.slotId); break;
     case 'attack': attack(state, side, action.attackerIid, action.targetId); break;
     case 'sell': sellMinion(state, side, action.iid); break;
-    case 'position': throw new EngineError('Vi tri sinh vat duoc quyet dinh boi Formation.');
+    case 'position': throw new EngineError('Vị trí sinh vật do Formation quyết định.');
     case 'endTurn': endTurn(state); break;
     default: throw new EngineError('Hành động không hợp lệ.');
   }

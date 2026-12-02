@@ -29,6 +29,7 @@ export const cardsApi = {
   pvpChallenge: (op: Operation, targetUserId: string, deckId?: string, formation?: import('./types').FormationSnapshot) => apiRequest<{ id: string; status: string; expiresAt: string }>(`${base}/pvp/challenges`, { method: 'POST', body: { ...op, targetUserId, ...(deckId ? { deckId } : {}), ...(formation ? { formation } : {}) } }),
   pvpAccept: (challengeId: string, op: Operation, deckId?: string, formation?: import('./types').FormationSnapshot) => apiRequest<{ matchId: string }>(`${base}/pvp/challenges/${encodeURIComponent(challengeId)}/accept`, { method: 'POST', body: { ...op, ...(deckId ? { deckId } : {}), ...(formation ? { formation } : {}) } }),
   pvpDecline: (challengeId: string, op: Operation) => apiRequest<{ ok: true }>(`${base}/pvp/challenges/${encodeURIComponent(challengeId)}/decline`, { method: 'POST', body: op }),
-  pvpMatch: (matchId: string, signal?: AbortSignal) => apiRequest<PvpMatchView>(`${base}/pvp/${encodeURIComponent(matchId)}`, { signal, timeoutMs: 15_000 }),
+  /** `since`: the revision on screen; the response then only carries the events of later revisions. */
+  pvpMatch: (matchId: string, since?: number, signal?: AbortSignal) => apiRequest<PvpMatchView>(`${base}/pvp/${encodeURIComponent(matchId)}${since !== undefined ? `?since=${since}` : ''}`, { signal, timeoutMs: 15_000 }),
   pvpAction: (matchId: string, op: Operation, action: Action) => apiRequest<PvpMatchView>(`${base}/pvp/${encodeURIComponent(matchId)}/action`, { method: 'POST', body: { ...op, action }, timeoutMs: 20_000 }),
 };
