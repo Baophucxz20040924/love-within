@@ -81,6 +81,8 @@ export const env = {
   ops: {
     /** Explicit opt-in only. Empty disables production metrics; never trust forwarded loopback. */
     metricsToken: optional('OPS_METRICS_TOKEN', ''),
+    /** Explicit opt-in only. Empty hides every /api/ops route: without a key they all answer 404. */
+    opsApiKey: optional('OPS_API_KEY', ''),
     memWarnMb: asInt(optional('MEM_WARN_MB', '1500'), 'MEM_WARN_MB'),
   },
 
@@ -135,4 +137,11 @@ function assertJwtSecrets(): void {
 assertJwtSecrets();
 if (env.ops.metricsToken && (env.ops.metricsToken.length < 32 || env.ops.metricsToken.length > 512 || /\s/.test(env.ops.metricsToken))) {
   throw new Error('OPS_METRICS_TOKEN must be an explicitly configured 32–512 character token without whitespace');
+}
+if (env.ops.opsApiKey && (env.ops.opsApiKey.length > 512 || /\s/.test(env.ops.opsApiKey))) {
+  throw new Error('OPS_API_KEY must be a token of at most 512 characters without whitespace');
+}
+/** The key hands out Ember and wipes card collections for any account, so a short one is only safe off the internet. */
+if (isProd && env.ops.opsApiKey && env.ops.opsApiKey.length < 32) {
+  console.warn('[WARN] OPS_API_KEY is shorter than 32 characters; the /api/ops tools are guessable in production');
 }

@@ -194,3 +194,8 @@ export const pushTestLimiter = make(60 * 60_000, 5, 'Bạn đã gửi thử 5 l�
 
 /** Turning push on (saving a device): 30 / hour per user. */
 export const pushSubscribeLimiter = make(60 * 60_000, 30, 'Thao tác quá nhanh, thử lại sau.', true);
+
+// ── Operator tools ──
+
+/** /api/ops has no session, so the API key is the only secret: 20 attempts / 15 min per IP caps guessing. */
+export const opsKeyLimiter = make(15 * 60_000, 20, 'Quá nhiều yêu cầu, vui lòng thử lại sau.', false);

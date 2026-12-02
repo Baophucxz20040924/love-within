@@ -42,6 +42,7 @@ import { friendOutingRouter } from './routes/friendOuting.routes.js';
 import { registerFriendOutingNotifications } from './services/friendOutingNotifications.js';
 import { realtimeRouter } from './routes/realtime.routes.js';
 import { adminRouter } from './routes/admin.routes.js';
+import { opsRouter } from './routes/ops.routes.js';
 import { coupleNotificationsRouter } from './routes/coupleNotifications.routes.js';
 import { scamGameRouter } from './routes/scamGame.routes.js';
 import { cardGameRouter } from './routes/cardGame.routes.js';
@@ -77,6 +78,7 @@ export function createApp(): Express {
   app.use('/api', healthRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/ops', opsRouter);
   app.use('/api/notifications', coupleNotificationsRouter);
   app.use('/api/realtime', realtimeRouter);
   app.use('/api/privacy-lock', privacyLockRouter);

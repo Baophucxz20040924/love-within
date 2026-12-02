@@ -30,3 +30,24 @@ export const requireMetricsAccess: RequestHandler = (req, res, next) => {
   }
   next();
 };
+
+/** Compare without leaking how much of the secret matched. */
+function sameSecret(supplied: string, expected: string): boolean {
+  return expected.length > 0 && supplied.length > 0 && supplied.length <= 512 && timingSafeEqual(
+    createHash('sha256').update(supplied).digest(),
+    createHash('sha256').update(expected).digest(),
+  );
+}
+
+/**
+ * Operator tools (/api/ops): `X-Api-Key` must match OPS_API_KEY. A missing key, a wrong key and an
+ * unconfigured server all answer the same 404, so the route stays invisible to anyone who does not hold it.
+ */
+export const requireOpsKey: RequestHandler = (req, res, next) => {
+  const header = req.headers['x-api-key'];
+  if (!sameSecret(typeof header === 'string' ? header : '', env.ops.opsApiKey)) {
+    fail(res, 404, 'NOT_FOUND', 'Not found');
+    return;
+  }
+  next();
+};

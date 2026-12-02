@@ -29,6 +29,20 @@ export const cardGamePvpRepository = {
       CardGameMatch.updateMany({ ...mine, status: 'active', ruleVersion: RULE_VERSION, expiresAt: { $lte: now } }, timeout(endedAt)),
     ]);
   },
+  /**
+   * Close every open duel one player is in, whatever its deadline: the operator reset wipes the deck and collection
+   * behind them, so no duel can finish fairly. Same shape as a rule change — closed, no winner — and it frees the
+   * unique active-seat index so the player can be challenged again.
+   */
+  async closeAllFor(actor: string, now: Date): Promise<number> {
+    const endedAt = now.toISOString();
+    const [pending, active] = await Promise.all([
+      CardGameMatch.updateMany({ participants: actor, status: 'pending' }, { $set: { status: 'closed', offeredDeck: null }, $inc: { revision: 1 } }),
+      CardGameMatch.updateMany({ participants: actor, status: 'active' },
+        { $set: { status: 'closed', 'state.status': 'expired', 'state.endedAt': endedAt, 'state.endReason': 'idle' }, $inc: { revision: 1 } }),
+    ]);
+    return pending.modifiedCount + active.modifiedCount;
+  },
   get(id: string, actor: string) {
     return CardGameMatch.findOne({ _id: id, participants: actor, ruleVersion: RULE_VERSION }).lean<Duel>().exec();
   },
