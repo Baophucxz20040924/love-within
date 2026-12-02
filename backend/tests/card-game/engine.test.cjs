@@ -131,11 +131,15 @@ test('level scaling: rarer cards gain more per level; spells with numbers grow e
   same(rules.minionBonus(2, 'rare'), { attack: 4, health: 6 });
   same(rules.minionBonus(2, 'epic'), { attack: 6, health: 8 });
   same(rules.minionBonus(2, 'legendary'), { attack: 8, health: 10 });
-  same(rules.minionBonus(9, 'common'), { attack: 8, health: 16 }, 'capped at +8');
-  for (const r of ['common', 'rare', 'epic', 'legendary']) assert.equal(rules.LEVEL_BONUS.spell[r], rules.LEVEL_BONUS.minion[r].health, `${r}: spell numbers grow like minion health`);
-  same([0, 1, 2, 5, 8].map(l => rules.spellBonus(l, 'rare')), [0, 3, 6, 15, 24]);
-  const per = rules.LEVEL_BONUS.minion[def('c013').rarity];
-  same(engine.minionStats(def('c013'), 4), { attack: atk('c013') + 4 * per.attack, health: hp('c013') + 4 * per.health });
+  same(rules.minionBonus(9, 'common'), { attack: 14, health: 24 }, 'capped at +8 with the high-level spike');
+  for (const r of ['common', 'rare', 'epic', 'legendary']) same(rules.LEVEL_BONUS.spell[r], rules.LEVEL_BONUS.minion[r].health, `${r}: spell numbers grow like minion health`);
+  same([0, 1, 2, 5, 6, 7, 8].map(l => rules.spellBonus(l, 'rare')), [0, 3, 6, 15, 18, 26, 34]);
+  same(rules.minionBonus(7, 'common'), { attack: 10, health: 18 }, 'common gets +4/+6 at +7');
+  same(rules.minionBonus(8, 'rare'), { attack: 24, health: 34 }, 'rare gets +6/+8 at +7 and +8');
+  same(rules.minionBonus(8, 'epic'), { attack: 34, health: 44 }, 'epic gets +8/+10 at +7 and +8');
+  same(rules.minionBonus(8, 'legendary'), { attack: 44, health: 54 }, 'legendary gets +10/+12 at +7 and +8');
+  const per = rules.minionBonus(4, def('c013').rarity);
+  same(engine.minionStats(def('c013'), 4), { attack: atk('c013') + per.attack, health: hp('c013') + per.health });
   // every collectible card has exactly one way to grow
   const kinds = { stats: 0, numbers: 0, cost: 0 };
   for (const card of cards.COLLECTIBLE_CARDS) kinds[rules.upgradeKind(card)]++;

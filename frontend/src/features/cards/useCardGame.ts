@@ -9,7 +9,7 @@ import type { CardDef, Catalog, PlayerView, WriteResult } from './types';
 
 const CATALOG_STORAGE = 'lw.cards.catalog';
 /** Bump when the catalog shape changes so an older cached copy is never used as placeholder. */
-const CATALOG_SHAPE = 7;
+const CATALOG_SHAPE = 8;
 function storedCatalog(): Catalog | undefined {
   try {
     const raw = localStorage.getItem(CATALOG_STORAGE);

@@ -53,7 +53,7 @@ export interface Catalog {
   /** Server copy of the level bonus table; presentation.ts mirrors it and checks the two match in dev builds. */
   levelBonus: LevelBonus;
 }
-export interface LevelBonus { minion: Record<Rarity, { attack: number; health: number }>; spell: Record<Rarity, number>; cheaperAt: number[] }
+export interface LevelBonus { minion: Record<Rarity, { attack: number[]; health: number[] }>; spell: Record<Rarity, number[]>; cheaperAt: number[] }
 
 /** Every copy has its own level: `byLevel[l]` = copies you own at +l (length maxLevel + 1); `copies` = their sum. */
 export interface CollectionEntry { copies: number; byLevel: number[] }

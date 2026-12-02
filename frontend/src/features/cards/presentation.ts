@@ -50,22 +50,30 @@ export const RULE_TERMS: { match: RegExp; label: string; help: string }[] = [
 ];
 
 /**
- * Mirrors backend config/cardGame/rules.ts. Rarer cards gain more per level. Spells and traps with scalable effects
- * gain an effect bonus. Other spells and traps get cheaper at +5. useCatalog() checks the table against catalog.levelBonus.
+ * Mirrors backend config/cardGame/rules.ts. Levels +7 and +8 have larger rarity-scaled gains. Spells and traps with
+ * scalable effects follow the health gain table. Other spells and traps get cheaper at +5.
  */
 export const MAX_LEVEL = 8;
 export const LEVEL_BONUS: LevelBonus = {
-  minion: { common: { attack: 1, health: 2 }, rare: { attack: 2, health: 3 }, epic: { attack: 3, health: 4 }, legendary: { attack: 4, health: 5 } },
-  spell: { common: 2, rare: 3, epic: 4, legendary: 5 },
+  minion: {
+    common: { attack: [1, 1, 1, 1, 1, 1, 4, 4], health: [2, 2, 2, 2, 2, 2, 6, 6] },
+    rare: { attack: [2, 2, 2, 2, 2, 2, 6, 6], health: [3, 3, 3, 3, 3, 3, 8, 8] },
+    epic: { attack: [3, 3, 3, 3, 3, 3, 8, 8], health: [4, 4, 4, 4, 4, 4, 10, 10] },
+    legendary: { attack: [4, 4, 4, 4, 4, 4, 10, 10], health: [5, 5, 5, 5, 5, 5, 12, 12] },
+  },
+  spell: { common: [2, 2, 2, 2, 2, 2, 6, 6], rare: [3, 3, 3, 3, 3, 3, 8, 8], epic: [4, 4, 4, 4, 4, 4, 10, 10], legendary: [5, 5, 5, 5, 5, 5, 12, 12] },
   cheaperAt: [5],
 };
 const clampLevel = (level: number) => Math.max(0, Math.min(MAX_LEVEL, Math.floor(level)));
+function cumulative(level: number, gains: readonly number[]): number {
+  return gains.slice(0, clampLevel(level)).reduce((total, gain) => total + gain, 0);
+}
 export function minionBonus(level: number, rarity: Rarity): { attack: number; health: number } {
-  const l = clampLevel(level), per = LEVEL_BONUS.minion[rarity];
-  return { attack: l * per.attack, health: l * per.health };
+  const gains = LEVEL_BONUS.minion[rarity];
+  return { attack: cumulative(level, gains.attack), health: cumulative(level, gains.health) };
 }
 export function spellBonus(level: number, rarity: Rarity): number {
-  return clampLevel(level) * LEVEL_BONUS.spell[rarity];
+  return cumulative(level, LEVEL_BONUS.spell[rarity]);
 }
 export type UpgradeKind = 'stats' | 'numbers' | 'cost';
 const NUMBER_EFFECT_LABEL: Partial<Record<Effect['k'], string>> = {
@@ -96,8 +104,16 @@ export const plusLevel = (level: number) => `+${level}`;
 /** What leveling gives this card, as a short sentence: "Mỗi cấp +1 công / +2 máu", "Rẻ hơn 1 mana ở +5". */
 export function levelPerk(def: CardDef): string {
   const kind = upgradeKind(def);
-  if (kind === 'stats') { const per = LEVEL_BONUS.minion[def.rarity]; return `Mỗi cấp +${per.attack} công / +${per.health} máu`; }
-  if (kind === 'numbers') return `Mỗi cấp +${LEVEL_BONUS.spell[def.rarity]} vào ${boostedNumbers(def)}`;
+  if (kind === 'stats') {
+    const per = LEVEL_BONUS.minion[def.rarity];
+    const early = `+${per.attack[0]} công / +${per.health[0]} máu`;
+    const late = `+${per.attack[6]} công / +${per.health[6]} máu`;
+    return `Cấp +1–+6: ${early} mỗi cấp · Cấp +7–+8: ${late} mỗi cấp`;
+  }
+  if (kind === 'numbers') {
+    const per = LEVEL_BONUS.spell[def.rarity];
+    return `Cấp +1–+6: +${per[0]} · Cấp +7–+8: +${per[6]} vào ${boostedNumbers(def)}`;
+  }
   return `Rẻ hơn 1 mana ở ${LEVEL_BONUS.cheaperAt.map(plusLevel).join(' và ')}`;
 }
 /** Stats, effect bonus or mana at a given level. */

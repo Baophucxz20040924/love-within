@@ -7,8 +7,9 @@ import type { CardDef, Rarity } from './cards.js';
  * best level you own, and decks hold at most 4 epic + 2 legendary cards. v7: unbounded mana pool with threshold bonuses.
  * v8: balance pass uses a 1-10 mana range, with only the two top legendary minions at 10 mana.
  * v9: new mana thresholds, sequential attack-position combat, and revised Lao, Xông, Hút máu and Độc.
+ * v10: upgrade gains spike at +7 and +8 while levels +0 through +6 keep their v9 values.
  */
-export const RULE_VERSION = 9;
+export const RULE_VERSION = 10;
 /** Every attack/health/damage number is a multiple of this; upgrades add small flat amounts on top. */
 export const STAT_SCALE = 10;
 
@@ -48,29 +49,37 @@ export const DIFFICULTY_INFO: Record<Difficulty, { label: string; description: s
 };
 
 /**
- * FIFA-Online-style growth: every level adds a small flat amount on top of base stats that are in tens, and rarer
- * cards gain more per level (owner request). Mirrored in frontend/src/features/cards/presentation.ts (LEVEL_BONUS);
- * the client compares its copy with `catalog.levelBonus` in dev builds.
+ * Upgrade gains are explicit per-level deltas. Levels +1 through +6 retain the established progression. The two
+ * highest-risk attempts, +6 -> +7 and +7 -> +8, grant a larger rarity-scaled delta. Mirrored in
+ * frontend/src/features/cards/presentation.ts (LEVEL_BONUS). The client compares its copy with `catalog.levelBonus`.
  */
 export const LEVEL_BONUS = {
-  /** Minions: attack / health added per level. */
-  minion: { common: { attack: 1, health: 2 }, rare: { attack: 2, health: 3 }, epic: { attack: 3, health: 4 }, legendary: { attack: 4, health: 5 } },
+  /** Minions: attack / health deltas for levels +1 through +8. */
+  minion: {
+    common: { attack: [1, 1, 1, 1, 1, 1, 4, 4], health: [2, 2, 2, 2, 2, 2, 6, 6] },
+    rare: { attack: [2, 2, 2, 2, 2, 2, 6, 6], health: [3, 3, 3, 3, 3, 3, 8, 8] },
+    epic: { attack: [3, 3, 3, 3, 3, 3, 8, 8], health: [4, 4, 4, 4, 4, 4, 10, 10] },
+    legendary: { attack: [4, 4, 4, 4, 4, 4, 10, 10], health: [5, 5, 5, 5, 5, 5, 12, 12] },
+  },
   /**
    * Spells and traps with numbers (damage, heal, buff or debuff, random damage): added to every number per level.
-   * Same as minion health growth of that rarity, so removal keeps pace with upgraded bodies. Spell power is separate.
+   * These follow the minion health deltas of the same rarity, so removal keeps pace with upgraded bodies.
    */
-  spell: { common: 2, rare: 3, epic: 4, legendary: 5 },
+  spell: { common: [2, 2, 2, 2, 2, 2, 6, 6], rare: [3, 3, 3, 3, 3, 3, 8, 8], epic: [4, 4, 4, 4, 4, 4, 10, 10], legendary: [5, 5, 5, 5, 5, 5, 12, 12] },
   /** Spells and traps without numbers (freeze, silence, destroy, transform, summon, draw, shield…): mana -1 at +5, never below 0. */
   cheaperAt: [5],
-} as const satisfies { minion: Record<Rarity, { attack: number; health: number }>; spell: Record<Rarity, number>; cheaperAt: readonly number[] };
+} as const satisfies { minion: Record<Rarity, { attack: readonly number[]; health: readonly number[] }>; spell: Record<Rarity, readonly number[]>; cheaperAt: readonly number[] };
 
 const clampLevel = (level: number) => Math.max(0, Math.min(RULES.maxLevel, Math.floor(level)));
+function cumulative(level: number, gains: readonly number[]): number {
+  return gains.slice(0, clampLevel(level)).reduce((total, gain) => total + gain, 0);
+}
 export function minionBonus(level: number, rarity: Rarity): { attack: number; health: number } {
-  const l = clampLevel(level), per = LEVEL_BONUS.minion[rarity];
-  return { attack: l * per.attack, health: l * per.health };
+  const gains = LEVEL_BONUS.minion[rarity];
+  return { attack: cumulative(level, gains.attack), health: cumulative(level, gains.health) };
 }
 export function spellBonus(level: number, rarity: Rarity): number {
-  return clampLevel(level) * LEVEL_BONUS.spell[rarity];
+  return cumulative(level, LEVEL_BONUS.spell[rarity]);
 }
 /** How a card grows: minions get stats, spells/traps with numbers get bigger numbers, every other spell/trap gets cheaper. */
 export type UpgradeKind = 'stats' | 'numbers' | 'cost';
