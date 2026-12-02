@@ -124,7 +124,7 @@ function Onboarding({ catalog, onDone }: { catalog: Catalog; onDone: () => void 
       <h2>Trò chơi đấu bài của Dark Within</h2>
       <p>Thu thập lá bài, dựng bộ 20 lá rồi đấu theo lượt với AI. Thắng để nhận Ember, mua pack, nâng cấp lá bài. Không có nạp tiền.</p>
       <ol className="cards-howto">
-        <li><span className="cards-howto__n">1</span><strong>Đấu theo luật Yu-Gi-Oh</strong>Hạ tướng địch từ {catalog.rules.heroHp} máu về 0. Chỉ đánh thẳng tướng khi sân địch trống; sinh vật có thế công và thế thủ; bẫy úp sấp chờ địch.</li>
+        <li><span className="cards-howto__n">1</span><strong>Đấu theo đội hình</strong>Hạ tướng địch từ {catalog.rules.heroHp} máu về 0. Hàng thủ bảo vệ hàng công và tướng. Sinh vật có Xông có thể đánh thẳng tướng, còn Lao có thể đánh vào cả hai hàng.</li>
         <li><span className="cards-howto__n">2</span><strong>Nhận Ember</strong>Thắng, điểm danh và nhiệm vụ ngày đều cho {EMBER}. Từ {Math.min(...catalog.packs.map(x => x.price))} {EMBER} một pack 5 lá, có pack riêng cho từng phe.</li>
         <li><span className="cards-howto__n">3</span><strong>Ép thẻ kiểu FIFA</strong>Ghép thẻ chính với 1 thẻ +0 cùng tên để lên 1 cấp, tới +{catalog.rules.maxLevel}. Lá càng hiếm, mỗi cấp càng mạnh thêm. Hụt thì mất thẻ +0 và thẻ chính có thể rớt cấp; tỉ lệ không công khai.</li>
       </ol>
@@ -156,7 +156,6 @@ function BattleCard({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
     finally { setBusy(false); }
   }
   const info = catalog.difficulties[difficulty];
-  const wins = p.daily.fullRewardWins;
   return (
     <section className="card cards-battle">
       {active ? <>
@@ -186,7 +185,7 @@ function BattleCard({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
         </section>
         <dl className="cards-kv">
           <div><dt>Thắng</dt><dd>+{Math.round(catalog.rewards.winBase * info.rewardMultiplier)} {EMBER}{!p.stats.firstWin[difficulty] && <> · lần đầu +{catalog.rewards.firstWinPerDifficulty}</>}</dd></div>
-          <div><dt>Hôm nay</dt><dd>{wins}/{catalog.rewards.fullRewardWinsPerDay} trận thắng thưởng đủ{wins >= catalog.rewards.fullRewardWinsPerDay ? ` · từ giờ +${catalog.rewards.winReduced}` : ''}</dd></div>
+          <div><dt>Thua / hòa</dt><dd>+{catalog.rewards.loss} {EMBER} · không giới hạn số trận</dd></div>
           <div><dt>Bộ bài</dt><dd>{deck ? <>{deck.name} {deckOk ? <span className="chip chip--success">Sẵn sàng</span> : <Link to={`/friends/cards/decks/${deck.id}`} className="chip chip--warning">Cần sửa</Link>}</> : <Link to="/friends/cards/decks">Chọn bộ bài</Link>}</dd></div>
         </dl>
         <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy || !deckOk} onClick={start}>
@@ -233,7 +232,7 @@ function DailyCard({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
           </li>
         ))}
       </ul>
-      <p className="text-sm text-muted">Nhiệm vụ chỉ tính các trận chơi hết (không bỏ cuộc). Thua cũng được +{catalog.rewards.loss} {EMBER} cho {catalog.rewards.lossRewardsPerDay} trận đầu mỗi ngày.</p>
+      <p className="text-sm text-muted">Nhận thưởng xong sẽ có ngay nhiệm vụ mới, làm bao nhiêu nhận bấy nhiêu. Nhiệm vụ trận đấu chỉ tính các trận chơi hết (không bỏ cuộc).</p>
     </section>
   );
 }

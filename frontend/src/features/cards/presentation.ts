@@ -1,4 +1,4 @@
-import type { CardDef, Catalog, CollectionEntry, Difficulty, Keyword, LevelBonus, Rarity, Theme } from './types';
+import type { CardDef, Catalog, CollectionEntry, Difficulty, Effect, Keyword, LevelBonus, Rarity, Theme } from './types';
 
 export const RARITY_LABEL: Record<Rarity, string> = { common: 'Thường', rare: 'Hiếm', epic: 'Sử thi', legendary: 'Huyền thoại' };
 export const RARITY_ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
@@ -6,12 +6,12 @@ export const THEME_ORDER: Theme[] = ['harbor', 'alley', 'lantern', 'ember', 'mis
 export const THEME_LABEL: Record<Theme, string> = { harbor: 'Bến tàu', alley: 'Hẻm tối', lantern: 'Đèn lồng', ember: 'Than hồng', mist: 'Sương mù' };
 export const KEYWORD_LABEL: Partial<Record<Keyword, string>> = { rush: 'Xông', charge: 'Lao', lifesteal: 'Hút máu', shield: 'Khiên', poison: 'Độc', stealth: 'Ẩn thân', windfury: 'Song kích', spellPower: 'Phép mạnh' };
 export const KEYWORD_HELP: Partial<Record<Keyword, string>> = {
-  rush: 'Đánh ngay lượt vào sân, nhưng chỉ đánh sinh vật.',
-  charge: 'Đánh ngay lượt vào sân, kể cả tướng.',
-  lifesteal: 'Gây bao nhiêu sát thương thì hồi cho tướng của bạn bấy nhiêu.',
+  rush: 'Có thể đánh ngay lượt vào sân. Có thể chọn tướng hoặc sinh vật ở hàng thủ. Khi hàng thủ hết mục tiêu, có thể chọn cả hàng công.',
+  charge: 'Có thể đánh sinh vật ở cả hai hàng từ lượt sau khi vào sân. Từ khóa này chỉ cho phép chọn sinh vật.',
+  lifesteal: 'Hồi cho tướng của bạn 70% sát thương thực tế từ đòn đánh, làm tròn xuống.',
   shield: 'Chặn toàn bộ sát thương của một lần bị đánh.',
-  poison: 'Sinh vật bị lá này gây sát thương sẽ chết.',
-  stealth: 'Không thể bị chọn làm mục tiêu cho đến khi tấn công.',
+  poison: 'Đòn đánh gây sát thương đặt 1 cộng dồn Độc lên mục tiêu. Mỗi cộng dồn gây 5 sát thương đầu lượt của bên nhiễm. Độc do sinh vật gây ra mất khi sinh vật đó rời sân.',
+  stealth: 'Không thể bị chọn làm mục tiêu khi còn Ẩn thân. Thông thường, Ẩn thân mất sau khi tấn công.',
   windfury: 'Có thể tấn công hai lần mỗi lượt.',
   spellPower: 'Mỗi lá Phép mạnh của bạn trên sân cộng +10 sát thương cho phép bạn dùng.',
 };
@@ -20,15 +20,28 @@ export const KEYWORD_BADGE: Partial<Record<Keyword, string>> = { rush: '»', cha
 export function visibleKeywords(keywords: Keyword[] | undefined): Keyword[] {
   return (keywords ?? []).filter(keyword => keyword !== 'taunt');
 }
+export function cardKeywords(def: CardDef): Keyword[] {
+  const effects = [...(def.effects ?? []), ...(def.onDeath ?? []), ...(def.onTurnEnd ?? []), ...(def.onTurnStart ?? [])];
+  const granted = new Set<Keyword>(def.keywords);
+  for (const effect of effects) {
+    if (effect.k === 'grant') granted.add(effect.keyword);
+    if (effect.k === 'shield') granted.add('shield');
+  }
+  return visibleKeywords([...granted]);
+}
 export function cardText(def: Pick<CardDef, 'text'>): string {
   return def.text.replace(/Chắn\.?\s*/gu, '').replace(/\s{2,}/g, ' ').trim();
+}
+export function keywordHelpText(keywords: Keyword[]): string {
+  return keywords.map(keyword => `${KEYWORD_LABEL[keyword]}. ${KEYWORD_HELP[keyword]}`).join(' ');
 }
 export const DIFFICULTY_ICON: Record<Difficulty, string> = { easy: '🌙', normal: '⚓', hard: '🔥' };
 export const EMBER = '🔥';
 /** Rule words used in card text that deserve a one-line explanation in the detail sheet. */
 export const RULE_TERMS: { match: RegExp; label: string; help: string }[] = [
   { match: /Combo/, label: 'Combo', help: 'Chỉ có hiệu lực nếu lượt này bạn đã chơi một lá khác trước đó.' },
-  { match: /Cuối lượt của bạn/, label: 'Cuối lượt', help: 'Kích hoạt khi bạn bấm Kết thúc lượt, trước khi AI đi. Lá bị Im lặng không kích hoạt.' },
+  { match: /Cuối lượt của bạn/, label: 'Cuối lượt', help: 'Kích hoạt khi bạn bấm Kết thúc lượt, trước lượt đối thủ. Lá bị Im lặng không kích hoạt.' },
+  { match: /đầu lượt của bạn/i, label: 'Đầu lượt', help: 'Kích hoạt ở đầu lượt của bạn, trước khi bạn có thể hành động. Lá bị Im lặng không kích hoạt.' },
   { match: /Khi chết/, label: 'Khi chết', help: 'Kích hoạt khi lá này rời sân vì hết máu hoặc bị tiêu diệt.' },
   { match: /mất hết từ khóa/, label: 'Im lặng', help: 'Xóa mọi từ khóa, Khiên, Ẩn thân và tắt hiệu ứng Khi chết / Cuối lượt của mục tiêu.' },
   { match: /chia ngẫu nhiên/, label: 'Chia ngẫu nhiên', help: 'Từng điểm sát thương rơi ngẫu nhiên vào tướng địch hoặc sinh vật địch còn sống.' },
@@ -37,8 +50,8 @@ export const RULE_TERMS: { match: RegExp; label: string; help: string }[] = [
 ];
 
 /**
- * Mirrors backend config/cardGame/rules.ts (v5). Rarer cards gain more per level; spells/traps with numbers grow every
- * number; every other spell/trap gets cheaper. useCatalog() logs an error in dev builds if this drifts from catalog.levelBonus.
+ * Mirrors backend config/cardGame/rules.ts. Rarer cards gain more per level. Spells and traps with scalable effects
+ * gain an effect bonus. Other spells and traps get cheaper. useCatalog() checks the table against catalog.levelBonus.
  */
 export const MAX_LEVEL = 8;
 export const LEVEL_BONUS: LevelBonus = {
@@ -55,10 +68,16 @@ export function spellBonus(level: number, rarity: Rarity): number {
   return clampLevel(level) * LEVEL_BONUS.spell[rarity];
 }
 export type UpgradeKind = 'stats' | 'numbers' | 'cost';
-const NUMBER_EFFECTS: ReadonlySet<string> = new Set(['damage', 'randomDamage', 'heal', 'buff']);
+const NUMBER_EFFECT_LABEL: Partial<Record<Effect['k'], string>> = {
+  damage: 'sát thương', randomDamage: 'sát thương', splitDamage: 'sát thương', timedDamage: 'sát thương mỗi lượt',
+  heal: 'máu hồi', buff: 'mức tăng hoặc giảm chỉ số',
+};
 export function upgradeKind(def: CardDef): UpgradeKind {
   if (def.type === 'minion') return 'stats';
-  return (def.effects ?? []).some(effect => NUMBER_EFFECTS.has(effect.k)) ? 'numbers' : 'cost';
+  return (def.effects ?? []).some(effect => NUMBER_EFFECT_LABEL[effect.k]) ? 'numbers' : 'cost';
+}
+function boostedNumbers(def: CardDef) {
+  return [...new Set((def.effects ?? []).map(effect => NUMBER_EFFECT_LABEL[effect.k]).filter(Boolean))].join(', ');
 }
 export function costReduction(level: number): number {
   return LEVEL_BONUS.cheaperAt.filter(at => clampLevel(level) >= at).length;
@@ -78,14 +97,14 @@ export const plusLevel = (level: number) => `+${level}`;
 export function levelPerk(def: CardDef): string {
   const kind = upgradeKind(def);
   if (kind === 'stats') { const per = LEVEL_BONUS.minion[def.rarity]; return `Mỗi cấp +${per.attack} công / +${per.health} máu`; }
-  if (kind === 'numbers') return `Mỗi cấp +${LEVEL_BONUS.spell[def.rarity]} vào mọi số`;
+  if (kind === 'numbers') return `Mỗi cấp +${LEVEL_BONUS.spell[def.rarity]} vào ${boostedNumbers(def)}`;
   return `Rẻ hơn 1 mana ở ${LEVEL_BONUS.cheaperAt.map(plusLevel).join(' và ')}`;
 }
-/** The card at a level, in a few characters: "22/59", "+6 vào các số", "2 mana". */
+/** Stats, effect bonus or mana at a given level. */
 export function levelSummary(def: CardDef, level: number): string {
   const kind = upgradeKind(def);
   if (kind === 'stats') { const s = scaledStats(def, level); return `${s.attack}/${s.health}`; }
-  if (kind === 'numbers') return level > 0 ? `+${spellBonus(level, def.rarity)} vào các số` : 'số gốc';
+  if (kind === 'numbers') return level > 0 ? `+${spellBonus(level, def.rarity)} vào ${boostedNumbers(def)}` : 'số gốc';
   return `${cardCost(def, level)} mana`;
 }
 

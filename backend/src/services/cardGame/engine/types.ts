@@ -7,6 +7,8 @@ export type MatchStatus = 'active' | 'won' | 'lost' | 'draw' | 'conceded' | 'exp
 export type Position = 'attack' | 'defense';
 
 export interface CardInstance { iid: number; cardId: string; level: number }
+/** One independently removable set of poison stacks. An effect without a source lasts until its target dies. */
+export interface PoisonEffect { stacks: number; sourceIid?: number }
 export interface Minion extends CardInstance {
   attack: number;
   health: number;
@@ -17,11 +19,13 @@ export interface Minion extends CardInstance {
   shield: boolean;
   frozen: boolean;
   stealth: boolean;
+  poisonEffects: PoisonEffect[];
   attacksLeft: number;
+  attacksUsed: number;
   summonedTurn: number;
   /** Formation slot occupied by this creature; omitted only for legacy v6 states. */
   slotId?: string;
-  /** Yu-Gi-Oh battle position. Defense cannot attack and is compared ATK vs health; attack trades and leaks excess damage. */
+  /** Formation determines position. A creature in defense cannot attack. */
   position: Position;
   /** One manual position change per turn, never on the turn the monster was summoned or after attacking. */
   canSwitch: boolean;
@@ -32,8 +36,9 @@ export interface SideStats { spellsPlayed: number; minionsPlayed: number; damage
 export interface SideState {
   hp: number;
   maxHp: number;
-  /** Unbounded, non-negative mana pool. v7 adds mana at turn start and never resets it. */
+  /** Unbounded, non-negative mana pool. Mana carries over to the next turn. */
   mana: number;
+  heroPoisonEffects: PoisonEffect[];
   formation: FormationSnapshot;
   formationActionUsed: boolean;
   phase: 'start' | 'formation' | 'main' | 'end';
@@ -48,9 +53,31 @@ export interface SideState {
   deckName: string;
   stats: SideStats;
 }
-export type LogKind = 'turn' | 'draw' | 'burn' | 'discard' | 'fatigue' | 'play' | 'set' | 'trap' | 'sell' | 'position' | 'attack' | 'cancel' | 'damage' | 'heal' | 'death' | 'summon' | 'transform' | 'buff' | 'grant' | 'silence' | 'swap' | 'freeze' | 'shield' | 'mana' | 'end' | 'info';
+export type LogKind = 'turn' | 'draw' | 'burn' | 'discard' | 'fatigue' | 'play' | 'set' | 'trap' | 'sell' | 'position' | 'attack' | 'cancel' | 'damage' | 'heal' | 'death' | 'summon' | 'transform' | 'buff' | 'grant' | 'silence' | 'swap' | 'freeze' | 'shield' | 'poison' | 'mana' | 'end' | 'info';
 /** Human text is built on the server so the client only highlights the referenced pieces. */
-export interface LogEvent { t: LogKind; text: string; side?: Side; iids?: number[]; hero?: Side; amount?: number; cardId?: string; attack?: number; health?: number; position?: Position; slotId?: string }
+export interface LogEvent {
+  t: LogKind;
+  text: string;
+  side?: Side;
+  iids?: number[];
+  hero?: Side;
+  amount?: number;
+  cardId?: string;
+  attack?: number;
+  health?: number;
+  maxHealth?: number;
+  level?: number;
+  position?: Position;
+  slotId?: string;
+  keyword?: Keyword;
+  keywords?: Keyword[];
+  silenced?: boolean;
+  stealth?: boolean;
+  shield?: boolean;
+  cause?: 'poison' | 'timedDamage';
+  poisonStacks?: number;
+  turnsRemaining?: number;
+}
 export interface MatchState {
   id: string;
   /** Rule set the match was built under. Matches from another rule set are dropped on the next read. */
@@ -72,6 +99,7 @@ export interface MatchState {
   player: SideState;
   ai: SideState;
   log: LogEvent[];
+  timedDamage?: TimedDamage[];
   /**
    * PvP match: log text carries side tokens ({S:player}, {h:ai}, ...) that the PvP service renders per viewer,
    * and draw/set events keep both card identities so the service can show them to their owner only.
@@ -86,6 +114,13 @@ export type Action =
   | { type: 'endTurn' }
   | { type: 'concede' };
 export type TargetRef = { kind: 'minion'; iid: number } | { kind: 'hero'; side: Side };
+export interface TimedDamage {
+  source: Side;
+  owner: Side;
+  target: TargetRef;
+  amount: number;
+  turnsRemaining: number;
+}
 
 export class EngineError extends Error {
   readonly code = 'CARD_ILLEGAL_ACTION';

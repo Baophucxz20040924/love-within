@@ -134,6 +134,7 @@ test('the waiting player receives the opponent turn as events in their own words
   // The actor's own response: the opponent's turn start is announced, the opponent's draw stays hidden.
   const ownDraw = own.events.find(e => e.t === 'draw');
   assert.equal(ownDraw.side, 'ai'); assert.equal(ownDraw.cardId, undefined); assert.equal(ownDraw.text, `${NAMES[waiter.id]} rút 1 lá.`);
+  assert.equal(ownDraw.level, undefined); assert.equal(ownDraw.iids, undefined);
   // The waiting side fetches what it has not seen yet and reads its own draw by name.
   const after = await service.getMatch(user(waiter.id), id, waiter.view.revision);
   assert.deepEqual(after.log.map(entry => entry.revision), [own.revision]);
@@ -141,6 +142,8 @@ test('the waiting player receives the opponent turn as events in their own words
   const draw = events.find(e => e.t === 'draw');
   assert.equal(draw.side, 'player'); assert.ok(draw.cardId); assert.match(draw.text, /^Bạn rút .+\.$/);
   assert.equal(after.player.hand.at(-1).cardId, draw.cardId, 'the named card is the one now in hand');
+  assert.equal(after.player.hand.at(-1).iid, draw.iids[0]);
+  assert.equal(after.player.hand.at(-1).level, draw.level);
   const turn = events.find(e => e.t === 'turn');
   assert.equal(turn.side, 'player'); assert.match(turn.text, /^Lượt 1 của bạn · \d+ mana\.$/);
   assert.equal(after.whoseTurn, 'player');
@@ -194,6 +197,40 @@ test('a lethal attack ends the match as a win and a loss with per-viewer text', 
   assert.equal(loser.status, 'lost');
   assert.equal(loser.log.at(-1).events.find(e => e.t === 'end').text, `Tướng của bạn đã gục. ${NAMES[mover.id]} thắng!`);
   assert.equal(loser.log.at(-1).events.find(e => e.t === 'damage').hero, 'player');
+});
+
+test('a poison hit and its lethal tick survive reload and replay once from either PvP seat', async () => {
+  const { service, user, start, seats, rows } = fixture();
+  const id = await start();
+  const { mover, waiter } = await seats(id);
+  const state = rows.get(id).state;
+  const active = state[state.whoseTurn];
+  const enemy = state[state.whoseTurn === 'ai' ? 'player' : 'ai'];
+  enemy.hp = 8;
+  active.board = [{ iid: 9131, cardId: 'c028', level: 0, attack: 3, health: 10, maxHealth: 10, keywords: ['poison'],
+    shield: false, frozen: false, stealth: false, silenced: false, poisonEffects: [], attacksLeft: 1, summonedTurn: 0, position: 'attack', slotId: 'back-1' }];
+  const op = { operationId: randomUUID(), expectedRevision: mover.view.revision, matchId: id };
+  const attack = { type: 'attack', attackerIid: 9131, targetId: 'h:ai' };
+  const hit = await service.action(user(mover.id), op, attack);
+  assert.equal(hit.ai.poisonStacks, 1);
+  assert.equal(hit.ai.hp, 5);
+  const replay = await service.action(user(mover.id), op, attack);
+  assert.equal(replay.ai.poisonStacks, 1);
+  assert.equal(replay.revision, hit.revision);
+  const reloaded = await service.getMatch(user(waiter.id), id, waiter.view.revision);
+  assert.equal(reloaded.player.poisonStacks, 1);
+  assert.equal(reloaded.log.at(-1).events.find(e => e.t === 'poison').hero, 'player');
+  assert.equal('poisonEffects' in reloaded.ai.board[0], false);
+  const ended = await service.action(user(mover.id), { ...op, operationId: randomUUID(), expectedRevision: hit.revision }, { type: 'endTurn' });
+  assert.equal(ended.status, 'won');
+  const lost = await service.getMatch(user(waiter.id), id, hit.revision);
+  assert.equal(lost.status, 'lost');
+  const events = lost.log.at(-1).events;
+  const ticks = events.filter(e => e.t === 'damage' && e.cause === 'poison');
+  assert.equal(ticks.length, 1);
+  assert.equal(ticks[0].hero, 'player');
+  assert.equal(ticks[0].amount, 5);
+  assert.ok(events.indexOf(ticks[0]) < events.findIndex(e => e.t === 'end'));
 });
 
 test('letting the turn clock run out forfeits for the side holding the turn', async () => {

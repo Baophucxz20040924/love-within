@@ -43,7 +43,7 @@ function AiBattle({ initial, incoming, catalog, byId, initialEvents }: { initial
     opponent={AI_OPPONENT} opponentLevel={catalog.difficulties[initial.difficulty].aiLevel} leaveLabel="Rời trận, có thể quay lại trong 30 phút"
     meta={view => <>Lượt {view.player.turns}/{view.turnsPerSide} · {DIFFICULTY_ICON[view.difficulty]} {catalog.difficulties[view.difficulty].label}</>}
     submit={submit} onStale={refresh}
-    renderEnd={({ view, reward }) => <EndOverlay result={reward ?? { ember: 0, firstWinBonus: 0, reducedRate: false, outcome: view.status }} view={view} catalog={catalog} busy={busy} onAgain={() => void playAgain(view)} onHome={() => navigate('/friends/cards')} />} />;
+    renderEnd={({ view, reward }) => <EndOverlay result={reward ?? { ember: 0, firstWinBonus: 0, outcome: view.status }} view={view} catalog={catalog} busy={busy} onAgain={() => void playAgain(view)} onHome={() => navigate('/friends/cards')} />} />;
 }
 
 function EndOverlay({ result, view, catalog, busy, onAgain, onHome }: { result: MatchReward; view: MatchView; catalog: Catalog; busy: boolean; onAgain: () => void; onHome: () => void }) {
@@ -59,10 +59,10 @@ function EndOverlay({ result, view, catalog, busy, onAgain, onHome }: { result: 
         {total > 0 ? (
           <div className="battle-end__reward">
             <strong>+{total} {EMBER}</strong>
-            <span>{result.ember} {EMBER} {result.outcome === 'won' ? 'tiền thắng' : 'tiền an ủi'}{result.firstWinBonus ? ` + ${result.firstWinBonus} ${EMBER} lần đầu thắng độ này` : ''}{result.reducedRate ? ' (mức giảm vì đã đủ trận thưởng đủ hôm nay)' : ''}</span>
+            <span>{result.ember} {EMBER} {result.outcome === 'won' ? 'tiền thắng' : 'tiền an ủi'}{result.firstWinBonus ? ` + ${result.firstWinBonus} ${EMBER} lần đầu thắng độ này` : ''}</span>
           </div>
         ) : (
-          <p className="text-sm text-muted">{result.outcome === 'conceded' || result.outcome === 'expired' ? 'Bỏ cuộc hoặc để trận hết hạn không nhận Ember.' : result.reducedRate ? 'Hôm nay bạn đã nhận đủ số trận thua có thưởng.' : ''}</p>
+          <p className="text-sm text-muted">{result.outcome === 'conceded' || result.outcome === 'expired' ? 'Bỏ cuộc hoặc để trận hết hạn không nhận Ember.' : ''}</p>
         )}
         {(result.outcome === 'won' || result.outcome === 'lost' || result.outcome === 'draw') && <p className="text-sm text-muted">Tiến độ nhiệm vụ ngày đã được cộng.</p>}
         <div className="btn-row cards-overlay__actions">

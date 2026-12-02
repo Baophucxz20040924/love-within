@@ -11,7 +11,7 @@ import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { friendBlockRepository } from '../repositories/friendSafety.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
-import { addCopy, buyPacks, catalog, claimQuest, collectionNeedsMigration, collectionView, deckCards, deckProblems, migrateCollection, newDaily, openPack, settleMatch, upgradeCard, upgradeQuote, type EconomyRng, type MatchReward } from './cardGame/economy.js';
+import { addCopy, buyPacks, catalog, claimQuest, collectionNeedsMigration, collectionView, deckCards, deckProblems, migrateCollection, newDaily, openPack, questsNeedRefill, refillQuests, settleMatch, upgradeCard, upgradeQuote, type EconomyRng, type MatchReward } from './cardGame/economy.js';
 import { runAiTurn } from './cardGame/engine/ai.js';
 import { cloneFormation, DEFAULT_FORMATION, type FormationSnapshot } from './cardGame/engine/formation.js';
 import { apply, createMatch } from './cardGame/engine/engine.js';
@@ -66,13 +66,15 @@ async function settled(userId: Types.ObjectId): Promise<CardPlayer> {
     const p = await cardGameRepository.get(userId, today);
     const expired = p.match !== null && matchExpired(p.match);
     const stale = p.daily.dayKey !== today || (p.daily.quests.length === 0 && p.onboardedAt !== null);
+    // Boards from before quests refilled may hold claimed rows; give them new quests instead of waiting for tomorrow.
+    const refill = !stale && questsNeedRefill(p.daily);
     // A rule change cannot resume a match built under the old rules: close it without reward, keep everything else.
     const outdated = p.ruleVersion !== RULE_VERSION;
     // A stored match from another rule set (or one without a stamp, i.e. older than v4) has a different shape; drop it.
     const foreignMatch = p.match !== null && (p.match.ruleVersion !== RULE_VERSION || !p.match.player?.formation || !p.match.ai?.formation);
     // Any stored entry in an older collection shape (pre-v5, or the short-lived per-copy list) is rewritten once.
     const reshape = collectionNeedsMigration(p.collection);
-    if (!expired && !stale && !outdated && !foreignMatch && !reshape) return p;
+    if (!expired && !stale && !refill && !outdated && !foreignMatch && !reshape) return p;
     const next = copy(p);
     if (next.match && foreignMatch) {
       if (next.match.status === 'active') logger.info('card match dropped after rule change', { userId: String(p._id), matchRule: next.match.ruleVersion ?? null });
@@ -85,6 +87,7 @@ async function settled(userId: Types.ObjectId): Promise<CardPlayer> {
     // v5: one level per copy. Old shared levels stay on every copy, so nobody loses anything.
     if (reshape) next.collection = migrateCollection(next.collection);
     if (stale) next.daily = newDaily(today, rng);
+    else if (refill) refillQuests(next.daily, rng);
     if (await cardGameRepository.cas(p, next)) { next.revision = p.revision + 1; return next; }
   }
   throw conflict();
@@ -165,7 +168,7 @@ export const cardGameService = {
     const done = replay(p, op, hash); if (done) return done;
     check(p, op); requireOnboarded(p);
     const next = copy(p);
-    const ember = claimQuest(next, questId);
+    const ember = claimQuest(next, questId, rng);
     const result = { ember, questId };
     receipt(next, op, hash, result);
     return commit(p, next, result, { kind: 'ember', operationId: op.operationId, payload: { source: 'quest', questId, ember, dayKey: next.daily.dayKey } });

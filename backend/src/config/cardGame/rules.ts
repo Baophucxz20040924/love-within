@@ -6,8 +6,9 @@ import type { CardDef, Rarity } from './cards.js';
  * spells/traps without numbers get cheaper. v6: one owned copy lets a deck run the full copy limit, every copy plays at the
  * best level you own, and decks hold at most 4 epic + 2 legendary cards. v7: unbounded mana pool with threshold bonuses.
  * v8: balance pass uses a 1-10 mana range, with only the two top legendary minions at 10 mana.
+ * v9: new mana thresholds, sequential attack-position combat, and revised Lao, Xông, Hút máu and Độc.
  */
-export const RULE_VERSION = 8;
+export const RULE_VERSION = 9;
 /** Every attack/health/damage number is a multiple of this; upgrades add small flat amounts on top. */
 export const STAT_SCALE = 10;
 
@@ -20,8 +21,9 @@ export const RULES = {
   secondPlayerBonusCards: 1,
   drawPerTurn: 1,
   handMax: 7,
-  /** Fixed mana added at the start of every own turn in v7. */
+  /** Fixed mana added at the start of every own turn. */
   manaPerTurn: 3,
+  poisonDamagePerStack: 5,
   boardMax: 5,
   /** Face-down traps per side. */
   trapMax: 2,
@@ -34,12 +36,7 @@ export const RULES = {
 /** Highest bonus awarded from mana held before the new turn starts. */
 export function manaThresholdBonus(preTurnMana: number): number {
   if (!Number.isSafeInteger(preTurnMana) || preTurnMana < 0) throw new Error('Mana must be a non-negative safe integer.');
-  if (preTurnMana > 25) return 5;
-  if (preTurnMana > 20) return 4;
-  if (preTurnMana > 15) return 3;
-  if (preTurnMana > 10) return 2;
-  if (preTurnMana > 5) return 1;
-  return 0;
+  return Math.min(4, Math.floor(preTurnMana / 4));
 }
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
@@ -77,7 +74,7 @@ export function spellBonus(level: number, rarity: Rarity): number {
 }
 /** How a card grows: minions get stats, spells/traps with numbers get bigger numbers, every other spell/trap gets cheaper. */
 export type UpgradeKind = 'stats' | 'numbers' | 'cost';
-const NUMBER_EFFECTS: ReadonlySet<string> = new Set(['damage', 'randomDamage', 'heal', 'buff']);
+const NUMBER_EFFECTS: ReadonlySet<string> = new Set(['damage', 'randomDamage', 'splitDamage', 'timedDamage', 'heal', 'buff']);
 export function upgradeKind(def: Pick<CardDef, 'type' | 'effects'>): UpgradeKind {
   if (def.type === 'minion') return 'stats';
   return (def.effects ?? []).some(effect => NUMBER_EFFECTS.has(effect.k)) ? 'numbers' : 'cost';

@@ -1,5 +1,4 @@
 import type { Rarity } from './cards.js';
-import type { Difficulty } from './rules.js';
 
 /** Ember is the game-only currency. It is never bought, sold or linked to the couple wallet. */
 export const EMBER = {
@@ -50,31 +49,34 @@ export function publicUpgradeStep(step: UpgradeStep) {
   return { to: step.to, ember: step.ember, copies: step.copies, failFloor: landings.length ? Math.min(...landings) : step.to - 1, canStay: (step.drop[step.to - 1] ?? 0) > 0 };
 }
 export type PublicUpgradeStep = ReturnType<typeof publicUpgradeStep>;
+/**
+ * Ember income has no daily ceiling: every finished match pays, and every claimed quest is replaced by a new one.
+ * Only the login gift (once a day) and the first win per difficulty (once ever) are one-off.
+ */
 export const REWARDS = {
   onboardingEmber: 300,
   onboardingPacks: 2,
   dailyLogin: 40,
+  /** Every win pays `winBase` × the difficulty's `rewardMultiplier`. */
   winBase: 50,
-  /** Wins per day paid at the full rate; later wins pay `winReduced`. */
-  fullRewardWinsPerDay: 3,
-  winReduced: 10,
   loss: 10,
   draw: 10,
-  /** Losses and draws paid per day. */
-  lossRewardsPerDay: 5,
   firstWinPerDifficulty: 100,
   quest: 30,
-  questsPerDay: 3,
+  /** Quests on the board at once. Claiming one draws a new quest into its slot. */
+  questSlots: 3,
 } as const;
 
-export function winReward(difficulty: Difficulty, multiplier: number, fullRewardWinsSoFar: number): number {
-  void difficulty;
-  return fullRewardWinsSoFar < REWARDS.fullRewardWinsPerDay ? Math.round(REWARDS.winBase * multiplier) : REWARDS.winReduced;
+export function winReward(multiplier: number): number {
+  return Math.round(REWARDS.winBase * multiplier);
 }
 
 export type QuestKind = 'spellsPlayed' | 'minionsPlayed' | 'damageDealt' | 'wins' | 'winsNormalPlus' | 'matchesFinished' | 'packsOpened' | 'healed' | 'kills' | 'drawn' | 'tauntsPlayed' | 'upgrades';
 export interface QuestDef { id: string; kind: QuestKind; target: number; text: string }
-/** Three distinct quests are drawn per day. Progress counts only finished matches (not conceded/expired) except pack/upgrade quests. */
+/**
+ * `REWARDS.questSlots` distinct quests are on the board; a claimed quest is replaced by one not on the board. The board
+ * resets each day. Progress counts only finished matches (not conceded/expired) except pack/upgrade quests.
+ */
 export const QUEST_POOL: readonly QuestDef[] = [
   { id: 'q-spells-3', kind: 'spellsPlayed', target: 3, text: 'Chơi 3 lá phép' },
   { id: 'q-minions-5', kind: 'minionsPlayed', target: 5, text: 'Triệu hồi 5 sinh vật' },

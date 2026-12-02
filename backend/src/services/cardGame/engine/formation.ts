@@ -1,7 +1,7 @@
 import { EngineError, type Minion, type Position } from './types.js';
 
 export type Lane = 'frontline' | 'backline';
-export interface FormationSlot { id: string; lane: Lane; row: number; column: number }
+export interface FormationSlot { id: string; lane: Lane; row: number; column: number; temporary?: true }
 export interface FormationSnapshot { presetName: string; slots: FormationSlot[] }
 
 const MAX_SLOTS = 5;
@@ -48,9 +48,30 @@ export function cloneFormation(input: FormationSnapshot): FormationSnapshot {
 
 export function positionForLane(lane: Lane): Position { return lane === 'frontline' ? 'defense' : 'attack'; }
 
+const TEMPORARY_SLOT_PREFIX = 'temp:';
+
+export function temporaryFrontlineSlotId(iid: number): string { return `${TEMPORARY_SLOT_PREFIX}${iid}`; }
+
+/** Temporary slots exist only while a minion occupies them. The saved formation has five base slots. */
+export function formationForBoard(snapshot: FormationSnapshot, board: Minion[]): FormationSnapshot {
+  const formation = cloneFormation(snapshot);
+  let column = Math.max(...formation.slots.filter(slot => slot.lane === 'frontline').map(slot => slot.column)) + 1;
+  for (const minion of board) {
+    if (minion.slotId?.startsWith(TEMPORARY_SLOT_PREFIX)) {
+      formation.slots.push({ id: minion.slotId, lane: 'frontline', row: 0, column: column++, temporary: true });
+    }
+  }
+  return formation;
+}
+
+export function laneForMinion(snapshot: FormationSnapshot, minion: Minion): Lane {
+  if (minion.slotId?.startsWith(TEMPORARY_SLOT_PREFIX)) return 'frontline';
+  const slot = minion.slotId && slotFor(snapshot, minion.slotId);
+  return slot ? slot.lane : minion.position === 'defense' ? 'frontline' : 'backline';
+}
+
 export function visibleFrontline(snapshot: FormationSnapshot, board: Minion[]): Minion[] {
-  const front = new Set(snapshot.slots.filter(slot => slot.lane === 'frontline').map(slot => slot.id));
-  return board.filter(minion => minion.slotId !== undefined && front.has(minion.slotId) && !minion.stealth);
+  return board.filter(minion => laneForMinion(snapshot, minion) === 'frontline' && !minion.stealth);
 }
 
 export function slotFor(snapshot: FormationSnapshot, slotId: string): FormationSlot | undefined { return snapshot.slots.find(slot => slot.id === slotId); }
@@ -61,7 +82,9 @@ export function slotForBoardIndex(snapshot: FormationSnapshot, index: number): F
 }
 
 export function nextFreeSlot(snapshot: FormationSnapshot, occupied: Set<string>, lane?: Lane): FormationSlot | undefined {
-  return snapshot.slots.find(slot => !occupied.has(slot.id) && (!lane || slot.lane === lane));
+  return snapshot.slots
+    .filter(slot => !occupied.has(slot.id) && (!lane || slot.lane === lane))
+    .sort((a, b) => a.row - b.row || a.column - b.column)[0];
 }
 
 export function setPositionForLane(minion: Minion, lane: Lane): void { minion.position = positionForLane(lane); }

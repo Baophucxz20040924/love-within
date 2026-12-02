@@ -127,7 +127,25 @@ try {
   await page.getByRole('dialog').waitFor();
   await page.getByRole('heading', { name: 'Ép thẻ' }).waitFor();
   await shot('05-card-detail');
-  await page.getByRole('button', { name: 'Đóng' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Đóng', exact: true }).click();
+
+  for (const [name, label, help] of [
+    ['Thợ săn đêm', 'Xông', /đánh ngay lượt vào sân.*chọn tướng/],
+    ['Lính đánh thuê', 'Lao', /cả hai hàng từ lượt sau/],
+    ['Bóng ma bến tàu', 'Hút máu', /70% sát thương thực tế/],
+    ['Rắn hẻm', 'Độc', /cộng dồn gây 5 sát thương đầu lượt/],
+    ['Cánh buồm rách', 'Lao', /cả hai hàng từ lượt sau/],
+    ['Đèn lồng hộ thân', 'Khiên', /Chặn toàn bộ sát thương/],
+  ]) {
+    const card = page.locator('.cards-grid').getByRole('button', { name: new RegExp(`^${name},`) });
+    assert.match(await card.getAttribute('aria-label'), help, `${name} announces its keyword rule`);
+    await card.click();
+    const detail = page.getByRole('dialog');
+    const rule = detail.locator('.card-detail__keywords li').filter({ has: page.getByText(label, { exact: true }) });
+    assert.match(await rule.innerText(), help);
+    assert.doesNotMatch(await detail.locator('.cardface__text').innerText(), help, 'keyword help appears once in the visual detail sheet');
+    await detail.getByRole('button', { name: 'Đóng', exact: true }).click();
+  }
 
   await page.goto(`${UI}/friends/cards/decks`);
   await page.getByText('Bộ khởi đầu').waitFor();
@@ -209,6 +227,8 @@ try {
     if (upgraded) assert.match(await mainCaption(), new RegExp(`\\+${mainLevel + 1}`), 'the bench follows the main card to its new level');
     await shot('09c-upgrade-after');
   }
+  // The PvP fixture covers event timing. Advance this match without replay delays.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`${UI}/friends/cards`);
   await page.locator('.cards-battle').waitFor({ timeout: 30_000 });
   const resume = page.locator('.cards-battle a.btn').first();
@@ -216,7 +236,7 @@ try {
   await page.locator('.battle').waitFor();
   await page.locator('.battle__hand .cardface').first().waitFor();
   await shot('09-battle-start');
-  let turns = 0, ended = false, screenshotTaken = false, positionShot = false, sellSeen = false, summonSlotSeen = false, mainPhaseSeen = false;
+  let turns = 0, ended = false, screenshotTaken = false, positionShot = false, sellSeen = false, summonSlotSeen = false, mainPhaseSeen = false, rulesSeen = false;
   while (turns++ < 60) {
     if (await page.locator('.battle-end').count()) { ended = true; break; }
     await page.locator('.battle:not(.is-narrating)').waitFor({ timeout: 30_000 });
@@ -229,7 +249,7 @@ try {
         await idle.click();
         const sellButton = page.locator('.battle__sell').first();
         if (await sellButton.count() && await sellButton.isEnabled()) { await sellButton.click(); sellSeen = true; await page.locator('.battle:not([aria-busy="true"])').waitFor(); await shot('10c-battle-sell'); }
-        else { const cancel = page.getByRole('button', { name: /^H/ }); if (await cancel.count()) await cancel.click(); }
+        else { const cancel = page.getByRole('button', { name: 'Hủy', exact: true }); if (await cancel.count()) await cancel.click(); }
       }
     }
     if (!mainPhaseSeen) {
@@ -241,14 +261,21 @@ try {
       const card = page.locator('.battle__hand .cardface.is-highlight').first();
       if (!(await card.count())) break;
       await card.click();
+      const rules = page.locator('.battle__rules');
+      if (!rulesSeen && await rules.count()) {
+        await rules.locator('summary').click();
+        assert(await rules.locator('p').first().isVisible(), 'expanded card effects are readable on mobile');
+        assert(await page.locator('.battle__selected-info strong').isVisible(), 'the card name remains visible with its effects open');
+        await rules.locator('summary').click();
+        rulesSeen = true;
+      }
       const slotPicker = page.locator('.battle__slot-picker .battle__slot-buttons .chip').first();
       if (await slotPicker.count()) { summonSlotSeen = true; await slotPicker.click(); }
       const drop = page.getByRole('button', { name: /Triệu hồi vào ô đã chọn|Dùng phép|Úp bẫy/ });
       if (await drop.count()) await drop.click();
       else {
-        const target = page.locator('.battle-lane-wrap--ai .minion.is-targetable, .duel-hero--ai .duel-hero__portrait').first();
-        const targetable = page.locator('.battle-lane-wrap--ai .minion.is-targetable, .duel-hero--ai.is-targetable .duel-hero__portrait');
-        if (await targetable.count()) await target.click(); else { await page.getByRole('button', { name: 'Hủy' }).click(); break; }
+        const target = page.locator('.minion.is-targetable, .duel-hero.is-targetable .duel-hero__portrait').first();
+        if (await target.count()) await target.click(); else { await page.getByRole('button', { name: 'Hủy' }).click(); break; }
       }
       await page.locator('.battle:not([aria-busy="true"])').waitFor();
       if (!screenshotTaken && await page.locator('.battle-lane-wrap--player .minion').count()) { screenshotTaken = true; await shot('10-battle-mid'); }
@@ -271,6 +298,7 @@ try {
   assert(sellSeen, 'Sell control is visible and usable');
   assert.equal(await page.getByRole('button', { name: /^(Move|Swap)/ }).count(), 0, 'Move and Swap controls are removed');
   assert(summonSlotSeen, 'summon slot picker is visible and usable');
+  assert(rulesSeen, 'a selected card exposes its effects from the one-screen duel');
   await page.waitForTimeout(500); // let the overlay fade in before the screenshot
   await shot('11-battle-end');
   const outcome = await page.locator('#battle-end-title').textContent();
