@@ -47,7 +47,7 @@ export function eventsFor(raw: LogEvent[], viewer: Side, opponentName: string): 
     if (event.side) out.side = flip(event.side);
     if (event.hero) out.hero = flip(event.hero);
     if (event.t === 'draw' || event.t === 'set') {
-      if (event.side !== viewer) { delete out.cardId; delete out.iids; }
+      if (event.side !== viewer) { delete out.cardId; delete out.iids; delete out.level; }
       else if (event.cardId) out.text = event.t === 'draw' ? `Bạn rút ${cardDef(event.cardId).name}.` : `Bạn úp bẫy ${cardDef(event.cardId).name}.`;
     }
     return out;

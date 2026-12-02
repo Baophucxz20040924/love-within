@@ -5,12 +5,13 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { Types } = require('mongoose');
 const { loader } = require('./harness.cjs');
+const { RULE_VERSION } = loader()('config/cardGame/rules.ts');
 
 const ID = '000000000000000000000a01';
 /** The service runs in its own VM realm, so compare plain copies, not cross-realm object identities. */
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const played = () => ({
-  _id: new Types.ObjectId(ID), revision: 7, ruleVersion: 8, onboardedAt: '2026-11-01T00:00:00.000Z', ember: 40,
+  _id: new Types.ObjectId(ID), revision: 7, ruleVersion: RULE_VERSION, onboardedAt: '2026-11-01T00:00:00.000Z', ember: 40,
   collection: { c001: { byLevel: [2, 1, 0] }, c002: { byLevel: [3, 0, 0] } }, packs: { starter: 2, epic: 1 },
   decks: [{ id: 'd1' }, { id: 'd2' }], activeDeckId: 'd1', packsSinceLegendary: 4,
   stats: { wins: 5, losses: 2, draws: 1 }, daily: { dayKey: '2026-11-30' }, match: { status: 'active' }, receipts: [{ operationId: 'x' }],
@@ -36,7 +37,7 @@ function fixture({ users = [{ _id: new Types.ObjectId(ID), email: 'bob@test.loca
     'models/CardGameLog.ts': { CardGameLog: { create: async (doc) => { calls.logs.push(doc); } } },
     'repositories/cardGame.repository.ts': {
       freshPlayer: (userId, dayKey) => ({
-        _id: userId, revision: 0, ruleVersion: 8, onboardedAt: null, ember: 0, collection: {}, packs: {}, decks: [],
+        _id: userId, revision: 0, ruleVersion: RULE_VERSION, onboardedAt: null, ember: 0, collection: {}, packs: {}, decks: [],
         activeDeckId: null, packsSinceLegendary: 0, stats: { wins: 0, losses: 0, draws: 0 }, daily: { dayKey }, match: null, receipts: [],
       }),
     },

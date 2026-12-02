@@ -1,7 +1,14 @@
-import { cloneFormation, type FormationSnapshot } from './formation.js';
+import { formationForBoard, type FormationSnapshot } from './formation.js';
 import { RULES } from '../../../config/cardGame/rules.js';
-import { legalMoves, type LegalMoves } from './engine.js';
-import type { CardInstance, MatchState, Minion, Side, TrapInstance } from './types.js';
+import { legalMoves, poisonStackCount, type LegalMoves } from './engine.js';
+import type { CardInstance, MatchState, Minion, Side, SideState, TrapInstance } from './types.js';
+
+type BoardMinion = Omit<Minion, 'poisonEffects'> & { poisonStacks: number };
+interface BattlefieldView {
+  hp: number; maxHp: number; mana: number; poisonStacks: number;
+  formation: FormationSnapshot; phase: SideState['phase']; formationActionUsed: boolean;
+  deckCount: number; board: BoardMinion[]; fatigue: number; turns: number; deckName: string;
+}
 
 export interface MatchView {
   id: string;
@@ -16,26 +23,16 @@ export interface MatchView {
   winner: MatchState['winner'];
   endReason: string | null;
   turnsPerSide: number;
-  player: { hp: number; maxHp: number; mana: number; formation: FormationSnapshot; phase: 'start' | 'formation' | 'main' | 'end'; formationActionUsed: boolean; deckCount: number; hand: CardInstance[]; board: Minion[]; traps: TrapInstance[]; fatigue: number; turns: number; deckName: string };
+  player: BattlefieldView & { hand: CardInstance[]; traps: TrapInstance[] };
   /** The AI's hand, deck order and face-down traps stay hidden: only counts leave the server. */
-  ai: { hp: number; maxHp: number; mana: number; formation: FormationSnapshot; phase: 'start' | 'formation' | 'main' | 'end'; formationActionUsed: boolean; deckCount: number; handCount: number; board: Minion[]; trapCount: number; fatigue: number; turns: number; deckName: string };
+  ai: BattlefieldView & { handCount: number; trapCount: number };
   legal: LegalMoves;
 }
 
-type PublicSide = MatchView['player'];
-type HiddenSide = MatchView['ai'];
-
-function sideView(state: MatchState, side: Side): PublicSide {
-  const value = state[side];
-  return { hp: value.hp, maxHp: value.maxHp, mana: value.mana, formation: cloneFormation(value.formation), phase: value.phase, formationActionUsed: value.formationActionUsed,
-    deckCount: value.deck.length, hand: value.hand.map(c => ({ ...c })), board: value.board.map(m => ({ ...m, keywords: [...(m.keywords ?? [])] })), traps: (value.traps ?? []).map(t => ({ ...t })),
-    fatigue: value.fatigue, turns: value.turns, deckName: value.deckName };
-}
-
-function hiddenSide(state: MatchState, side: Side): HiddenSide {
-  const value = state[side];
-  return { hp: value.hp, maxHp: value.maxHp, mana: value.mana, formation: cloneFormation(value.formation), phase: value.phase, formationActionUsed: value.formationActionUsed,
-    deckCount: value.deck.length, handCount: value.hand.length, board: value.board.map(m => ({ ...m, keywords: [...(m.keywords ?? [])] })), trapCount: (value.traps ?? []).length,
+function battlefield(value: SideState): BattlefieldView {
+  const board = value.board.map(({ poisonEffects, ...m }) => ({ ...m, keywords: [...m.keywords], poisonStacks: poisonStackCount(poisonEffects) }));
+  return { hp: value.hp, maxHp: value.maxHp, mana: value.mana, poisonStacks: poisonStackCount(value.heroPoisonEffects),
+    formation: formationForBoard(value.formation, value.board), phase: value.phase, formationActionUsed: value.formationActionUsed, deckCount: value.deck.length, board,
     fatigue: value.fatigue, turns: value.turns, deckName: value.deckName };
 }
 
@@ -58,8 +55,9 @@ function remapLegal(state: MatchState, viewer: Side): LegalMoves {
 /** Perspective-safe view used by PvP. The caller's hand and trap identities are visible only to that caller. */
 export function matchViewForSide(state: MatchState, viewer: Side): MatchView {
   const opponent = otherSide(viewer);
-  const own = sideView(state, viewer);
-  const enemy = hiddenSide(state, opponent);
+  const self = state[viewer], rival = state[opponent];
+  const own = { ...battlefield(self), hand: self.hand.map(c => ({ ...c })), traps: self.traps.map(t => ({ ...t })) };
+  const enemy = { ...battlefield(rival), handCount: rival.hand.length, trapCount: rival.traps.length };
   return {
     id: state.id, difficulty: state.difficulty, status: state.status, turn: state.turn,
     whoseTurn: state.whoseTurn === viewer ? 'player' : 'ai', first: state.first === viewer ? 'player' : 'ai', startedAt: state.startedAt,

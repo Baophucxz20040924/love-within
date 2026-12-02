@@ -60,6 +60,64 @@ async function api(method, url, token, body) {
 }
 const userIdOf = token => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')).sub;
 
+// Exercise the replay sequence at a fixed revision so the browser checks every transient state regardless of deck order.
+async function checkStatusReplay(page, reference, shot) {
+  const id = 'status-replay-fixture';
+  const slot = reference.player.formation.slots.find(s => s.lane === 'frontline');
+  const minion = { iid: 601, cardId: 'c001', level: 0, slotId: slot.id, position: 'defense', attack: 11, health: 18,
+    maxHealth: 18, keywords: [], poisonStacks: 0, shield: false, stealth: false, frozen: false, silenced: false,
+    attacksLeft: 0, summonedTurn: 1, canSwitch: false };
+  const initial = { ...reference, id, revision: 1, whoseTurn: 'ai', log: [],
+    player: { ...reference.player, board: [minion], mana: 8, poisonStacks: 0 },
+    ai: { ...reference.ai, board: [], poisonStacks: 0 } };
+  const events = [
+    { t: 'summon', side: 'player', iids: [602], cardId: 't002', position: 'defense', slotId: 'temp:602', attack: 12, health: 12, text: 'Thủy thủ vào ô thủ tạm.' },
+    { t: 'trap', side: 'player', cardId: 'c118', text: 'Bạn lật bẫy Đèn lồng hộ thân.' },
+    { t: 'shield', iids: [601], shield: true, text: 'Chuột cống nhận Khiên.' },
+    { t: 'shield', iids: [601], shield: false, text: 'Khiên của Chuột cống chặn sát thương.' },
+    { t: 'grant', iids: [602], keyword: 'charge', text: 'Thủy thủ được Lao.' },
+    { t: 'poison', hero: 'player', poisonStacks: 2, text: 'Tướng của bạn có 2 cộng dồn Độc.' },
+    { t: 'poison', iids: [601], poisonStacks: 1, text: 'Chuột cống có 1 cộng dồn Độc.' },
+    { t: 'mana', side: 'player', amount: 5, text: 'Bạn nhận 5 mana.' },
+    { t: 'turn', side: 'player', amount: 13, text: 'Lượt của bạn.' },
+    { t: 'damage', hero: 'player', cause: 'poison', poisonStacks: 2, amount: 10, text: 'Tướng của bạn mất 10 máu do Độc (2 cộng dồn).' },
+    { t: 'death', iids: [602], text: 'Thủy thủ đã chết.' },
+  ];
+  const latest = { ...initial, whoseTurn: 'player', revision: 2,
+    player: { ...initial.player, board: [{ ...minion, poisonStacks: 1 }], hp: initial.player.hp - 10, mana: 13, poisonStacks: 2 },
+    log: [{ revision: 2, events }] };
+  let response = initial;
+  await page.addInitScript(() => localStorage.setItem('lw.cards.speed', 'fast'));
+  await page.route(`**/api/friends/cards/pvp/${id}*`, route => route.fulfill({ json: { data: response } }));
+  await page.goto(`${UI}/friends/cards/pvp/${id}`);
+  await page.locator('.battle-lane-wrap--player .minion').getByText('Chuột cống').waitFor();
+  response = latest;
+  const temporary = page.locator('.battle-lane-wrap--player .battle-lane--frontline .minion--temporary');
+  const defended = page.locator('.battle-lane-wrap--player').getByRole('button', { name: /^Chuột cống, / });
+  await temporary.getByText('Thủ tạm').waitFor({ timeout: 15_000 });
+  const shield = defended.locator('.minion__shield');
+  await shield.waitFor();
+  check('only the actual recipient gets a live shield badge', await page.locator('.minion__shield').count() === 1);
+  await shield.waitFor({ state: 'detached' });
+  const lao = temporary.locator('[title="Lao"]');
+  await lao.waitFor();
+  check('a granted keyword is announced from current board state', /Lao.*cả hai hàng/.test(await temporary.getAttribute('aria-label')));
+  await page.locator('.duel-hero--player .battle__poison').getByText('Độc ×2').waitFor();
+  await defended.locator('.battle__poison').getByText('Độc ×1').waitFor();
+  check('the hero and minion announce separate poison damage', /10 sát thương đầu lượt/.test(await page.locator('.duel-hero--player .duel-hero__portrait').getAttribute('aria-label'))
+    && /5 sát thương đầu lượt/.test(await defended.getAttribute('aria-label')));
+  await page.locator('.battle__impact--poison').getByText('Sát thương Độc').waitFor();
+  check('poison damage and stack count are readable in the mobile ticker', /10 máu do Độc \(2 cộng dồn\)/.test(await page.locator('.battle__ticker').innerText()));
+  await shot(page, '13-status-replay');
+  await temporary.waitFor({ state: 'detached' });
+  await page.locator('.battle:not(.is-narrating)').waitFor();
+  check('final state retains poison and updates mana at the turn boundary', (await page.locator('.duel-hero--player .duel-hero__mana').innerText()) === '13 mana'
+    && await page.locator('.duel-hero--player .battle__poison').getByText('Độc ×2').count() === 1);
+  await page.getByRole('button', { name: 'Nhật ký trận' }).click();
+  const log = await page.locator('.battle__log').innerText();
+  check('PvP journal keeps the poison tick and shield sequence', /nhận Khiên[\s\S]*chặn sát thương[\s\S]*mất 10 máu do Độc/.test(log));
+}
+
 let browser;
 try {
   const backend = start(process.execPath, ['--import', 'tsx', 'src/server.ts'], path.join(root, 'backend'));
@@ -126,6 +184,8 @@ try {
   await A.locator('.cards-pvp__list li').getByRole('button', { name: 'Vào trận' }).click();
   await A.waitForURL(matchUrl, { timeout: 15_000 });
   await A.locator('.battle .battle__hand .cardface').first().waitFor({ timeout: 20_000 });
+  const matchId = matchUrl.split('/').at(-1);
+  const reference = await api('GET', `/friends/cards/pvp/${matchId}`, players.b.tokens.accessToken);
 
   // ---- same board as the AI duel, written for each viewer
   for (const [page, me, other] of [[A, players.a, players.b], [B, players.b, players.a]]) {
@@ -210,6 +270,7 @@ try {
   await rematchRow.waitFor({ timeout: 15_000 });
   await rematchRow.scrollIntoViewIfNeeded(); await shot(waiter, '12-rematch-sent');
   check('rematch challenge is listed', await rematchRow.count() === 1);
+  await checkStatusReplay(B, reference, shot);
 
   const fatal = errors.filter(e => !/favicon|sw\.js|manifest|ERR_CONNECTION|Failed to load resource/.test(e));
   const result = { ok: true, run, evidence, mover: moverName, checks, consoleErrors: fatal };

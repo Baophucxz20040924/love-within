@@ -16,7 +16,7 @@ function fixture(nowFn = () => Date.now()) {
   const { RULE_VERSION } = base('config/cardGame/rules.ts');
   const freshPlayer = (id, dayKey) => ({ _id: id, revision: 0, ruleVersion: RULE_VERSION, onboardedAt: null, ember: 0, collection: {}, packs: {}, decks: [], activeDeckId: null, packsSinceLegendary: 0,
     stats: { wins: 0, losses: 0, draws: 0, conceded: 0, packsOpened: 0, packsBought: 0, upgradesOk: 0, upgradesFail: 0, firstWin: { easy: false, normal: false, hard: false } },
-    daily: { dayKey, loginClaimed: false, fullRewardWins: 0, lossRewards: 0, quests: [] }, match: null, receipts: [] });
+    daily: { dayKey, loginClaimed: false, quests: [] }, match: null, receipts: [] });
   const repository = {
     get: async (id, dayKey) => { if (!stored) stored = freshPlayer(id, dayKey); return structuredClone(stored); },
     cas: async (old, next) => { if (stored.revision !== old.revision) return false; stored = structuredClone({ ...next, revision: old.revision + 1 }); return true; },
@@ -41,7 +41,7 @@ test('state creates the player lazily and hides nothing it should show', async (
   const s = await service.state(user);
   assert.equal(s.onboarded, false); assert.equal(s.ember, 0); assert.equal(s.revision, 0);
   assert.equal(get().revision, 0);
-  assert.equal(s.setVersion, 'core-v5');
+  assert.equal(s.setVersion, 'core-v6');
 });
 
 test('onboarding grants starter deck, ember and two unopened packs; replay returns the same result; a second onboarding is refused', async () => {
@@ -205,16 +205,34 @@ test('concede pays nothing and idle matches expire on the next read', async () =
   assert.equal(again.player.match.status, 'active');
 });
 
-test('the daily block resets with the Vietnam day and quests can be claimed', async () => {
+test('the daily block resets with the Vietnam day; a claimed quest is replaced, so quests keep paying all day', async () => {
   let now = Date.UTC(2026, 0, 10, 16, 0); // 23:00 in Vietnam
   const { service, op, get, set } = fixture(() => now);
   await service.onboard(user, op());
   await service.claimLogin(user, op());
   assert.equal(get().daily.dayKey, '2026-01-10');
-  set(p => { p.daily.quests[0].progress = p.daily.quests[0].target; });
-  const q = await service.claimQuest(user, op(), get().daily.quests[0].id);
-  assert.equal(q.result.ember, 30);
-  await assert.rejects(service.claimQuest(user, op(), get().daily.quests[0].id), code('CARD_ALREADY_CLAIMED'));
+  const emberBefore = get().ember;
+  let lastClaimed = null;
+  for (let i = 0; i < 6; i++) {
+    lastClaimed = get().daily.quests[0].id;
+    set(p => { p.daily.quests[0].progress = p.daily.quests[0].target; });
+    const q = await service.claimQuest(user, op(), lastClaimed);
+    assert.equal(q.result.ember, 30);
+    assert.equal(q.player.daily.quests.length, 3);
+    assert.notEqual(q.player.daily.quests[0].id, lastClaimed, 'the claimed slot holds a new quest');
+    assert.equal(q.player.daily.quests[0].progress, 0); assert.equal(q.player.daily.quests[0].claimed, false);
+  }
+  assert.equal(get().ember, emberBefore + 6 * 30, 'six quests in one day, six payouts');
+  await assert.rejects(service.claimQuest(user, op(), lastClaimed), code('NOT_FOUND'));
+  // A board stored before quests refilled: the claimed row is swapped on the next read and the swap is stored.
+  set(p => { p.daily.quests[1].claimed = true; p.daily.fullRewardWins = 3; p.daily.lossRewards = 5; });
+  const legacyId = get().daily.quests[1].id, revision = get().revision;
+  const refreshed = await service.state(user);
+  assert.notEqual(refreshed.daily.quests[1].id, legacyId);
+  assert.equal(refreshed.daily.quests.some(x => x.claimed), false);
+  assert.equal(get().revision, revision + 1); assert.equal(get().daily.quests.some(x => x.claimed), false);
+  await service.state(user);
+  assert.equal(get().revision, revision + 1, 'a clean board is read without a write');
   now += 2 * 3600_000; // 01:00 next day
   const s = await service.state(user);
   assert.equal(s.daily.dayKey, '2026-01-11'); assert.equal(s.daily.loginClaimed, false);

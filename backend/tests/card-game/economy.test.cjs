@@ -20,7 +20,7 @@ const crypto = { int: n => (n <= 1 ? 0 : randomInt(n)) };
 function player(extra = {}) {
   return { _id: 'u', revision: 0, ruleVersion: 1, onboardedAt: '2026-01-01T00:00:00.000Z', ember: 10_000, collection: {}, packs: {}, decks: [], activeDeckId: null, packsSinceLegendary: 0,
     stats: { wins: 0, losses: 0, draws: 0, conceded: 0, packsOpened: 0, packsBought: 0, upgradesOk: 0, upgradesFail: 0, firstWin: { easy: false, normal: false, hard: false } },
-    daily: { dayKey: '2026-01-01', loginClaimed: false, fullRewardWins: 0, lossRewards: 0, quests: [] }, match: null, receipts: [], ...extra };
+    daily: { dayKey: '2026-01-01', loginClaimed: false, quests: [] }, match: null, receipts: [], ...extra };
 }
 
 /** Collection entry from [level, copies] pairs, e.g. at([0, 60]) = sixty +0 copies. */
@@ -199,49 +199,76 @@ test('deck rules: 20 cards, owning one copy unlocks the copy limit, per-card lim
   p.collection.c001 = at([3, 1], [0, 1]);
   same(eco.deckCards(p, ['c001', 'c002', 'c001']), [{ cardId: 'c001', level: 3 }, { cardId: 'c002', level: 0 }, { cardId: 'c001', level: 3 }]);
 });
-test('daily: three distinct quests, progress and claims', () => {
+test('daily: three distinct quests; a claimed quest is replaced by a new one, so quest Ember has no daily ceiling', () => {
   const daily = eco.newDaily('2026-01-02', crypto);
+  assert.equal(daily.quests.length, cfg.REWARDS.questSlots);
   assert.equal(daily.quests.length, 3);
   assert.equal(new Set(daily.quests.map(q => q.id)).size, 3);
   for (const q of daily.quests) assert(cfg.QUEST_BY_ID.get(q.id) && q.target === cfg.QUEST_BY_ID.get(q.id).target);
+  same(Object.keys(daily).sort(), ['dayKey', 'loginClaimed', 'quests'], 'no daily income counters');
   const p = player();
   p.daily.quests = [{ id: 'q-spells-3', progress: 0, target: 3, claimed: false }, { id: 'q-win-1', progress: 0, target: 1, claimed: false }];
   eco.bumpQuest(p.daily, 'spellsPlayed', 2); eco.bumpQuest(p.daily, 'spellsPlayed', 5);
   assert.equal(p.daily.quests[0].progress, 3, 'capped at target');
-  assert.throws(() => eco.claimQuest(p, 'q-win-1'), e => e.code === 'CARD_QUEST_INCOMPLETE');
-  assert.equal(eco.claimQuest(p, 'q-spells-3'), cfg.REWARDS.quest);
+  assert.throws(() => eco.claimQuest(p, 'q-win-1', crypto), e => e.code === 'CARD_QUEST_INCOMPLETE');
+  assert.equal(eco.claimQuest(p, 'q-spells-3', sequenceRng([0])), cfg.REWARDS.quest);
   assert.equal(p.ember, 10_000 + 30);
-  assert.throws(() => eco.claimQuest(p, 'q-spells-3'), e => e.code === 'CARD_ALREADY_CLAIMED');
-  assert.throws(() => eco.claimQuest(p, 'q-nope'), e => e.code === 'NOT_FOUND');
-  eco.bumpQuest(p.daily, 'spellsPlayed', 5);
-  assert.equal(p.daily.quests[0].progress, 3, 'claimed quests stop counting');
+  // The draw skips every id on the board, the claimed one included: the first spare in the pool is q-minions-5.
+  same(p.daily.quests, [{ id: 'q-minions-5', progress: 0, target: 5, claimed: false }, { id: 'q-win-1', progress: 0, target: 1, claimed: false }]);
+  assert.throws(() => eco.claimQuest(p, 'q-spells-3', crypto), e => e.code === 'NOT_FOUND', 'a retry of the claimed id finds nothing to pay');
+  assert.throws(() => eco.claimQuest(p, 'q-nope', crypto), e => e.code === 'NOT_FOUND');
+  let paid = 0;
+  for (let i = 0; i < 50; i++) {
+    const slot = i % 2, done = p.daily.quests[slot];
+    done.progress = done.target;
+    paid += eco.claimQuest(p, done.id, crypto);
+    const fresh = p.daily.quests[slot];
+    assert.notEqual(fresh.id, done.id); assert.equal(fresh.progress, 0); assert.equal(fresh.claimed, false);
+    assert.equal(new Set(p.daily.quests.map(q => q.id)).size, 2, 'never two copies of one quest on the board');
+  }
+  assert.equal(paid, 50 * cfg.REWARDS.quest, 'fifty claims in one day, fifty payouts');
+  assert.equal(p.ember, 10_000 + 51 * cfg.REWARDS.quest);
 });
 
-test('match rewards: multipliers, daily caps, first-win bonus, nothing for concede/expired, quest progress', () => {
+test('boards stored before the refill rule: claimed rows are swapped, unless the pool has no spare quest', () => {
+  const legacy = { dayKey: '2026-01-01', loginClaimed: true, fullRewardWins: 3, lossRewards: 5,
+    quests: [{ id: 'q-win-1', progress: 1, target: 1, claimed: true }, { id: 'q-pack-1', progress: 0, target: 1, claimed: false }] };
+  assert.equal(eco.questsNeedRefill(legacy), true);
+  eco.refillQuests(legacy, crypto);
+  assert.equal(eco.questsNeedRefill(legacy), false);
+  assert.notEqual(legacy.quests[0].id, 'q-win-1'); assert.notEqual(legacy.quests[0].id, 'q-pack-1');
+  assert.equal(legacy.quests[0].claimed, false); assert.equal(legacy.quests[0].progress, 0);
+  same(legacy.quests[1], { id: 'q-pack-1', progress: 0, target: 1, claimed: false }, 'open quests keep their progress');
+  const full = { quests: cfg.QUEST_POOL.map((q, i) => ({ id: q.id, progress: q.target, target: q.target, claimed: i === 0 })) };
+  assert.equal(eco.questsNeedRefill(full), false, 'no spare quest: settled() must not rewrite the player on every read');
+  eco.refillQuests(full, crypto);
+  assert.equal(full.quests[0].claimed, true);
+});
+
+test('match rewards: multipliers, no daily ceiling, first-win bonus, nothing for concede/expired, quest progress', () => {
   const stats = { spellsPlayed: 2, minionsPlayed: 3, damageDealt: 12, healed: 4, kills: 2, drawn: 5, tauntsPlayed: 1, trapsFired: 0 };
   const finished = (status, difficulty = 'normal') => ({ difficulty, status, player: { stats } });
   const p = player({ ember: 0 });
   p.daily.quests = [{ id: 'q-damage-20', progress: 0, target: 20, claimed: false }, { id: 'q-win-normal', progress: 0, target: 1, claimed: false }, { id: 'q-matches-2', progress: 0, target: 2, claimed: false }];
   let r = eco.settleMatch(p, finished('won'));
-  same(r, { ember: 100, firstWinBonus: 100, reducedRate: false, outcome: 'won' });
-  assert.equal(p.ember, 200); assert.equal(p.stats.wins, 1); assert.equal(p.daily.fullRewardWins, 1);
+  same(r, { ember: 100, firstWinBonus: 100, outcome: 'won' });
+  assert.equal(p.ember, 200); assert.equal(p.stats.wins, 1);
   same(p.daily.quests.map(q => q.progress), [12, 1, 1]);
   eco.settleMatch(p, finished('won', 'hard')); // 150 + 100 first hard win
   eco.settleMatch(p, finished('won', 'easy')); // 50 + 100
   assert.equal(p.ember, 200 + 250 + 150);
-  r = eco.settleMatch(p, finished('won', 'hard'));
-  same(r, { ember: 10, firstWinBonus: 0, reducedRate: true, outcome: 'won' }, 'fourth win pays the reduced rate');
-  for (let i = 0; i < 5; i++) assert.equal(eco.settleMatch(p, finished('lost')).ember, 10);
-  r = eco.settleMatch(p, finished('lost'));
-  same(r, { ember: 0, firstWinBonus: 0, reducedRate: true, outcome: 'lost' }, 'loss rewards capped at five per day');
-  assert.equal(p.stats.losses, 6);
+  for (let i = 0; i < 20; i++) same(eco.settleMatch(p, finished('won', 'hard')), { ember: 150, firstWinBonus: 0, outcome: 'won' }, 'every win pays the full rate');
+  for (let i = 0; i < 20; i++) same(eco.settleMatch(p, finished('lost')), { ember: 10, firstWinBonus: 0, outcome: 'lost' }, 'every loss pays');
+  assert.equal(p.ember, 600 + 20 * 150 + 20 * 10);
+  assert.equal(p.stats.wins, 23); assert.equal(p.stats.losses, 20);
+  same(Object.keys(p.daily).sort(), ['dayKey', 'loginClaimed', 'quests'], 'no income counters are written');
   assert.equal(eco.settleMatch(p, finished('conceded')).ember, 0);
   assert.equal(p.stats.conceded, 1);
   assert.equal(eco.settleMatch(p, finished('expired')).ember, 0);
   assert.equal(p.daily.quests[2].progress, 2, 'conceded/expired do not count as finished matches');
   const d = player({ ember: 0 });
-  same(eco.settleMatch(d, finished('draw')), { ember: 10, firstWinBonus: 0, reducedRate: false, outcome: 'draw' });
-  assert.equal(d.stats.draws, 1);
+  for (let i = 0; i < 10; i++) same(eco.settleMatch(d, finished('draw')), { ember: 10, firstWinBonus: 0, outcome: 'draw' });
+  assert.equal(d.stats.draws, 10); assert.equal(d.ember, 100);
 });
 
 test('day keys follow Asia/Ho_Chi_Minh and idle matches expire after 30 minutes', () => {
@@ -257,7 +284,7 @@ test('day keys follow Asia/Ho_Chi_Minh and idle matches expire after 30 minutes'
 
 test('catalog exposes cards, odds and rules without server-only state', () => {
   const c = eco.catalog();
-  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v5'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 6); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.length); assert(c.trapTriggers.enemyAttack);
+  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v6'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 6); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.length); assert(c.trapTriggers.enemyAttack);
   assert.equal(c.upgradeSteps.length, rules.RULES.maxLevel);
   same(c.levelBonus, rules.LEVEL_BONUS);
   assert.equal(c.packs[0].price, 100);

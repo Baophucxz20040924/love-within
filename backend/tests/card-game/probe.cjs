@@ -32,6 +32,15 @@ const output = process.env.CARD_PROBE_OUTPUT || null;
 /** Run the existing heuristic as a competent player by mirroring both sides temporarily. */
 function runPlayerBot(state) {
   const savedDifficulty = state.difficulty;
+  const flip = seat => seat === 'player' ? 'ai' : 'player';
+  const mirrorPending = () => {
+    for (const effect of state.timedDamage ?? []) {
+      effect.source = flip(effect.source);
+      effect.owner = flip(effect.owner);
+      if (effect.target.kind === 'hero') effect.target.side = flip(effect.target.side);
+    }
+  };
+  mirrorPending();
   const originalPlayer = state.player;
   state.player = state.ai;
   state.ai = originalPlayer;
@@ -42,6 +51,7 @@ function runPlayerBot(state) {
   const side = state.player;
   state.player = state.ai;
   state.ai = side;
+  mirrorPending();
   // The swapped engine ended its synthetic AI turn; translate back to the real player's turn.
   state.whoseTurn = state.whoseTurn === 'ai' ? 'player' : 'ai';
   if (state.winner && state.winner !== 'draw') state.winner = state.winner === 'ai' ? 'player' : 'ai';

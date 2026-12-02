@@ -247,14 +247,35 @@ export function deckCards(player: CardPlayer, cardIds: string[]): { cardId: stri
 }
 // ---------------------------------------------------------------------------------------------- daily and rewards
 
+/** A fresh quest that is not on the board yet (claimed rows count as on the board), or null when the pool is used up. */
+function drawQuest(board: readonly QuestState[], rng: EconomyRng): QuestState | null {
+  const pool = QUEST_POOL.filter(def => !board.some(quest => quest.id === def.id));
+  if (!pool.length) return null;
+  const def = pool[rng.int(pool.length)]!;
+  return { id: def.id, progress: 0, target: def.target, claimed: false };
+}
 export function newDaily(dayKey: string, rng: EconomyRng): Daily {
-  const pool = [...QUEST_POOL];
   const quests: QuestState[] = [];
-  while (quests.length < REWARDS.questsPerDay && pool.length) {
-    const [quest] = pool.splice(rng.int(pool.length), 1);
-    if (quest) quests.push({ id: quest.id, progress: 0, target: quest.target, claimed: false });
+  while (quests.length < REWARDS.questSlots) {
+    const quest = drawQuest(quests, rng);
+    if (!quest) break;
+    quests.push(quest);
   }
-  return { dayKey, loginClaimed: false, fullRewardWins: 0, lossRewards: 0, quests };
+  return { dayKey, loginClaimed: false, quests };
+}
+/**
+ * True when a claimed quest is still on the board and a new one can take its place. Boards stored before quests
+ * refilled keep claimed rows; `settled()` swaps them on the next read. The pool size check keeps that read write-free
+ * when no replacement exists.
+ */
+export const questsNeedRefill = (daily: Daily): boolean => daily.quests.some(quest => quest.claimed) && QUEST_POOL.length > daily.quests.length;
+/** Puts a new quest in every claimed slot, so finishing quests keeps paying Ember for the rest of the day. */
+export function refillQuests(daily: Daily, rng: EconomyRng): void {
+  daily.quests.forEach((quest, index) => {
+    if (!quest.claimed) return;
+    const next = drawQuest(daily.quests, rng);
+    if (next) daily.quests[index] = next;
+  });
 }
 export function bumpQuest(daily: Daily, kind: QuestKind, amount: number): void {
   if (amount <= 0) return;
@@ -263,37 +284,33 @@ export function bumpQuest(daily: Daily, kind: QuestKind, amount: number): void {
     if (def?.kind === kind && !quest.claimed) quest.progress = Math.min(quest.target, quest.progress + amount);
   }
 }
-export function claimQuest(player: CardPlayer, questId: string): number {
+/** Pays a finished quest and draws a new one into its slot. The claimed id leaves the board, so a retry gets 404. */
+export function claimQuest(player: CardPlayer, questId: string, rng: EconomyRng): number {
   const quest = player.daily.quests.find(q => q.id === questId);
   if (!quest) throw new AppError(404, 'NOT_FOUND', 'Nhiệm vụ không có trong hôm nay.');
   if (quest.claimed) throw new AppError(409, 'CARD_ALREADY_CLAIMED', 'Nhiệm vụ này đã nhận thưởng.');
   if (quest.progress < quest.target) throw new AppError(422, 'CARD_QUEST_INCOMPLETE', 'Nhiệm vụ chưa hoàn thành.');
   quest.claimed = true;
+  refillQuests(player.daily, rng);
   player.ember += REWARDS.quest;
   return REWARDS.quest;
 }
 
-export interface MatchReward { ember: number; firstWinBonus: number; reducedRate: boolean; outcome: MatchState['status'] }
-/** Called exactly once when a match leaves `active`. Conceded and expired matches pay nothing. */
+export interface MatchReward { ember: number; firstWinBonus: number; outcome: MatchState['status'] }
+/** Called exactly once when a match leaves `active`. Every win, loss and draw pays; conceded and expired matches pay nothing. */
 export function settleMatch(player: CardPlayer, match: MatchState): MatchReward {
   const difficulty: Difficulty = match.difficulty;
-  const reward: MatchReward = { ember: 0, firstWinBonus: 0, reducedRate: false, outcome: match.status };
+  const reward: MatchReward = { ember: 0, firstWinBonus: 0, outcome: match.status };
   const stats = match.player.stats;
   if (match.status === 'won') {
     player.stats.wins += 1;
-    const full = player.daily.fullRewardWins < REWARDS.fullRewardWinsPerDay;
-    reward.ember = winReward(difficulty, DIFFICULTY_INFO[difficulty].rewardMultiplier, player.daily.fullRewardWins);
-    reward.reducedRate = !full;
-    if (full) player.daily.fullRewardWins += 1;
+    reward.ember = winReward(DIFFICULTY_INFO[difficulty].rewardMultiplier);
     if (!player.stats.firstWin[difficulty]) { player.stats.firstWin[difficulty] = true; reward.firstWinBonus = REWARDS.firstWinPerDifficulty; }
     bumpQuest(player.daily, 'wins', 1);
     if (difficulty !== 'easy') bumpQuest(player.daily, 'winsNormalPlus', 1);
   } else if (match.status === 'lost' || match.status === 'draw') {
     if (match.status === 'lost') player.stats.losses += 1; else player.stats.draws += 1;
-    if (player.daily.lossRewards < REWARDS.lossRewardsPerDay) {
-      player.daily.lossRewards += 1;
-      reward.ember = match.status === 'lost' ? REWARDS.loss : REWARDS.draw;
-    } else reward.reducedRate = true;
+    reward.ember = match.status === 'lost' ? REWARDS.loss : REWARDS.draw;
   } else if (match.status === 'conceded') player.stats.conceded += 1;
   if (match.status === 'won' || match.status === 'lost' || match.status === 'draw') {
     bumpQuest(player.daily, 'matchesFinished', 1);

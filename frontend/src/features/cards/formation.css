@@ -1,5 +1,6 @@
 .formation-editor { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); }
 .formation-editor__lanes, .battle-lane { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.battle-lane { grid-template-columns: repeat(var(--lane-slots), minmax(64px, 1fr)); overflow-x: auto; }
 .formation-editor__lane, .battle-lane { min-height: 100px; padding: 6px; border-radius: 10px; background: rgba(15,23,42,.35); }
 .formation-editor__lane--frontline, .battle-lane--frontline { border: 1px solid #8b5cf6; }
 .formation-editor__lane--backline, .battle-lane--backline { border: 1px solid #2563eb; }

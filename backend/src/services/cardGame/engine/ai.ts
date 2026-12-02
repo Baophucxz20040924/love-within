@@ -1,6 +1,6 @@
 import { cardDef, type CardDef, type Effect } from '../../../config/cardGame/cards.js';
-import { STAT_SCALE as U, cardCost, type Difficulty } from '../../../config/cardGame/rules.js';
-import { apply, legalMoves, parseTarget, targetKey } from './engine.js';
+import { RULES, STAT_SCALE as U, cardCost, type Difficulty } from '../../../config/cardGame/rules.js';
+import { apply, legalMoves, parseTarget, poisonStackCount, targetKey } from './engine.js';
 import { pick } from './rng.js';
 import type { Action, MatchState, Minion, Position } from './types.js';
 
@@ -24,7 +24,8 @@ export function runAiTurn(state: MatchState): void {
 }
 
 /** Board value in stat points (tens): shields and keywords count as a little extra body. */
-const value = (m: Minion) => m.attack + m.health + (m.shield ? 2 * U : 0) + (m.keywords.length ? U : 0);
+const poisonTick = (m: Minion) => m.shield ? 0 : RULES.poisonDamagePerStack * poisonStackCount(m.poisonEffects);
+const value = (m: Minion) => m.attack + Math.max(0, m.health - poisonTick(m)) + (m.shield ? 2 * U : 0) + (m.keywords.length ? U : 0);
 const primary = (def: CardDef): Effect | undefined => def.effects?.[0];
 const wantsCombo = (def: CardDef) => (def.effects ?? []).some(e => e.if === 'combo');
 const byAttackDesc = (a: Minion, b: Minion) => b.attack - a.attack || b.health - a.health;
@@ -36,7 +37,7 @@ const faceId = targetKey({ kind: 'hero', side: 'player' });
 function canKill(m: Minion, v: Minion): boolean {
   if (v.shield) return false;
   if (v.position === 'defense') return m.attack > v.health;
-  return m.attack >= v.attack;
+  return m.attack >= v.health;
 }
 /** A wall in defense whose health beats our attack punishes the attacker's hero. */
 const bounces = (m: Minion, v: Minion) => v.position === 'defense' && !v.shield && m.attack < v.health;
@@ -47,8 +48,7 @@ function summonPosition(state: MatchState, def: CardDef): Position {
   const attack = def.attack ?? 0, health = def.health ?? 1;
   if (attack === 0) return 'defense';
   const strongest = state.player.board.reduce((max, m) => Math.max(max, m.position === 'attack' ? m.attack : 0), 0);
-  // A fragile body that cannot act this turn hides when the enemy could run it over for excess damage.
-  const ready = def.keywords?.includes('charge') || def.keywords?.includes('rush');
+  const ready = def.keywords?.includes('rush');
   return !ready && strongest >= health && attack <= 2 * U ? 'defense' : 'attack';
 }
 // ---------------------------------------------------------------------------------------------- plays
@@ -111,6 +111,7 @@ function planEffect(state: MatchState, effect: Effect, options: string[] | undef
   const enemyHero = state.player, me = state.ai;
   const hard = difficulty === 'hard';
   switch (effect.k) {
+    case 'timedDamage':
     case 'damage': {
       if (options) {
         const minions = enemyMinions(state, options).filter(m => !m.shield && m.health <= effect.n).sort(byAttackDesc);
@@ -134,6 +135,7 @@ function planEffect(state: MatchState, effect: Effect, options: string[] | undef
       }
       return {};
     }
+    case 'splitDamage':
     case 'randomDamage': return enemyHero.board.length >= 1 || enemyHero.hp <= effect.n + 4 * U || def.type === 'minion' ? {} : null;
     case 'heal': {
       if (options) {
@@ -153,9 +155,14 @@ function planEffect(state: MatchState, effect: Effect, options: string[] | undef
         return target && target.attack >= 3 * U ? { targetId: ref(target) } : null;
       }
       let own = ownMinions(state, options);
-      if (effect.k === 'grant' && (effect.keyword === 'charge' || effect.keyword === 'rush')) {
-        const sleepy = own.filter(m => m.attacksLeft === 0 && !m.frozen && m.position === 'attack').sort(byAttackDesc);
+      if (effect.k === 'grant' && effect.keyword === 'rush') {
+        const sleepy = own.filter(m => m.summonedTurn === state.turn && !m.keywords.includes('rush') && m.attacksLeft === 0 && !m.frozen && m.position === 'attack').sort(byAttackDesc);
         return sleepy.length && sleepy[0]!.attack >= 2 * U ? { targetId: ref(sleepy[0]!) } : null;
+      }
+      if (effect.k === 'grant' && effect.keyword === 'charge') {
+        if (!state.player.board.some(m => m.position === 'defense' && !m.stealth)) return null;
+        own = own.filter(m => m.position === 'attack' && !m.frozen && !m.keywords.includes('charge')
+          && state.player.board.some(v => v.position === 'attack' && !v.stealth && canKill(m, v)));
       }
       own = own.sort((a, b) => (b.attacksLeft - a.attacksLeft) || byAttackDesc(a, b));
       return own.length ? { targetId: ref(own[0]!) } : null;
@@ -222,17 +229,21 @@ function chooseAttack(state: MatchState, skipped: Set<number>): Action | null {
   const hard = state.difficulty === 'hard';
   const facers = attackers.filter(m => legal.attackers[m.iid]!.includes(faceId));
   if (facers.length && facers.reduce((sum, m) => sum + m.attack * m.attacksLeft, 0) >= state.player.hp) return { type: 'attack', attackerIid: facers[0]!.iid, targetId: faceId };
-  if (facers.length) return { type: 'attack', attackerIid: facers[0]!.iid, targetId: faceId };
   for (const m of attackers) {
     const targets = legal.attackers[m.iid]!;
     const victims = enemyMinions(state, targets).filter(v => !bounces(m, v));
     const killable = victims.filter(v => canKill(m, v));
-    // Excess damage makes killing attack-position minions doubly attractive; walls die for free.
-    const favorable = killable.filter(v => v.position === 'defense' || v.attack < m.health || m.shield).sort((a, b) => (b.position === 'attack' ? m.attack - b.health : 0) - (a.position === 'attack' ? m.attack - a.health : 0) || byAttackDesc(a, b));
-    if (favorable.length) return { type: 'attack', attackerIid: m.iid, targetId: ref(favorable[0]!) };
-    // Even trades and value trades: the attacker may die if what it takes down is worth at least as much (hard: a little less).
-    const worthy = killable.filter(v => value(v) >= value(m) + (hard ? -U : 0) || v.attack >= 4 * U).sort(byValueDesc);
-    if (worthy.length) return { type: 'attack', attackerIid: m.iid, targetId: ref(worthy[0]!) };
+    // Removing a living poison source saves future ticks on every ally it hit.
+    const threat = (v: Minion) => {
+      const affected = [state.ai.heroPoisonEffects, ...state.ai.board.map(ally => ally.poisonEffects)];
+      const stacks = affected.reduce((sum, effects) => sum + (effects?.find(e => e.sourceIid === v.iid)?.stacks ?? 0), 0);
+      return value(v) + stacks * RULES.poisonDamagePerStack;
+    };
+    const kills = killable.filter(v => poisonTick(v) < v.health).sort((a, b) => threat(b) - threat(a));
+    if (kills[0] && (!targets.includes(faceId) || threat(kills[0]) >= m.attack)) {
+      return { type: 'attack', attackerIid: m.iid, targetId: ref(kills[0]) };
+    }
+    if (targets.includes(faceId)) return { type: 'attack', attackerIid: m.iid, targetId: faceId };
     if (!hard) {
       // Normal keeps pressure on attack-position bodies it can hit back harder than they hit it.
       const soft = victims.filter(v => v.position === 'attack' && v.attack < m.attack && v.attack < m.health).sort((a, b) => a.health - b.health)[0];

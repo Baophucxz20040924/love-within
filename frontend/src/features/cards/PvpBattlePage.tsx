@@ -66,7 +66,8 @@ function PvpBattle({ initial, latest, catalog, byId, onRevision, resync }: { ini
   async function rematch(view: MatchView) {
     setBusy(true);
     try {
-      await cardsApi.pvpChallenge({ operationId: crypto.randomUUID(), expectedRevision: cardState.data?.revision ?? 0 }, latest.opponent.id, undefined, view.player.formation);
+      const formation = { ...view.player.formation, slots: view.player.formation.slots.filter(slot => !slot.temporary) };
+      await cardsApi.pvpChallenge({ operationId: crypto.randomUUID(), expectedRevision: cardState.data?.revision ?? 0 }, latest.opponent.id, undefined, formation);
       toast.success(`Đã gửi lời thách đấu lại tới ${name}.`);
       await qc.invalidateQueries({ queryKey: ['friends', 'cards', 'pvp-challenges'] });
       navigate('/friends/cards');
