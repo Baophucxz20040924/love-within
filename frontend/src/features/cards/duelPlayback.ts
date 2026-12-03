@@ -31,7 +31,7 @@ export function duelBeats(events: LogEvent[], defs: Map<string, CardDef>): DuelB
   const beats: DuelBeat[] = [];
   for (const event of events) {
     const source = eventSource(event);
-    const last = beats.at(-1);
+    const last = beats[beats.length - 1];
     const previous = last?.source;
     const reveal = publicReveal(event, defs);
     if (reveal) {
@@ -58,12 +58,21 @@ export function duelBeats(events: LogEvent[], defs: Map<string, CardDef>): DuelB
 export function duelCue(beat: DuelBeat, board: MatchView, defs: Map<string, CardDef>): Omit<DuelEffectCue, 'id'> | null {
   if (beat.reveal) return beat.reveal;
   const first = beat.events[0]!;
-  if (beat.events.every(event => event.t === 'play' || event.t === 'summon')) return null;
   const attacker = first.t === 'attack' && first.side ? board[first.side].board.find(m => m.iid === first.iids?.[0]) : undefined;
   const side = beat.source?.side ?? first.side;
   const cardId = beat.source?.cardId ?? attacker?.cardId ?? (first.t === 'trap' ? first.cardId : undefined);
   const card = cardId && defs.get(cardId);
   if (!card || !side || first.t === 'set' || first.t === 'cancel') return null;
+  // A public ordinary summon gets a localized cue at its slot. Legendary
+  // summons continue through the reveal path above.
+  const publicSummon = beat.events.find(event => event.t === 'summon' && event.side === side && event.cardId === card.id);
+  if (publicSummon && card.type === 'minion' && card.rarity !== 'legendary') {
+    const iid = publicSummon.iids?.[0];
+    const anchor: DuelEffectAnchor = publicSummon.slotId
+      ? `slot:${side}:${publicSummon.slotId}`
+      : iid !== undefined ? `m:${iid}` : `h:${side}`;
+    return { card, kind: 'ability', source: anchor, sourceSide: side, targets: [anchor] };
+  }
   const via = beat.source?.via;
   const strike = first.t === 'attack' || via === 'attack' || via === 'counter';
   const sourceIid = beat.source?.iid ?? attacker?.iid;

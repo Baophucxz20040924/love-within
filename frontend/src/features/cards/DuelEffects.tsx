@@ -76,15 +76,13 @@ function DuelEffect({ cue, arenaRef }: { cue: DuelEffectCue; arenaRef: RefObject
     const arena = arenaRef.current;
     if (!arena || expired || fullscreen) return;
     const requested = new Set([source, sourceHero, ...targets]);
-    const header = arena.querySelector('.battle__top');
-    const dock = arena.querySelector('.battle__dock');
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(remeasure);
     const measure = () => {
-      const bounds = arena.getBoundingClientRect();
-      const left = Math.max(0, bounds.left);
-      const top = Math.max(0, bounds.top, header?.getBoundingClientRect().bottom ?? bounds.top);
-      const right = Math.min(document.documentElement.clientWidth, bounds.right);
-      const bottom = Math.min(window.innerHeight, bounds.bottom, dock?.getBoundingClientRect().top ?? bounds.bottom);
+      // Keep the overlay in viewport coordinates. Mobile battle panes are clipped and have a fixed action dock.
+      const left = 0;
+      const top = 0;
+      const right = document.documentElement.clientWidth || window.innerWidth;
+      const bottom = window.innerHeight;
       if (right <= left || bottom <= top) { setGeometry(null); return; }
 
       const anchors = new Map<DuelEffectAnchor, HTMLElement>();
@@ -99,9 +97,8 @@ function DuelEffect({ cue, arenaRef }: { cue: DuelEffectCue; arenaRef: RefObject
         const element = anchor ? anchors.get(anchor) : undefined;
         if (!element?.isConnected) return undefined;
         const rect = element.getBoundingClientRect();
-        const lane = element.closest('.battle-lane')?.getBoundingClientRect();
-        const visibleLeft = Math.max(rect.left, left, lane?.left ?? left);
-        const visibleRight = Math.min(rect.right, right, lane?.right ?? right);
+        const visibleLeft = Math.max(rect.left, left);
+        const visibleRight = Math.min(rect.right, right);
         const visibleTop = Math.max(rect.top, top);
         const visibleBottom = Math.min(rect.bottom, bottom);
         if (visibleRight <= visibleLeft || visibleBottom <= visibleTop) return undefined;
@@ -131,9 +128,6 @@ function DuelEffect({ cue, arenaRef }: { cue: DuelEffectCue; arenaRef: RefObject
     }
     measure();
     observer?.observe(arena);
-    for (const element of [header, dock, arena.querySelector('.battle__mid')]) {
-      if (element) observer?.observe(element);
-    }
     window.addEventListener('resize', remeasure);
     window.addEventListener('scroll', remeasure, true);
     return () => {
@@ -161,7 +155,7 @@ function DuelEffect({ cue, arenaRef }: { cue: DuelEffectCue; arenaRef: RefObject
     <div className="duel-fx__caption"><span>{cue.kind === 'summon' ? 'Triệu hồi huyền thoại' : 'Kích hoạt bẫy huyền thoại'}</span><strong>{cue.card.name}</strong></div>
   </div>, document.body);
   if (!geometry || !focus) return null;
-  return <div
+  return createPortal(<div
     className="duel-fx"
     aria-hidden="true"
     data-fx-tier={tier}
@@ -194,5 +188,5 @@ function DuelEffect({ cue, arenaRef }: { cue: DuelEffectCue; arenaRef: RefObject
       <i className="duel-fx__glyph" />
       <strong>{cue.card.name}</strong>
     </div>}
-  </div>;
+  </div>, document.body);
 }

@@ -6,7 +6,7 @@
   --fx-ring-size: 34px;
   --fx-streak-size: 3px;
   position: fixed;
-  z-index: 18;
+  z-index: 120;
   overflow: hidden;
   pointer-events: none;
   user-select: none;
@@ -428,6 +428,7 @@
   height: 100dvh;
   overflow: hidden;
   isolation: isolate;
+  background: radial-gradient(circle at 50% 47%, rgba(48, 27, 56, .9), rgba(5, 8, 20, .78) 53%, rgba(5, 8, 20, .12) 100%);
   background: radial-gradient(circle at 50% 47%, color-mix(in srgb, var(--fx-reveal-deep) 76%, transparent), rgba(5, 8, 20, .78) 53%, rgba(5, 8, 20, .12) 100%);
   animation: duel-fx-reveal-backdrop var(--fx-duration, 1400ms) ease-out both;
 }
@@ -445,6 +446,8 @@
 }
 
 .duel-fx.duel-fx--reveal[data-fx-fullscreen="true"]::before {
+  border: 1px solid rgba(247, 173, 62, .72);
+  box-shadow: 0 0 25px rgba(247, 173, 62, .5), inset 0 0 55px rgba(247, 173, 62, .18);
   border: 1px solid color-mix(in srgb, var(--fx-reveal-glow) 72%, transparent);
   box-shadow: 0 0 25px color-mix(in srgb, var(--fx-reveal-glow) 50%, transparent), inset 0 0 55px color-mix(in srgb, var(--fx-reveal-glow) 18%, transparent);
   transform: translate(-50%, -50%) scale(.2);
@@ -453,6 +456,7 @@
 
 .duel-fx.duel-fx--reveal[data-fx-fullscreen="true"]::after {
   width: min(32vw, 200px);
+  background: radial-gradient(circle, rgba(255, 247, 214, .26), transparent 68%);
   background: radial-gradient(circle, color-mix(in srgb, var(--fx-reveal-ink) 26%, transparent), transparent 68%);
   filter: blur(9px);
   transform: translate(-50%, -50%) scale(.2);
@@ -475,7 +479,9 @@
   aspect-ratio: 1;
   border: 1px solid var(--fx-reveal-glow);
   border-radius: 50%;
+  background: radial-gradient(circle, rgba(247, 173, 62, .22), rgba(48, 27, 56, .82) 59%, rgba(6, 9, 20, .85));
   background: radial-gradient(circle, color-mix(in srgb, var(--fx-reveal-glow) 22%, transparent), color-mix(in srgb, var(--fx-reveal-deep) 82%, transparent) 59%, rgba(6, 9, 20, .85));
+  box-shadow: 0 0 0 1px rgba(255, 247, 214, .34), 0 0 24px rgba(247, 173, 62, .62), inset 0 0 28px rgba(247, 173, 62, .25);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-reveal-ink) 34%, transparent), 0 0 24px color-mix(in srgb, var(--fx-reveal-glow) 62%, transparent), inset 0 0 28px color-mix(in srgb, var(--fx-reveal-glow) 25%, transparent);
   transform: scale(.2) rotate(-25deg);
   animation: duel-fx-reveal-seal var(--fx-duration, 1400ms) cubic-bezier(.17, .8, .23, 1) both;
@@ -485,6 +491,7 @@
 .duel-fx__seal::after {
   position: absolute;
   inset: 10%;
+  border: 1px solid rgba(255, 247, 214, .68);
   border: 1px solid color-mix(in srgb, var(--fx-reveal-ink) 68%, transparent);
   border-radius: inherit;
   content: '';

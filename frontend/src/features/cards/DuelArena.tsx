@@ -204,7 +204,7 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
       }
       showStaticCue(beats, viewRef.current);
       setHistory(h => [...h, ...events.filter(inHistory)]);
-      const lastBeat = beats.at(-1);
+      const lastBeat = beats[beats.length - 1];
       setFlashes(lastBeat ? combatFlashes(lastBeat.events) : []);
       setView(final);
       if (final.status !== 'active') { setReward(r.reward); setShowEnd(true); }
@@ -534,7 +534,7 @@ function LaneBoard({ minions, formation, side, ...controls }: LaneControls & { m
       // During replay a summon can open a slot before the next server snapshot arrives.
       for (const slotId of occupied.keys()) {
         if (slotId?.startsWith('temp:') && !slots.some(slot => slot.id === slotId)) {
-          slots.push({ id: slotId, lane: name, row: 0, column: (slots.at(-1)?.column ?? -1) + 1, temporary: true });
+          slots.push({ id: slotId, lane: name, row: 0, column: (slots[slots.length - 1]?.column ?? -1) + 1, temporary: true });
         }
       }
     }
