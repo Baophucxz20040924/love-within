@@ -32,9 +32,13 @@ async function assertAdmin(actor: AdminIdentity): Promise<void> {
 }
 
 export const emberDuelNoticeService = {
-  async list(actor: AdminIdentity) {
+  async list(actor: AdminIdentity, before?: string) {
     await assertAdmin(actor);
-    return { packs: PACKS.map(pack => ({ id: pack.id, name: pack.name })), notices: (await emberDuelNoticeRepository.listRecent()).map(view) };
+    const pageSize = 40;
+    const rows = await emberDuelNoticeRepository.listRecent(pageSize + 1, before);
+    const notices = rows.slice(0, pageSize).map(view);
+    return { packs: PACKS.map(pack => ({ id: pack.id, name: pack.name })), notices,
+      nextCursor: rows.length > pageSize ? notices[pageSize - 1]!.id : null };
   },
 
   async createGift(actor: AdminIdentity, input: NoticeInput & { packId: string; packCount: number }) {
@@ -58,5 +62,11 @@ export const emberDuelNoticeService = {
       actorId: actor.userId, expiresAt: expiry(input.expiresAt),
     };
     return view(await emberDuelNoticeRepository.create(row));
+  },
+
+  async remove(actor: AdminIdentity, id: string) {
+    await assertAdmin(actor);
+    await emberDuelNoticeRepository.remove(id);
+    return { id };
   },
 };

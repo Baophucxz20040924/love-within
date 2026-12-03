@@ -51,8 +51,12 @@ export function CardsInboxPage() {
     setBusyId(item.id);
     try {
       await run(op => cardsApi.claimGift(op, item.id));
+    } catch {
+      // useCardOps reports the error, including a gift withdrawn while the inbox was open.
+    } finally {
       await qc.invalidateQueries({ queryKey: cardsInboxKey });
-    } finally { setBusyId(null); }
+      setBusyId(null);
+    }
   }
 
   if (query.isLoading) return <Page title="Thông báo Ember Duel" back="/friends/cards" bell={false}><Skeleton height={92} count={3} /></Page>;

@@ -48,6 +48,8 @@ async function noRestrictedStorage(page) {
 }
 async function fixture({ storedAccount = false, loginMode = 'required', expiryMs = 900_000, personalVerification = false } = {}) {
   let finishHeldMe;
+  let noticeSequence = 0;
+  const nextNoticeId = () => (++noticeSequence).toString(16).padStart(24, '0');
   const heldMe = new Promise(resolve => { finishHeldMe = resolve; });
   const state = { calls: [], adminLogins: 0, lookups: 0, resets: 0, changes: 0, completions: 0, complete: personalVerification, resetFailure: false, version: 3, searchedEmail: null, copyCount: 0, meReads: 0, releaseVerification: finishHeldMe, notices: [] };
   const balance = state.balance = { version: 0, writes: [], overrides: {}, hold: null };
@@ -97,16 +99,28 @@ async function fixture({ storedAccount = false, loginMode = 'required', expiryMs
           balance.version++;
           return send(balancePayload());
         }
-        if (p === '/api/admin/cards/notices' && method === 'GET') return send({ packs: [{ id: 'core', name: 'Pack Đêm Dark Within' }, { id: 'ember', name: 'Pack Than hồng' }], notices: state.notices });
+        if (p === '/api/admin/cards/notices' && method === 'GET') {
+          const before = url.searchParams.get('before');
+          const remaining = state.notices.filter(item => !before || item.id < before);
+          const notices = remaining.slice(0, 1);
+          return send({ packs: [{ id: 'core', name: 'Pack Đêm Dark Within' }, { id: 'ember', name: 'Pack Than hồng' }],
+            notices, nextCursor: remaining.length > notices.length ? notices.at(-1).id : null });
+        }
         if (p === '/api/admin/cards/notices/gift' && method === 'POST') {
           const body = request.postDataJSON();
-          const notice = { id: `notice-${state.notices.length + 1}`, kind: 'gift', title: body.title, body: body.body, packId: body.packId, packCount: body.packCount, banner: false, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+          const notice = { id: nextNoticeId(), kind: 'gift', title: body.title, body: body.body, packId: body.packId, packCount: body.packCount, banner: false, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
           state.notices.unshift(notice); return send(notice);
         }
         if (p === '/api/admin/cards/notices/announcement' && method === 'POST') {
           const body = request.postDataJSON();
-          const notice = { id: `notice-${state.notices.length + 1}`, kind: 'announcement', title: body.title, body: body.body, packId: null, packCount: null, banner: body.banner, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+          const notice = { id: nextNoticeId(), kind: 'announcement', title: body.title, body: body.body, packId: null, packCount: null, banner: body.banner, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
           state.notices.unshift(notice); return send(notice);
+        }
+        if (/^\/api\/admin\/cards\/notices\/[a-f\d]{24}$/.test(p) && method === 'DELETE') {
+          const id = p.split('/').at(-1);
+          if (state.deleteFailure) return fail(503, 'UNAVAILABLE', 'Vui lòng thử lại.');
+          state.notices = state.notices.filter(notice => notice.id !== id);
+          return send({ id });
         }
         if (p === '/api/admin/users' && method === 'GET') {
           state.lookups++; state.searchedEmail = url.searchParams.get('email');
@@ -339,8 +353,36 @@ try {
     await page.getByLabel('Nội dung').last().fill('Bản cập nhật mới đã lên.');
     await page.getByRole('button', { name: 'Gửi thông báo', exact: true }).click();
     await page.getByRole('status').filter({ hasText: 'Đã gửi thông báo' }).waitFor();
-    assert.equal(state.notices.length, 2); assert(state.calls.every(call => call.includes('/api/admin/')));
+    assert.equal(state.notices.length, 2);
+    const [notice, gift] = state.notices;
+    const removeNotice = page.getByRole('button', { name: `Xóa ${notice.title}`, exact: true });
+    const removeGift = page.getByRole('button', { name: `Xóa ${gift.title}`, exact: true });
+    await page.getByRole('button', { name: 'Xem thêm' }).click();
+    await removeGift.waitFor();
     await noRestrictedStorage(page); await shot(page, 'admin-notices');
+    page.once('dialog', dialog => dialog.dismiss());
+    await removeNotice.click();
+    assert(!state.calls.some(call => call.startsWith('DELETE ')));
+    state.deleteFailure = true;
+    page.once('dialog', dialog => dialog.accept());
+    await removeNotice.click();
+    await page.getByRole('alert').filter({ hasText: 'Vui lòng thử lại.' }).waitFor();
+    assert(await removeNotice.isVisible());
+    state.deleteFailure = false;
+    page.once('dialog', dialog => dialog.accept());
+    await removeNotice.click();
+    await removeNotice.waitFor({ state: 'detached' });
+    assert.equal(state.notices.length, 1);
+    assert.equal(state.notices[0].id, gift.id);
+    await page.getByRole('button', { name: 'Tải lại' }).click();
+    await removeGift.waitFor();
+    assert.equal(await removeNotice.count(), 0);
+    let giftPrompt;
+    page.once('dialog', dialog => { giftPrompt = dialog.message(); return dialog.accept(); });
+    await removeGift.click();
+    await page.getByText('Chưa có thông báo.', { exact: true }).waitFor();
+    assert(giftPrompt.includes(gift.title) && giftPrompt.includes('nhận thêm quà'));
+    assert(state.calls.every(call => call.includes('/api/admin/')));
   });
   await check('Admin email restriction, wrong password, reload clears RAM session', async () => {
     const { page, state } = await fixture(); await page.goto(UI.origin + '/admin/login');

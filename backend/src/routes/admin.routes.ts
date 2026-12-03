@@ -5,7 +5,7 @@ import { validate } from '../middleware/validate.js';
 import { apiNoStore } from '../middleware/security.js';
 import { adminBalanceWriteLimiter, adminCredentialLimiter, adminLookupLimiter, loginLimiter, loginTotalLimiter } from '../middleware/rateLimit.js';
 import { loginSchema } from '../controllers/auth.controller.js';
-import { adminController, adminLookupSchema, adminTargetSchema, adminResetSchema, adminChangeSchema, adminGiftNoticeSchema, adminAnnouncementSchema } from '../controllers/admin.controller.js';
+import { adminController, adminLookupSchema, adminTargetSchema, adminResetSchema, adminChangeSchema, adminGiftNoticeSchema, adminAnnouncementSchema, adminNoticeParams, adminNoticeQuery } from '../controllers/admin.controller.js';
 import { adminBalanceSchema } from '../services/emberDuelBalance.service.js';
 
 export const adminRouter = Router();
@@ -18,6 +18,7 @@ adminRouter.post('/users/:id/reset-password', adminCredentialLimiter,
 adminRouter.post('/change-password', adminCredentialLimiter, validate({ body: adminChangeSchema }), asyncHandler(adminController.changePassword));
 adminRouter.get('/cards/balance', asyncHandler(adminController.getBalance));
 adminRouter.post('/cards/balance', adminBalanceWriteLimiter, validate({ body: adminBalanceSchema }), asyncHandler(adminController.updateBalance));
-adminRouter.get('/cards/notices', asyncHandler(adminController.listNotices));
+adminRouter.get('/cards/notices', validate({ query: adminNoticeQuery }), asyncHandler(adminController.listNotices));
 adminRouter.post('/cards/notices/gift', adminBalanceWriteLimiter, validate({ body: adminGiftNoticeSchema }), asyncHandler(adminController.giftPacks));
 adminRouter.post('/cards/notices/announcement', adminBalanceWriteLimiter, validate({ body: adminAnnouncementSchema }), asyncHandler(adminController.announce));
+adminRouter.delete('/cards/notices/:id', adminBalanceWriteLimiter, validate({ params: adminNoticeParams }), asyncHandler(adminController.deleteNotice));

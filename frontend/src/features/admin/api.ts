@@ -53,19 +53,21 @@ export interface AdminNotice {
   createdAt: string;
   expiresAt: string;
 }
-export interface AdminNoticeList { packs: { id: string; name: string }[]; notices: AdminNotice[] }
+export interface AdminNoticeList { packs: { id: string; name: string }[]; notices: AdminNotice[]; nextCursor: string | null }
 
 export class AdminApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
 
+export type AdminMethod = 'GET' | 'POST' | 'DELETE';
+
 /** Separate transport: no tokenStore, refresh, React Query, logging, persistence or automatic retry. */
-export async function adminRequest<T>(path: string, token: string | null, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function adminRequest<T>(path: string, token: string | null, body?: unknown, signal?: AbortSignal, method: AdminMethod = body === undefined ? 'GET' : 'POST'): Promise<T> {
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(`/api/admin${path}`, {
-    method: body === undefined ? 'GET' : 'POST', headers,
+    method, headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store', credentials: 'omit', signal,
   });

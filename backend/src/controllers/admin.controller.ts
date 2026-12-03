@@ -28,6 +28,9 @@ export const adminGiftNoticeSchema = z.object({
 export const adminAnnouncementSchema = z.object({
   title: noticeTitle, body: noticeBody, banner: z.boolean().default(true), expiresAt: noticeExpiry,
 });
+const noticeId = z.string().regex(/^[a-f\d]{24}$/i, 'Mã thông báo không hợp lệ.');
+export const adminNoticeParams = z.object({ id: noticeId });
+export const adminNoticeQuery = z.object({ before: noticeId.optional() });
 const actor = (req: Request) => ({ userId: req.userId!, credentialVersion: req.credentialVersion! });
 
 export const adminController = {
@@ -37,7 +40,8 @@ export const adminController = {
   async changePassword(req: Request, res: Response): Promise<void> { ok(res, await adminService.changePassword(actor(req), req.body)); },
   async getBalance(req: Request, res: Response): Promise<void> { ok(res, await emberDuelBalanceService.get(actor(req))); },
   async updateBalance(req: Request, res: Response): Promise<void> { ok(res, await emberDuelBalanceService.update(actor(req), req.body)); },
-  async listNotices(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.list(actor(req))); },
+  async listNotices(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.list(actor(req), req.query.before as string | undefined)); },
   async giftPacks(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.createGift(actor(req), req.body), 201); },
   async announce(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.createAnnouncement(actor(req), req.body), 201); },
+  async deleteNotice(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.remove(actor(req), req.params.id)); },
 };

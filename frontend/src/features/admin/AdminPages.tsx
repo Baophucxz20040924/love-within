@@ -397,17 +397,23 @@ export function AdminNoticePage({ request }: { request: AdminRequest }) {
   const [announcementTitle, setAnnouncementTitle] = useState('Cập nhật Ember Duel');
   const [announcementBody, setAnnouncementBody] = useState('');
   const [banner, setBanner] = useState(true);
-  const [busy, setBusy] = useState<'load' | 'gift' | 'announcement' | null>('load');
+  const [busy, setBusy] = useState<'load' | 'gift' | 'announcement' | 'delete' | null>('load');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const capture = usePageLifetime();
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (before?: string) => {
     const current = capture(); setBusy('load'); setError(null);
-    try { const next = await request<AdminNoticeList>('/cards/notices'); if (current()) { setData(next); if (!next.packs.some(pack => pack.id === packId)) setPackId(next.packs[0]?.id ?? 'core'); } }
+    try {
+      const path = before ? `/cards/notices?before=${encodeURIComponent(before)}` : '/cards/notices';
+      const next = await request<AdminNoticeList>(path);
+      if (!current()) return;
+      setData(previous => before && previous ? { ...next, notices: [...previous.notices, ...next.notices] } : next);
+      setPackId(selected => next.packs.some(pack => pack.id === selected) ? selected : (next.packs[0]?.id ?? 'core'));
+    }
     catch (cause) { if (current() && !aborted(cause)) setError(adminErrorMessage(cause)); }
     finally { if (current()) setBusy(null); }
-  }, [capture, packId, request]);
+  }, [capture, request]);
   useEffect(() => { void load(); }, [load]);
 
   async function submitGift(event: FormEvent) {
@@ -424,6 +430,27 @@ export function AdminNoticePage({ request }: { request: AdminRequest }) {
     try { await request('/cards/notices/announcement', { title: announcementTitle, body: announcementBody, banner }); if (current()) { setFeedback('Đã gửi thông báo cho toàn server.'); setAnnouncementBody(''); await load(); } }
     catch (cause) { if (current() && !aborted(cause)) setError(adminErrorMessage(cause)); }
     finally { if (current()) setBusy(null); }
+  }
+
+  async function deleteNotice(item: AdminNoticeList['notices'][number]) {
+    if (busy) return;
+    const message = `Xóa “${item.title}” khỏi toàn server?`;
+    const giftHint = ' Người chơi sẽ không thể nhận thêm quà từ thông báo này.';
+    if (!window.confirm(item.kind === 'gift' ? message + giftHint : message)) return;
+    const current = capture();
+    setBusy('delete');
+    setError(null);
+    setFeedback(null);
+    try {
+      await request(`/cards/notices/${encodeURIComponent(item.id)}`, undefined, 'DELETE');
+      if (!current()) return;
+      setData(previous => previous && { ...previous, notices: previous.notices.filter(notice => notice.id !== item.id) });
+      setFeedback(`Đã xóa “${item.title}”.`);
+    } catch (cause) {
+      if (current() && !aborted(cause)) setError(adminErrorMessage(cause));
+    } finally {
+      if (current()) setBusy(null);
+    }
   }
 
   return <section className="admin-notices">
@@ -448,6 +475,26 @@ export function AdminNoticePage({ request }: { request: AdminRequest }) {
         <button className="btn btn-primary" disabled={busy !== null || !announcementBody.trim()}>{busy === 'announcement' ? 'Đang gửi…' : 'Gửi thông báo'}</button>
       </form>
     </div>
-    <section className="card admin-card stack"><h3>Lịch sử gần đây</h3>{busy === 'load' && <p role="status">Đang tải…</p>}{data?.notices.map(item => <article className="admin-notice-row" key={item.id}><span aria-hidden="true">{item.kind === 'gift' ? '🎁' : '📣'}</span><div><strong>{item.title}</strong><p>{item.body}</p><small>{item.kind === 'gift' ? `${item.packCount} pack · ${item.packId}` : item.banner ? 'Có trên banner' : ''} · hết hạn {new Date(item.expiresAt).toLocaleDateString('vi-VN')}</small></div></article>)}</section>
+    <section className="card admin-card stack">
+      <h3>Lịch sử gần đây</h3>
+      {busy === 'load' && <p role="status">Đang tải…</p>}
+      {data?.notices.length === 0 && !data.nextCursor && !busy && <p className="text-sm text-muted">Chưa có thông báo.</p>}
+      {data?.notices.map(item => <article className="admin-notice-row" key={item.id}>
+        <span aria-hidden="true">{item.kind === 'gift' ? '🎁' : '📣'}</span>
+        <div>
+          <strong>{item.title}</strong>
+          <p>{item.body}</p>
+          <small>
+            {item.kind === 'gift' && `${item.packCount} pack · ${item.packId} · `}
+            {item.banner && 'Có trên banner · '}
+            Hết hạn {new Date(item.expiresAt).toLocaleDateString('vi-VN')}
+          </small>
+        </div>
+        <button type="button" className="btn btn-outline btn-sm" aria-label={`Xóa ${item.title}`}
+          disabled={!!busy} onClick={() => void deleteNotice(item)}>Xóa</button>
+      </article>)}
+      {data?.nextCursor && <button type="button" className="btn btn-outline btn-sm" disabled={!!busy}
+        onClick={() => void load(data.nextCursor!)}>Xem thêm</button>}
+    </section>
   </section>;
 }

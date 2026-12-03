@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AdminApiError, adminRequest, type AdminSession } from './api';
+import { AdminApiError, adminRequest, type AdminMethod, type AdminSession } from './api';
 import { AdminCardBalancePage, AdminLoginPage, AdminNoticePage, AdminPasswordPage, AdminUsersPage } from './AdminPages';
 import './admin.css';
 
-export type AdminRequest = <T>(path: string, body?: unknown) => Promise<T>;
+export type AdminRequest = <T>(path: string, body?: unknown, method?: AdminMethod) => Promise<T>;
 
 /** All credentials die with this shell. Personal tokens may stay on disk but are never read here. */
 export function AdminApp() {
@@ -64,7 +64,7 @@ export function AdminApp() {
     return () => window.clearTimeout(timer);
   }, [expiresAt, end]);
 
-  const request = useCallback<AdminRequest>(async <T,>(path: string, body?: unknown): Promise<T> => {
+  const request = useCallback<AdminRequest>(async <T,>(path: string, body?: unknown, method?: AdminMethod): Promise<T> => {
     // A new login supersedes any prior response awaiting its UI continuation.
     if (path === '/login') { generation.current += 1; acceptedLogin.current = null; }
     const expected = generation.current;
@@ -76,7 +76,7 @@ export function AdminApp() {
     const controller = new AbortController();
     controllers.current.add(controller);
     try {
-      const result = await adminRequest<T>(path, credential?.adminToken ?? null, body, controller.signal);
+      const result = await adminRequest<T>(path, credential?.adminToken ?? null, body, controller.signal, method);
       if (!current()) throw new DOMException('Phiên quản trị đã kết thúc.', 'AbortError');
       if (path === '/login') acceptedLogin.current = { result, generation: expected };
       return result;

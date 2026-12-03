@@ -29,11 +29,16 @@ export const emberDuelNoticeRepository = {
       .sort({ createdAt: -1, _id: -1 }).limit(limit).lean<EmberDuelNoticeDoc[]>().exec();
   },
 
-  listRecent(limit = 40): Promise<EmberDuelNoticeDoc[]> {
-    return EmberDuelNotice.find({}).sort({ createdAt: -1, _id: -1 }).limit(limit).lean<EmberDuelNoticeDoc[]>().exec();
+  listRecent(limit: number, before?: string): Promise<EmberDuelNoticeDoc[]> {
+    return EmberDuelNotice.find(before ? { _id: { $lt: before } } : {})
+      .sort({ _id: -1 }).limit(limit).lean<EmberDuelNoticeDoc[]>().exec();
   },
 
   get(id: string): Promise<EmberDuelNoticeDoc | null> {
     return EmberDuelNotice.findById(id).lean<EmberDuelNoticeDoc>().exec();
+  },
+
+  async remove(id: string): Promise<void> {
+    await EmberDuelNotice.deleteOne({ _id: id }).exec();
   },
 };
