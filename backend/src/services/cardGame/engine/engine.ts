@@ -114,10 +114,6 @@ function drawCard(state: MatchState, side: Side, silent = false, filter?: Pick<E
     if (!silent) log(state, { t: 'fatigue', side, hero: side, amount: dealt, text: `${sideName(state, side)} hết bài: mất ${dealt} máu vì kiệt sức.` });
     return;
   }
-  if (s.hand.length >= RULES.handMax) {
-    if (!silent) log(state, { t: 'burn', side, cardId: card.cardId, text: `Tay ${sideLower(state, side)} đầy: ${cardDef(card.cardId).name} bị đốt.` });
-    return;
-  }
   s.hand.push(card);
   if (!silent) s.stats.drawn += 1;
   // PvP keeps both identities; the PvP service shows the card to its owner only.

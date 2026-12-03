@@ -119,7 +119,7 @@ function planEffect(state: MatchState, effect: Effect, options: string[] | undef
         if (minions.length && (!hard || minions[0]!.attack >= 2 * U || enemyMinions(state).length >= 3)) return { targetId: ref(minions[0]!) };
         const canFace = options.includes(faceId);
         if (canFace && enemyHero.hp <= effect.n) return { targetId: faceId };
-        if (canFace && (!hard || enemyHero.board.length === 0 || me.hand.length >= 6)) return { targetId: faceId };
+        if (canFace && (!hard || enemyHero.board.length === 0)) return { targetId: faceId };
         if (!canFace && def.type === 'spell') { const any = enemyMinions(state, options).sort(byValueDesc)[0]; return any && (any.health <= effect.n || !hard) ? { targetId: ref(any) } : null; }
         return null;
       }
@@ -147,8 +147,10 @@ function planEffect(state: MatchState, effect: Effect, options: string[] | undef
       }
       return me.hp <= me.maxHp - Math.min(4 * U, effect.n) || def.type === 'minion' ? {} : null;
     }
-    case 'draw': return me.hand.length <= 5 || def.type === 'minion' ? {} : null;
-    case 'discard': return effect.side === 'enemy' || def.type === 'minion' ? (effect.side === 'self' && me.hand.length < 3 && hard ? null : {}) : (me.hand.length >= 5 ? {} : null);
+    case 'draw': return me.deck.length || def.type === 'minion' ? {} : null;
+    case 'discard': return effect.side === 'enemy' || def.type === 'minion'
+      ? (effect.side === 'self' && !me.hand.length && hard ? null : {})
+      : (me.hand.length ? {} : null);
     case 'buff': case 'shield': case 'grant': {
       if (!options) return {};
       if (effect.k === 'buff' && effect.attack < 0) {

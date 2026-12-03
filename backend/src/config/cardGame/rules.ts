@@ -10,8 +10,9 @@ import type { CardDef, Rarity } from './cards.js';
  * v10: upgrade gains spike at +7 and +8 while levels +0 through +6 keep their v9 values.
  * v11: Xông reaches the hero through a visible frontline only on the turn the creature is summoned, and a defense-position
  * creature that is not broken strikes back at the attacking creature instead of hurting the attacking hero.
+ * v12: hands have no size limit and drawn cards are never burned.
  */
-export const RULE_VERSION = 11;
+export const RULE_VERSION = 12;
 /** Every attack/health/damage number is a multiple of this; upgrades add small flat amounts on top. */
 export const STAT_SCALE = 10;
 
@@ -23,7 +24,8 @@ export const RULES = {
   openingHand: 3,
   secondPlayerBonusCards: 1,
   drawPerTurn: 1,
-  handMax: 7,
+  /** Retained in the catalog for clients that still read this field. A null value means unlimited. */
+  handMax: null,
   /** Fixed mana added at the start of every own turn. */
   manaPerTurn: 3,
   poisonDamagePerStack: 5,

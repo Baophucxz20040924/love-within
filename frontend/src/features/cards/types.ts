@@ -46,7 +46,7 @@ export interface Catalog {
   aiDecks: Record<Difficulty, { name: string; theme: string }[]>;
   upgradeSteps: UpgradeStep[];
   rewards: { onboardingEmber: number; onboardingPacks: number; dailyLogin: number; winBase: number; loss: number; draw: number; firstWinPerDifficulty: number; quest: number; questSlots: number };
-  rules: { heroHp: number; deckSize: number; maxDecks: number; deckNameMax: number; handMax: number; manaPerTurn: number; boardMax: number; trapMax: number; turnsPerSide: number; idleTimeoutMs: number; maxLevel: number; poisonDamagePerStack: number };
+  rules: { heroHp: number; deckSize: number; maxDecks: number; deckNameMax: number; handMax: number | null; manaPerTurn: number; boardMax: number; trapMax: number; turnsPerSide: number; idleTimeoutMs: number; maxLevel: number; poisonDamagePerStack: number };
   difficulties: Record<Difficulty, { label: string; description: string; aiLevel: number; rewardMultiplier: number }>;
   quests: QuestDef[];
   maxCopiesInDeck: Record<Rarity, number>;

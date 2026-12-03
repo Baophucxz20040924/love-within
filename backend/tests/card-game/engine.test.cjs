@@ -669,7 +669,7 @@ test('traps: set face-down (cost, max 2), hidden from the enemy, fire once durin
   assert(toads.ai.board.every(x => x.cardId === 't005')); assert.equal(toads.player.board[0].health, hp('c010'));
 });
 
-test('turn flow: mana growth, frozen thaw, hand burn, fatigue, turn limit, win/loss/draw/concede', () => {
+test('turn flow: mana growth, frozen thaw, unlimited hand, fatigue, turn limit, win/loss/draw/concede', () => {
   const s = position({ playerBoard: [{ id: 'c013', frozen: true, attacksLeft: 0, canSwitch: false }], mana: 3 });
   s.player.mana = 3; s.ai.mana = 3; s.ai.deck = []; s.ai.hand = [];
   end(s);
@@ -685,6 +685,16 @@ test('turn flow: mana growth, frozen thaw, hand burn, fatigue, turn limit, win/l
   const c = position({}); engine.apply(c, 'player', { type: 'concede' }); assert.equal(c.status, 'conceded');
   const l = position({ hand: ['c044'], aiBoard: ['c001'], playerHp: n('c044', 1) }); // the curse's self damage is exactly lethal
   play(l, 0, m(l.ai.board[0].iid)); assert.equal(l.status, 'lost', 'self damage can lose the game');
+});
+
+test('drawing with a full legacy-sized hand keeps the card', () => {
+  const s = position({ aiHand: ['c001', 'c002', 'c003', 'c004', 'c005', 'c006', 'c007'] });
+  s.ai.deck = [{ iid: s.nextIid++, cardId: 'c008', level: 0 }];
+  s.whoseTurn = 'player';
+  end(s, 'player');
+  assert.equal(s.ai.hand.length, 8);
+  assert.equal(s.ai.hand.at(-1).cardId, 'c008');
+  assert.equal(s.log.some(event => event.t === 'burn'), false);
 });
 
 test('view hides the AI hand, deck order and trap identities', () => {
@@ -737,7 +747,7 @@ function invariants(s) {
     const baseSlots = new Set(x.formation.slots.map(slot => slot.id));
     assert(x.board.filter(minion => baseSlots.has(minion.slotId)).length <= rules.RULES.boardMax, 'base board bounds');
     assert(new Set(x.board.map(minion => minion.slotId)).size === x.board.length, 'every creature occupies a unique slot');
-    assert(x.hand.length <= rules.RULES.handMax && x.traps.length <= rules.RULES.trapMax, 'hand and trap bounds');
+    assert(x.traps.length <= rules.RULES.trapMax, 'trap bounds');
     assert(Number.isSafeInteger(x.mana) && x.mana >= 0, 'unbounded mana');
     assert(x.hp >= 0, 'hero health is nonnegative');
     checkPoison(x.heroPoisonEffects);

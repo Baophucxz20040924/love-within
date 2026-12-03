@@ -26,7 +26,7 @@ const targetId = z.string().regex(/^(h:(player|ai)|m:\d{1,9})$/);
 const slotId = z.string().regex(/^[a-z][a-z0-9-]{1,20}$/);
 const formation = z.object({ presetName: z.string().trim().min(1).max(24), slots: z.array(z.object({ id: slotId, lane: z.enum(['frontline', 'backline']), row: z.number().int().min(0).max(1), column: z.number().int().min(0).max(4) })).length(5) });
 const action = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('play'), handIndex: z.number().int().min(0).max(RULES.handMax - 1), targetId: targetId.optional(), position: z.enum(['attack', 'defense']).optional(), slotId: slotId.optional() }),
+  z.object({ type: z.literal('play'), handIndex: z.number().int().min(0), targetId: targetId.optional(), position: z.enum(['attack', 'defense']).optional(), slotId: slotId.optional() }),
   z.object({ type: z.literal('sell'), iid: z.number().int().positive() }),
   z.object({ type: z.literal('attack'), attackerIid: z.number().int().min(1).max(1_000_000), targetId }),
   z.object({ type: z.literal('position'), iid: z.number().int().min(1).max(1_000_000) }),
