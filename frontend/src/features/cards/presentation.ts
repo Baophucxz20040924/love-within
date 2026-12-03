@@ -6,14 +6,14 @@ export const THEME_ORDER: Theme[] = ['harbor', 'alley', 'lantern', 'ember', 'mis
 export const THEME_LABEL: Record<Theme, string> = { harbor: 'Bến tàu', alley: 'Hẻm tối', lantern: 'Đèn lồng', ember: 'Than hồng', mist: 'Sương mù' };
 export const KEYWORD_LABEL: Partial<Record<Keyword, string>> = { rush: 'Xông', charge: 'Lao', lifesteal: 'Hút máu', shield: 'Khiên', poison: 'Độc', stealth: 'Ẩn thân', windfury: 'Song kích', spellPower: 'Phép mạnh' };
 export const KEYWORD_HELP: Partial<Record<Keyword, string>> = {
-  rush: 'Có thể đánh ngay lượt vào sân. Có thể chọn tướng hoặc sinh vật ở hàng thủ. Khi hàng thủ hết mục tiêu, có thể chọn cả hàng công.',
+  rush: 'Có thể đánh ngay lượt vào sân, và riêng lượt đó được chọn tướng dù địch còn hàng thủ. Từ lượt sau, Xông đánh như sinh vật thường: phải hạ hết hàng thủ rồi mới đánh được hàng công hoặc tướng.',
   charge: 'Có thể đánh sinh vật ở cả hai hàng từ lượt sau khi vào sân. Từ khóa này chỉ cho phép chọn sinh vật.',
   lifesteal: 'Hồi cho tướng của bạn 70% sát thương thực tế từ đòn đánh, làm tròn xuống.',
-  shield: 'Chặn toàn bộ sát thương của một lần bị đánh.',
-  poison: 'Đòn đánh gây sát thương đặt 1 cộng dồn Độc lên mục tiêu. Mỗi cộng dồn gây 5 sát thương đầu lượt của bên nhiễm. Độc do sinh vật gây ra mất khi sinh vật đó rời sân.',
-  stealth: 'Không thể bị chọn làm mục tiêu khi còn Ẩn thân. Thông thường, Ẩn thân mất sau khi tấn công.',
+  shield: 'Chặn toàn bộ sát thương của một lần bị đánh, trúng phép hoặc trúng Độc, rồi mất Khiên. Không chặn Tiêu diệt, Biến hình hay Đóng băng.',
+  poison: 'Đòn đánh hoặc phản công gây sát thương mà mục tiêu chưa chết sẽ đặt 1 cộng dồn Độc lên mục tiêu. Mỗi cộng dồn gây 5 sát thương đầu lượt của bên nhiễm. Độc do sinh vật gây ra mất khi sinh vật đó rời sân.',
+  stealth: 'Địch không thể chọn sinh vật này làm mục tiêu tấn công hay mục tiêu phép, nhưng nó vẫn trúng hiệu ứng diện rộng và ngẫu nhiên. Thông thường, Ẩn thân mất sau khi tấn công.',
   windfury: 'Có thể tấn công hai lần mỗi lượt.',
-  spellPower: 'Mỗi lá Phép mạnh của bạn trên sân cộng +10 sát thương cho phép bạn dùng.',
+  spellPower: 'Mỗi sinh vật có Phép mạnh trên sân của bạn cộng +10 sát thương cho các lá Phép gây sát thương mà bạn dùng. Không áp dụng cho Bẫy và hiệu ứng của sinh vật.',
 };
 /** Short glyphs for the tiny badge row on board minions. */
 export const KEYWORD_BADGE: Partial<Record<Keyword, string>> = { rush: '»', charge: '⚡', lifesteal: '💗', shield: '🔰', poison: '☠', stealth: '👁', windfury: '🌀', spellPower: '✨' };
@@ -37,17 +37,32 @@ export function keywordHelpText(keywords: Keyword[]): string {
 }
 export const DIFFICULTY_ICON: Record<Difficulty, string> = { easy: '🌙', normal: '⚓', hard: '🔥' };
 export const EMBER = '🔥';
-/** Rule words used in card text that deserve a one-line explanation in the detail sheet. */
+/** Rule words used in card text that deserve a one-line explanation in the detail sheet and on the duel board. */
 export const RULE_TERMS: { match: RegExp; label: string; help: string }[] = [
-  { match: /Combo/, label: 'Combo', help: 'Chỉ có hiệu lực nếu lượt này bạn đã chơi một lá khác trước đó.' },
-  { match: /Cuối lượt của bạn/, label: 'Cuối lượt', help: 'Kích hoạt khi bạn bấm Kết thúc lượt, trước lượt đối thủ. Lá bị Im lặng không kích hoạt.' },
+  { match: /^Bẫy\./, label: 'Bẫy', help: 'Úp sấp, đối thủ chỉ biết bạn đang úp bẫy chứ không biết lá nào. Bẫy chỉ kích hoạt trong lượt địch, dùng một lần rồi bỏ.' },
+  { match: /Combo/, label: 'Combo', help: 'Chỉ có hiệu lực nếu lượt này bạn đã chơi hoặc úp một lá khác trước đó.' },
+  { match: /Cuối (mỗi )?lượt của bạn/, label: 'Cuối lượt', help: 'Kích hoạt khi bạn bấm Kết thúc lượt, trước lượt đối thủ. Lá bị Im lặng không kích hoạt.' },
   { match: /đầu lượt của bạn/i, label: 'Đầu lượt', help: 'Kích hoạt ở đầu lượt của bạn, trước khi bạn có thể hành động. Lá bị Im lặng không kích hoạt.' },
   { match: /Khi chết/, label: 'Khi chết', help: 'Kích hoạt khi lá này rời sân vì hết máu hoặc bị tiêu diệt.' },
-  { match: /mất hết từ khóa/, label: 'Im lặng', help: 'Xóa mọi từ khóa, Khiên, Ẩn thân và tắt hiệu ứng Khi chết / Cuối lượt của mục tiêu.' },
-  { match: /chia ngẫu nhiên/, label: 'Chia ngẫu nhiên', help: 'Từng điểm sát thương rơi ngẫu nhiên vào tướng địch hoặc sinh vật địch còn sống.' },
+  { match: /[Đđ]óng băng/, label: 'Đóng băng', help: 'Sinh vật bị đóng băng không thể tấn công. Băng tan khi bên sở hữu nó kết thúc lượt, nên sinh vật địch bị đóng băng trong lượt của bạn sẽ mất lượt đánh kế tiếp.' },
+  { match: /mất hết từ khóa/, label: 'Im lặng', help: 'Xóa mọi từ khóa, Khiên, Ẩn thân và tắt hiệu ứng Khi chết / Cuối lượt / Đầu lượt của mục tiêu.' },
+  { match: /chia đều/, label: 'Chia đều', help: 'Tổng sát thương chia đều cho tướng địch và từng sinh vật địch còn sống. Phần dư cộng thêm cho các sinh vật đứng đầu đội hình.' },
+  { match: /chia ngẫu nhiên/, label: 'Chia ngẫu nhiên', help: 'Sát thương bắn thành từng phát 10, phát cuối gộp cả phần lẻ. Mỗi phát rơi ngẫu nhiên vào tướng địch hoặc một sinh vật địch còn sống. Khiên chỉ chặn một phát.' },
+  { match: /[Đđ]ổi công và máu/, label: 'Đổi công và máu', help: 'Công mới bằng máu hiện tại, máu mới bằng công cũ. Sinh vật 0 công sẽ chết ngay vì máu về 0.' },
   { match: /biến .* thành/i, label: 'Biến hình', help: 'Lá bị biến mất hẳn các chỉ số và hiệu ứng cũ, giữ nguyên vị trí trên sân.' },
-  { match: /bản sao/, label: 'Bản sao', help: 'Sao chép chỉ số hiện tại và từ khóa; không kích hoạt lại hiệu ứng Khi vào sân.' },
+  { match: /bản sao/, label: 'Bản sao', help: 'Bản sao về phe bạn, giữ chỉ số hiện tại và từ khóa. Nó không kích hoạt lại hiệu ứng Khi vào sân, chưa đánh được trong lượt này và cần sân còn ô trống.' },
+  { match: /(^|[.:]\s*)[Tt]iêu diệt/, label: 'Tiêu diệt', help: 'Hạ ngay sinh vật dù nó còn bao nhiêu máu. Khiên không chặn được.' },
+  { match: /ô thủ tạm/, label: 'Ô thủ tạm', help: 'Khi hàng thủ đã đầy, quân được triệu hồi mở thêm một ô ở hàng thủ. Ô này biến mất khi sinh vật trong ô rời sân.' },
+  { match: /hàng thủ|hàng công/, label: 'Hàng thủ / hàng công', help: 'Sinh vật ở hàng thủ luôn ở thế thủ: không chủ động tấn công nhưng phải bị đánh trước. Nếu Công bên đánh không lớn hơn Máu của nó, nó chỉ mất nửa Công đó và đánh trả bằng Công của mình. Chỉ sinh vật ở hàng công mới tấn công được.' },
 ];
+export function ruleTermsFor(text: string): { label: string; help: string }[] {
+  return RULE_TERMS.filter(term => term.match.test(text)).map(({ label, help }) => ({ label, help }));
+}
+/** Minions with no keyword and no triggered effect: their card text is flavour only. */
+export function hasNoAbility(def: CardDef): boolean {
+  return def.type === 'minion' && cardKeywords(def).length === 0 && !def.permanentStealth
+    && ![def.effects, def.onDeath, def.onTurnEnd, def.onTurnStart].some(list => list?.length);
+}
 
 /**
  * Mirrors backend config/cardGame/rules.ts. Levels +7 and +8 have larger rarity-scaled gains. Spells and traps with

@@ -7,7 +7,8 @@ import { EngineError, type Action, type CardInstance, type LogEvent, type MatchS
 
 /**
  * Formation sets a creature's position. A visible frontline guards the backline and hero,
- * subject to Lao and Xông. A surviving attack-position defender can strike back.
+ * subject to Lao and Xông. A surviving attack-position defender strikes back; a defense-position one strikes back
+ * only when the attack fails to break it.
  * Face-down traps fire once, before resolving the attack that triggered them.
  */
 export const other = (side: Side): Side => (side === 'player' ? 'ai' : 'player');
@@ -218,14 +219,18 @@ export function chosenOptions(state: MatchState, side: Side, def: CardDef): Targ
     default: return [];
   }
 }
-/** Lao adds backline targets. Xông adds the hero even through a visible frontline. */
+/**
+ * Lao adds backline targets and never reaches the hero on its own. Xông reaches the hero through a visible frontline
+ * only on the turn the creature was summoned; afterwards it needs an empty frontline like any other attacker.
+ */
 export function attackOptions(state: MatchState, side: Side, attacker: Minion): TargetRef[] {
   const enemy = state[other(side)];
   const visible = enemy.board.filter(m => !m.stealth);
   const front = visibleFrontline(enemy.formation, enemy.board);
   const charge = hasKeyword(attacker, 'charge'), rush = hasKeyword(attacker, 'rush');
+  const rushTurn = rush && attacker.summonedTurn === state.turn;
   const targets: TargetRef[] = (front.length && !charge ? front : visible).map(m => ({ kind: 'minion', iid: m.iid }));
-  if (rush || (!charge && !front.length)) targets.push({ kind: 'hero', side: other(side) });
+  if (rushTurn || (!front.length && (rush || !charge))) targets.push({ kind: 'hero', side: other(side) });
   return targets;
 }
 
@@ -786,7 +791,11 @@ function attack(state: MatchState, side: Side, attackerIid: number, targetId: st
     const enemy = state[other(side)];
     if (ref?.kind === 'hero' && ref.side === other(side)) {
       if (hasKeyword(attacker, 'charge') && !hasKeyword(attacker, 'rush')) throw new EngineError('Sinh vật có Lao chỉ tấn công sinh vật.');
-      if (visibleFrontline(enemy.formation, enemy.board).length) throw new EngineError('Hàng thủ còn sinh vật: phải tấn công hàng thủ trước.');
+      if (visibleFrontline(enemy.formation, enemy.board).length) {
+        throw new EngineError(hasKeyword(attacker, 'rush')
+          ? 'Xông chỉ đánh thẳng tướng trong lượt vào sân. Hàng thủ còn sinh vật: phải tấn công hàng thủ trước.'
+          : 'Hàng thủ còn sinh vật: phải tấn công hàng thủ trước.');
+      }
     }
     throw new EngineError('Mục tiêu tấn công không hợp lệ.');
   }
@@ -813,11 +822,12 @@ function attack(state: MatchState, side: Side, attackerIid: number, targetId: st
     if (found) {
       const defender = found.minion;
       if (defender.position === 'defense') {
-        const defenseHealth = defender.health;
-        const breaksDefense = attacker.attack > defenseHealth;
+        // A strike above the defender's health breaks it with no counter. A weaker strike lands at half strength and the
+        // defender strikes back at the attacking creature with its own attack, like an attack-position counter.
+        const breaksDefense = attacker.attack > defender.health;
         const strike = breaksDefense ? attacker.attack : Math.max(1, Math.floor(attacker.attack / 2));
-        const dealt = dealDamage(state, side, ref, strike, { attacker });
-        if (!breaksDefense && dealt > 0) dealDamage(state, found.side, { kind: 'hero', side }, defenseHealth - attacker.attack);
+        dealDamage(state, side, ref, strike, { attacker });
+        if (!breaksDefense && defender.health > 0) dealDamage(state, found.side, { kind: 'minion', iid: attacker.iid }, defender.attack, { attacker: defender });
       } else {
         dealDamage(state, side, ref, attacker.attack, { attacker });
         if (defender.health > 0) dealDamage(state, found.side, { kind: 'minion', iid: attacker.iid }, defender.attack, { attacker: defender });

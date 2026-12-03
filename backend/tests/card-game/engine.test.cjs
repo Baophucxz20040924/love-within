@@ -256,22 +256,30 @@ test('battle: a defender counters only after surviving the strike, with no hero 
   }
 });
 
-test('battle: defense position takes half damage from weaker attacks and punishes the attacker', () => {
-  const wall = position({ playerBoard: [{ id: 'c013', attack: 30 }], aiBoard: [{ id: 'c018', health: 50, position: 'defense' }] });
+test('battle: defense position takes half damage from weaker attacks and strikes back at the attacker', () => {
+  const wall = position({ playerBoard: [{ id: 'c013', attack: 30, health: 40 }], aiBoard: [{ id: 'c018', attack: 10, health: 50, position: 'defense' }] });
   hit(wall, wall.player.board[0].iid, m(wall.ai.board[0].iid));
   assert.equal(wall.ai.board[0].health, 35, 'the wall takes half the weaker attack');
-  assert.equal(wall.player.hp, HP - 20, 'attacker controller takes wall health minus attack');
-  assert.equal(wall.player.board[0].health, hp('c013'), 'no counter damage from a defender');
+  assert.equal(wall.player.board[0].health, 30, 'the attacker loses health equal to the wall attack');
+  assert.equal(wall.player.hp, HP, 'the attacking hero is not hurt'); assert.equal(wall.ai.hp, HP);
+  const crushed = position({ playerBoard: [{ id: 'c001', attack: 20, health: 10 }], aiBoard: [{ id: 'c018', attack: 15, health: 50, position: 'defense' }] });
+  hit(crushed, crushed.player.board[0].iid, m(crushed.ai.board[0].iid));
+  assert.equal(crushed.player.board.length, 0, 'a wall counter can kill the attacker'); assert.equal(crushed.ai.board[0].health, 40);
+  const guarded = position({ playerBoard: [{ id: 'c001', attack: 20, health: 30 }], aiBoard: [{ id: 'c018', attack: 10, health: 50, shield: true, position: 'defense' }] });
+  hit(guarded, guarded.player.board[0].iid, m(guarded.ai.board[0].iid));
+  assert.equal(guarded.ai.board[0].health, 50, 'shield eats the half strike'); assert.equal(guarded.player.board[0].health, 20, 'a shielded wall still strikes back');
   const breach = position({ playerBoard: [{ id: 'c045', attack: 51 }], aiBoard: [{ id: 'c018', health: 50, position: 'defense' }] });
   hit(breach, breach.player.board[0].iid, m(breach.ai.board[0].iid));
   assert.equal(breach.ai.board.length, 0, 'the wall is destroyed'); assert.equal(breach.ai.hp, HP, 'no excess through a wall'); assert.equal(breach.player.hp, HP);
+  assert.equal(breach.player.board[0].health, hp('c045'), 'a broken wall does not strike back');
   const shielded = position({ playerBoard: ['c045'], aiBoard: [{ id: 'c033', shield: true, position: 'defense' }] });
   hit(shielded, shielded.player.board[0].iid, m(shielded.ai.board[0].iid));
   assert.equal(shielded.ai.board[0].shield, false); assert.equal(shielded.ai.board[0].health, hp('c033'), 'shield eats the blow');
-  const tie = position({ playerBoard: [{ id: 'c001', attack: 10 }], aiBoard: [{ id: 'c018', health: 10, position: 'defense' }] });
+  const tie = position({ playerBoard: [{ id: 'c001', attack: 10, health: 20 }], aiBoard: [{ id: 'c018', attack: 4, health: 10, position: 'defense' }] });
   hit(tie, tie.player.board[0].iid, m(tie.ai.board[0].iid));
-  assert.equal(tie.ai.board[0].health, 5, 'an equal attack continues to chip the wall');
-  assert.equal(tie.player.hp, HP, 'equal attack results in zero rebound');
+  assert.equal(tie.ai.board[0].health, 5, 'an equal attack does not break the wall and only chips it');
+  assert.equal(tie.player.board[0].health, 16, 'an equal attack still draws the wall counter');
+  assert.equal(tie.player.hp, HP);
 });
 
 test('formation slots stay fixed and minions can be sold for half mana', () => {
@@ -296,6 +304,8 @@ test('Lao, Xông and their combination obey the targeting matrix and summon read
   hit(s, rush.iid, 'h:ai');
   assert.equal(s.ai.hp, heroHp - rush.attack);
   end(s); end(s, 'ai');
+  same(engine.legalMoves(s, 'player').attackers[rush.iid], [m(front.iid)], 'after its summon turn Xông must break the frontline like anyone else');
+  assert.throws(() => hit(s, rush.iid, 'h:ai'), /Xông chỉ đánh thẳng tướng trong lượt vào sân/);
   same(engine.legalMoves(s, 'player').attackers[charge.iid], [m(front.iid), m(back.iid)]);
   assert.throws(() => hit(s, charge.iid, 'h:ai'), /chỉ tấn công sinh vật/);
   front.stealth = true;
@@ -305,7 +315,16 @@ test('Lao, Xông and their combination obey the targeting matrix and summon read
   assert.throws(() => hit(s, rush.iid, m(hidden.iid)), /Mục tiêu/);
   front.stealth = false;
   rush.keywords.push('charge');
-  same(engine.legalMoves(s, 'player').attackers[rush.iid], [m(front.iid), m(back.iid), 'h:ai']);
+  same(engine.legalMoves(s, 'player').attackers[rush.iid], [m(front.iid), m(back.iid)], 'Xông + Lao after the summon turn: both rows, no hero while the frontline stands');
+  front.stealth = true;
+  same(engine.legalMoves(s, 'player').attackers[rush.iid], [m(back.iid), 'h:ai'], 'Xông + Lao reaches the hero once the frontline is gone');
+  front.stealth = false;
+
+  const fresh = position({ hand: ['c003'], mana: 30, aiBoard: [{ id: 'c001', position: 'defense' }, 'c002'] });
+  play(fresh, 0);
+  const both = fresh.player.board[0];
+  both.keywords.push('charge');
+  same(engine.legalMoves(fresh, 'player').attackers[both.iid], [m(fresh.ai.board[0].iid), m(fresh.ai.board[1].iid), 'h:ai'], 'Xông + Lao on its summon turn: both rows and the hero');
 });
 
 test('adding Lao does not grant an attack and copies become ready only through Xông', () => {
@@ -392,7 +411,11 @@ test('lifesteal heals 70% of actual attack damage, rounded down and capped by mi
   const wall = position({ playerBoard: [{ id: 'c029', attack: 20 }], aiBoard: [{ id: 'c001', health: 30, position: 'defense' }], playerHp: 100 });
   hit(wall, wall.player.board[0].iid, m(wall.ai.board[0].iid));
   assert.equal(wall.player.stats.healed, 7, 'heal is based on the halved damage to the wall');
-  assert.equal(wall.player.hp, 97, 'the separate rebound still hits the attacking hero');
+  assert.equal(wall.player.hp, 107, 'an unbroken wall no longer hurts the attacking hero');
+  assert.equal(wall.player.board[0]?.health ?? 0, Math.max(0, hp('c029') - atk('c001')), 'the wall strikes back at the attacker instead');
+  const drainWall = position({ aiHp: 100, playerBoard: [{ id: 'c001', attack: 20, health: 30 }], aiBoard: [{ id: 'c029', attack: 10, health: 50, position: 'defense' }] });
+  hit(drainWall, drainWall.player.board[0].iid, m(drainWall.ai.board[0].iid));
+  assert.equal(drainWall.ai.hp, 107, 'a lifesteal wall heals from its strike back');
 
   const retort = position({ aiHp: 100, playerBoard: [{ id: 'c001', attack: 3, health: 3 }], aiBoard: [{ id: 'c029', attack: 10, health: 20 }] });
   hit(retort, retort.player.board[0].iid, m(retort.ai.board[0].iid));
@@ -770,7 +793,7 @@ test('ai: lethal through an empty board, favorable trades, no suicide into walls
   assert.equal(t.player.board.length, 0, 'killed the glass-cannon cat'); assert.equal(t.player.hp, HP, 'no overflow through frontline defense');
   const wall = position({ aiBoard: ['c001'], playerBoard: [{ id: 'c018', position: 'defense' }] });
   wall.whoseTurn = 'ai'; wall.ai.mana = 0; runAiTurn(wall);
-  assert.equal(wall.ai.hp, HP, 'the AI did not throw its rat into a wall with more health than its attack');
+  assert.equal(wall.player.board[0].health, hp('c018'), 'the AI did not throw its rat into a wall with more health than its attack');
   const summon = position({ aiHand: ['c001'], playerBoard: ['c045'] });
   summon.whoseTurn = 'ai'; summon.ai.mana = 1; runAiTurn(summon);
   assert.equal(summon.ai.board[0].position, 'defense', 'a rat facing a dragon hides in defense');

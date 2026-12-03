@@ -8,8 +8,10 @@ import type { CardDef, Rarity } from './cards.js';
  * v8: balance pass uses a 1-10 mana range, with only the two top legendary minions at 10 mana.
  * v9: new mana thresholds, sequential attack-position combat, and revised Lao, Xông, Hút máu and Độc.
  * v10: upgrade gains spike at +7 and +8 while levels +0 through +6 keep their v9 values.
+ * v11: Xông reaches the hero through a visible frontline only on the turn the creature is summoned, and a defense-position
+ * creature that is not broken strikes back at the attacking creature instead of hurting the attacking hero.
  */
-export const RULE_VERSION = 10;
+export const RULE_VERSION = 11;
 /** Every attack/health/damage number is a multiple of this; upgrades add small flat amounts on top. */
 export const STAT_SCALE = 10;
 

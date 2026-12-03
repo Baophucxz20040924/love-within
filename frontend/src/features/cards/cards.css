@@ -460,9 +460,11 @@ button.cardface { cursor: pointer; }
 .battle__selected { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--brand-200); background: var(--brand-50); animation: cards-pop .2s var(--ease); flex-wrap: wrap; }
 .battle__selected-info { flex: 1 1 160px; min-width: 0; display: grid; gap: 1px; font-size: 12px; color: var(--text-muted); }
 .battle__selected-info strong { color: var(--text); font-size: 14px; }
-.battle__rules summary { color: var(--text); font-weight: 700; cursor: pointer; width: fit-content; }
-.battle__rules div { max-height: 100px; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
-.battle__rules p { margin: 4px 0; }
+.battle__rules { display: grid; gap: 3px; max-height: 128px; margin-top: 3px; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; color: var(--text); }
+.battle__rules p { margin: 0; }
+.battle__rules ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; color: var(--text-muted); }
+.battle__selected-info .battle__rules li strong { color: var(--text); font-size: inherit; }
+.battle__rules-flavor { font-style: italic; color: var(--text-muted); }
 .battle__hint { white-space: normal; text-align: center; }
 
 .battle__hand { display: flex; gap: 8px; width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding: 10px 4px 6px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; touch-action: pan-x; pointer-events: auto; }
@@ -543,8 +545,7 @@ button.cardface { cursor: pointer; }
   .battle--one-screen .battle__selected { max-height: none; overflow: visible; gap: 5px; padding: 5px 7px; border-radius: 9px; font-size: 10px; }
   .battle--one-screen .battle__selected-info { flex-basis: 130px; font-size: 10px; }
   .battle--one-screen .battle__selected-info strong { font-size: 11px; }
-  .battle--one-screen .battle__rules summary { min-height: 24px; align-content: center; }
-  .battle--one-screen .battle__rules div { max-height: 66px; font-size: 12px; }
+  .battle--one-screen .battle__rules { max-height: 92px; font-size: 11px; }
   .battle--one-screen .battle__slot-picker { gap: 2px; }
   .battle--one-screen .battle__slot-buttons { flex-wrap: nowrap; overflow-x: auto; padding: 1px 0 3px; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-x; }
   .battle--one-screen .battle__slot-buttons::-webkit-scrollbar { display: none; }
