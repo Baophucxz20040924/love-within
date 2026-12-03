@@ -1,3 +1,4 @@
+import { LEGACY_BALANCE_SET_VERSION, SET_VERSION } from '../config/cardGame/cards.js';
 import { CardGameMatch, type Duel } from '../models/CardGameMatch.js';
 import { RULES, RULE_VERSION } from '../config/cardGame/rules.js';
 
@@ -18,15 +19,36 @@ function timeout(endedAt: string) {
   } }];
 }
 
+/** A missing set or balance stamp belongs to the catalog in use before runtime edits. */
+const currentSet = SET_VERSION === LEGACY_BALANCE_SET_VERSION
+  ? { $or: [{ setVersion: SET_VERSION }, { setVersion: { $exists: false } }] }
+  : { setVersion: SET_VERSION };
+
+function balanceAt(balanceVersion: number) {
+  return balanceVersion === 0
+    ? { $or: [{ balanceVersion }, { balanceVersion: { $exists: false } }] }
+    : { balanceVersion };
+}
+
 export const cardGamePvpRepository = {
-  async expire(participants: string[], now: Date) {
+  async expire(participants: string[], now: Date, balanceVersion: number) {
     const mine = { participants: { $in: participants } };
     const endedAt = now.toISOString();
+    // Only a newer snapshot may expire older duels. A request racing with an edit cannot close a new duel.
+    const olderBalance = [{ balanceVersion: { $lt: balanceVersion } }, { balanceVersion: { $exists: false } }];
+    const staleCatalog = [{ $nor: [currentSet] }, ...(balanceVersion > 0 ? [{ $and: [currentSet, { $or: olderBalance }] }] : [])];
+    const expireMatch = (endReason: string) => ({
+      $set: { status: 'closed', 'state.status': 'expired', 'state.winner': null, 'state.endedAt': endedAt, 'state.endReason': endReason },
+      $inc: { revision: 1 },
+    });
     await Promise.all([
-      CardGameMatch.updateMany({ ...mine, status: 'pending', $or: [{ expiresAt: { $lte: now } }, { ruleVersion: { $ne: RULE_VERSION } }] }, { $set: { status: 'closed', offeredDeck: null }, $inc: { revision: 1 } }),
-      // A rule change cannot finish a match fairly: close it without a winner.
-      CardGameMatch.updateMany({ ...mine, status: 'active', ruleVersion: { $ne: RULE_VERSION } }, { $set: { status: 'closed', 'state.status': 'expired', 'state.endedAt': endedAt, 'state.endReason': 'idle' }, $inc: { revision: 1 } }),
-      CardGameMatch.updateMany({ ...mine, status: 'active', ruleVersion: RULE_VERSION, expiresAt: { $lte: now } }, timeout(endedAt)),
+      CardGameMatch.updateMany(
+        { ...mine, status: 'pending', $or: [{ expiresAt: { $lte: now } }, { ruleVersion: { $ne: RULE_VERSION } }, ...staleCatalog] },
+        { $set: { status: 'closed', offeredDeck: null }, $inc: { revision: 1 } },
+      ),
+      CardGameMatch.updateMany({ ...mine, status: 'active', ruleVersion: { $ne: RULE_VERSION } }, expireMatch('idle')),
+      CardGameMatch.updateMany({ ...mine, status: 'active', ruleVersion: RULE_VERSION, $and: [currentSet, balanceAt(balanceVersion)], expiresAt: { $lte: now } }, timeout(endedAt)),
+      CardGameMatch.updateMany({ ...mine, status: 'active', ruleVersion: RULE_VERSION, $or: staleCatalog }, expireMatch('balanceChanged')),
     ]);
   },
   /**
@@ -53,8 +75,8 @@ export const cardGamePvpRepository = {
     return CardGameMatch.find({ participants: actor, status: { $in: ['pending', 'active'] }, ruleVersion: RULE_VERSION })
       .select('-state -receipts -events -offeredDeck.cards').sort({ createdAt: -1 }).lean<Duel[]>().exec();
   },
-  async busy(ids: string[]) {
-    return CardGameMatch.distinct('participants', { participants: { $in: ids }, status: 'active', expiresAt: { $gt: new Date() }, ruleVersion: RULE_VERSION }).exec();
+  async busy(ids: string[], balanceVersion: number) {
+    return CardGameMatch.distinct('participants', { participants: { $in: ids }, status: 'active', expiresAt: { $gt: new Date() }, ruleVersion: RULE_VERSION, $and: [currentSet, balanceAt(balanceVersion)] }).exec();
   },
   create(row: Duel) { return CardGameMatch.create(row); },
   async cas(row: Duel, next: Duel) {

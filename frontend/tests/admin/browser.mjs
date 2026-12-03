@@ -21,6 +21,12 @@ const fixtureValues = {
 };
 const uid = '000000000000000000000001';
 const userEmail = 'recovery@example.test';
+const balanceCards = [
+  { id: 'c001', name: 'Chuột cống', type: 'minion', theme: 'alley', rarity: 'common', token: false, text: 'Nhỏ và nhanh.', base: { cost: 1, attack: 11, health: 18 } },
+  { id: 'c004', name: 'Mồi lửa', type: 'spell', theme: 'ember', rarity: 'rare', token: false, text: 'Gây sát thương.', base: { cost: 1 } },
+  { id: 'c117', name: 'Gương phản chiếu', type: 'trap', theme: 'mist', rarity: 'epic', token: false, text: 'Triệu hồi bản sao.', base: { cost: 5 } },
+  { id: 't002', name: 'Thủy thủ', type: 'minion', theme: 'harbor', rarity: 'common', token: true, text: '', base: { cost: 1, attack: 12, health: 12 } },
+];
 function diagnostic(error) {
   let text = String(error?.message || error).split('\nCall log:')[0];
   for (const value of Object.values(fixtureValues)) text = text.replaceAll(value, '[synthetic credential]');
@@ -44,6 +50,12 @@ async function fixture({ storedAccount = false, loginMode = 'required', expiryMs
   let finishHeldMe;
   const heldMe = new Promise(resolve => { finishHeldMe = resolve; });
   const state = { calls: [], adminLogins: 0, lookups: 0, resets: 0, changes: 0, completions: 0, complete: personalVerification, resetFailure: false, version: 3, searchedEmail: null, copyCount: 0, meReads: 0, releaseVerification: finishHeldMe };
+  const balance = state.balance = { version: 0, writes: [], overrides: {}, hold: null };
+  const balancePayload = () => ({
+    set: 'core-test', version: balance.version,
+    limits: { cost: { min: 1, max: 10 }, attack: { min: 0, max: 1000 }, health: { min: 1, max: 1000 } },
+    cards: balanceCards.map(card => ({ ...card, override: balance.overrides[card.id] ?? null, effective: { ...card.base, ...balance.overrides[card.id] } })),
+  });
   const context = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh', reducedMotion: 'reduce', serviceWorkers: 'block' });
   contexts.push(context);
   await context.addInitScript(({ origin, storedAccount, accountToken, refreshToken }) => {
@@ -75,6 +87,16 @@ async function fixture({ storedAccount = false, loginMode = 'required', expiryMs
           return send({ adminToken: fixtureValues.adminToken, expiresAt: new Date(Date.now() + 900_000).toISOString() });
         }
         assert.equal(request.headers().authorization, `Bearer ${fixtureValues.adminToken}`);
+        if (p === '/api/admin/cards/balance' && method === 'GET') return send(balancePayload());
+        if (p === '/api/admin/cards/balance' && method === 'POST') {
+          const edit = request.postDataJSON();
+          balance.writes.push(edit);
+          if (balance.hold) await balance.hold;
+          if (edit.expectedSet !== 'core-test' || edit.expectedVersion !== balance.version) return fail(409, 'CONFLICT', 'Phiên bản đã thay đổi.');
+          balance.overrides[edit.cardId] = edit.override;
+          balance.version++;
+          return send(balancePayload());
+        }
         if (p === '/api/admin/users' && method === 'GET') {
           state.lookups++; state.searchedEmail = url.searchParams.get('email');
           return send({ user: state.searchedEmail === userEmail ? { id: uid, displayName: 'Người dùng thử', email: userEmail, credentialVersion: state.version, mustChangePassword: state.resets > 0, temporaryPasswordExpiresAt: state.resets > 0 ? new Date(Date.now() + 86_400_000).toISOString() : null } : null });
@@ -202,6 +224,98 @@ try {
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('lw:app-lock', { detail: 'hidden' })));
     await page.getByRole('heading', { name: 'Đăng nhập quản trị', exact: true }).waitFor();
     assert.equal(await page.locator('.admin-secret__value').count(), 0); await noRestrictedStorage(page);
+  });
+  await check('Card balance filters, validates edits, preserves drafts across conflicts and resets defaults', async () => {
+    const { page, state } = await fixture({ storedAccount: true });
+    const { balance } = state;
+    await page.goto(UI.origin + '/admin/cards/balance');
+    await page.getByRole('heading', { name: 'Đăng nhập quản trị', exact: true }).waitFor();
+    assert.deepEqual(state.calls, []);
+    await adminLogin(page);
+    await page.getByRole('link', { name: 'Cân bằng Ember Duel' }).click();
+    await page.getByText('4/4 thẻ', { exact: true }).waitFor();
+    await page.getByText('Đổi chỉ số sẽ kết thúc các trận đang mở và không tính thưởng.').waitFor();
+
+    const rows = page.locator('.admin-balance__row-button');
+    const minion = page.getByRole('button', { name: /Chuột cống c001/ });
+    const spell = page.getByRole('button', { name: /Mồi lửa c004/ });
+    const trap = page.getByRole('button', { name: /Gương phản chiếu c117/ });
+    const search = page.getByRole('searchbox', { name: 'Tìm thẻ' });
+    const type = page.getByLabel('Loại thẻ');
+    const theme = page.getByLabel('Phe');
+    const rarity = page.getByLabel('Độ hiếm');
+    const mana = page.getByRole('spinbutton', { name: 'Mana', exact: true });
+    const attack = page.getByRole('spinbutton', { name: 'Công', exact: true });
+    const health = page.getByRole('spinbutton', { name: 'Máu', exact: true });
+    const save = page.getByRole('button', { name: 'Lưu', exact: true });
+    await type.selectOption('minion');
+    assert.equal(await rows.count(), 2);
+    await theme.selectOption('harbor');
+    assert.equal(await rows.count(), 1);
+    await page.getByRole('button', { name: /Thủy thủ t002.*Token/ }).waitFor();
+    await rarity.selectOption('rare');
+    await page.getByText('Không có thẻ phù hợp.').waitFor();
+    await type.selectOption('all'); await theme.selectOption('all'); await rarity.selectOption('all');
+    await search.fill('moi lua');
+    await spell.click();
+    assert.equal(await rows.count(), 1);
+    assert.equal(await page.getByRole('spinbutton').count(), 1);
+    await mana.fill('3');
+
+    await search.fill('c001');
+    await minion.click();
+    assert.equal(await page.getByRole('spinbutton').count(), 3);
+    await page.getByText('Mặc định 11 · Hiện tại 11').waitFor();
+    await mana.fill('2'); await attack.fill('-1'); await health.fill('20');
+    assert.equal(await attack.evaluate(input => input.validity.rangeUnderflow), true);
+    await save.click(); assert.equal(balance.writes.length, 0);
+    await attack.fill('0');
+    let release;
+    balance.hold = new Promise(resolve => { release = resolve; });
+    try {
+      await save.click();
+      assert(await page.getByRole('button', { name: 'Đang lưu…' }).isDisabled());
+      assert(await minion.isDisabled());
+      assert(await page.getByRole('button', { name: 'Tải lại', exact: true }).isDisabled());
+    } finally { release(); balance.hold = null; }
+    await page.getByRole('status').filter({ hasText: 'Đã lưu Chuột cống.' }).waitFor();
+    assert.deepEqual(balance.writes[0], { cardId: 'c001', expectedSet: 'core-test', expectedVersion: 0, override: { cost: 2, attack: 0, health: 20 } });
+    await page.getByText('Mặc định 11 · Hiện tại 0').waitFor();
+    await health.fill('21');
+
+    await search.fill('c004');
+    await spell.click();
+    assert.equal(await mana.inputValue(), '3');
+    balance.overrides.c004 = { cost: 4 };
+    balance.version++;
+    await save.click();
+    await page.getByRole('alert').filter({ hasText: 'Phiên bản đã thay đổi' }).waitFor();
+    assert(await save.isDisabled());
+    await page.getByRole('button', { name: 'Tải phiên bản mới' }).click();
+    await page.getByText('Mặc định 1 · Hiện tại 4').waitFor();
+    assert.equal(await mana.inputValue(), '3');
+    await save.click();
+    await page.getByRole('status').filter({ hasText: 'Đã lưu Mồi lửa.' }).waitFor();
+    assert.deepEqual(balance.writes.slice(1), [
+      { cardId: 'c004', expectedSet: 'core-test', expectedVersion: 1, override: { cost: 3 } },
+      { cardId: 'c004', expectedSet: 'core-test', expectedVersion: 2, override: { cost: 3 } },
+    ]);
+    await mana.fill('5');
+
+    await search.fill('c001'); await minion.click();
+    assert.equal(await health.inputValue(), '21');
+    await page.getByRole('button', { name: 'Khôi phục mặc định' }).click();
+    await page.getByRole('status').filter({ hasText: 'Đã khôi phục Chuột cống về mặc định.' }).waitFor();
+    assert.deepEqual(balance.writes.at(-1), { cardId: 'c001', expectedSet: 'core-test', expectedVersion: 3, override: null });
+    assert.equal(await attack.inputValue(), '11');
+    assert.equal(await health.inputValue(), '18');
+    await search.fill('c004'); await spell.click();
+    assert.equal(await mana.inputValue(), '5');
+    await search.fill('c117'); await trap.click();
+    assert.equal(await page.getByRole('spinbutton').count(), 1);
+    assert.equal(await mana.inputValue(), '5');
+    assert(state.calls.every(call => call.includes('/api/admin/')));
+    await noRestrictedStorage(page); await shot(page, 'admin-card-balance');
   });
   await check('Admin email restriction, wrong password, reload clears RAM session', async () => {
     const { page, state } = await fixture(); await page.goto(UI.origin + '/admin/login');

@@ -24,6 +24,7 @@ export interface CardPlayer {
   _id: Types.ObjectId;
   revision: number;
   ruleVersion: number;
+  balanceVersion?: number;
   onboardedAt: string | null;
   ember: number;
   collection: Record<string, CollectionEntry>;
@@ -42,6 +43,7 @@ const schema = new Schema<CardPlayer>({
   _id: { type: Schema.Types.ObjectId, required: true },
   revision: { type: Number, required: true },
   ruleVersion: { type: Number, required: true },
+  balanceVersion: Number,
   onboardedAt: { type: String, default: null },
   ember: { type: Number, required: true, min: 0 },
   collection: { type: Schema.Types.Mixed, default: {} },

@@ -14,4 +14,27 @@
 .admin-secret { border: 2px solid var(--brand-300); }
 .admin-secret__value { display: block; padding: 16px; border-radius: var(--radius-sm); background: var(--surface-2); font-family: ui-monospace, monospace; font-size: 19px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .admin-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.admin-balance { width: 100%; display: flex; flex-direction: column; gap: 16px; }
+.admin-balance__heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.admin-balance__heading h2 { font-size: clamp(22px, 5vw, 30px); }
+.admin-balance__version { padding: 6px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-muted); font-size: 13px; white-space: nowrap; }
+.admin-balance__controls { display: grid; grid-template-columns: minmax(140px, 2fr) repeat(3, minmax(105px, 1fr)) auto; align-items: end; gap: 10px; }
+.admin-balance__controls .input { min-width: 0; padding-inline: 10px; }
+.admin-balance__controls .btn { min-height: 50px; }
+.admin-balance__list { display: flex; flex-direction: column; gap: 8px; }
+.admin-balance__row { min-width: 0; padding: 0; }
+.admin-balance__row-button { display: flex; justify-content: space-between; align-items: flex-start; width: 100%; padding: 14px 16px; gap: 12px; text-align: left; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
+.admin-balance__row-button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.admin-balance__row-button:hover, .admin-balance__row-button[aria-expanded="true"] { background: var(--surface-2); }
+.admin-balance__identity, .admin-balance__summary { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.admin-balance__identity > span, .admin-balance__summary > span, .admin-balance__identity code { color: var(--text-muted); font-size: 13px; font-weight: 400; }
+.admin-balance__summary { justify-items: end; text-align: right; }
+.admin-balance__summary .admin-balance__override { background: var(--brand-100); border-radius: 999px; color: var(--brand-700); padding: 3px 8px; font-size: 12px; }
+.admin-balance__editor { padding: 16px; }
+.admin-balance__fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 620px) {
+  .admin-balance__controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-balance__controls > :first-child { grid-column: 1 / -1; }
+  .admin-balance__fields { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); }
+}
 @media (max-width: 420px) { .admin-shell { padding-inline: 16px; } .admin-card { padding: 18px; } .admin-account { grid-template-columns: 1fr; gap: 4px; } .admin-account dd { margin-bottom: 8px; } .admin-actions > button { width: 100%; } }

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ADMIN_EMAIL, AdminApiError, adminErrorMessage, type AdminSession, type AdminUser, type PasswordResetResult } from './api';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { ADMIN_EMAIL, AdminApiError, adminErrorMessage, type AdminSession, type AdminUser, type PasswordResetResult, type BalanceCardType, type CardBalanceResult, type CardBalanceRow, type CardBalanceValues } from './api';
 import type { AdminRequest } from './AdminApp';
 import { newPasswordError } from '../auth/passwordPolicy';
+import { RARITY_LABEL, THEME_LABEL } from '../cards/presentation';
 
 function usePageLifetime() {
   const lifetime = useRef(0);
@@ -9,10 +10,10 @@ function usePageLifetime() {
     lifetime.current += 1;
     return () => { lifetime.current += 1; };
   }, []);
-  return () => {
+  return useCallback(() => {
     const expected = lifetime.current;
     return () => lifetime.current === expected && document.visibilityState === 'visible';
-  };
+  }, []);
 }
 function aborted(error: unknown) { return error instanceof DOMException && error.name === 'AbortError'; }
 
@@ -167,5 +168,222 @@ export function AdminPasswordPage({ request, onChanged }: { request: AdminReques
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="btn btn-primary" disabled={busy}>{busy ? 'Đang đổi…' : 'Đổi mật khẩu và đăng xuất'}</button>
     </form>
+  </section>;
+}
+
+type BalanceField = keyof CardBalanceValues;
+type BalanceEdits = Partial<Record<BalanceField, string>>;
+type BalanceFeedback = { kind: 'error' | 'status'; message: string };
+
+const BALANCE_FIELDS: BalanceField[] = ['cost', 'attack', 'health'];
+const BALANCE_FIELD_LABEL: Record<BalanceField, string> = { cost: 'Mana', attack: 'Công', health: 'Máu' };
+const TYPE_LABEL: Record<BalanceCardType, string> = { minion: 'Sinh vật', spell: 'Phép', trap: 'Bẫy' };
+
+function balanceSearch(value: string) {
+  return value.trim().toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd');
+}
+
+function differsFromSaved(value: string, current: number | undefined) {
+  return value === '' || Number(value) !== current;
+}
+
+export function AdminCardBalancePage({ request }: { request: AdminRequest }) {
+  const [result, setResult] = useState<CardBalanceResult | null>(null);
+  const [edits, setEdits] = useState<Record<string, BalanceEdits>>({});
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [type, setType] = useState<'all' | BalanceCardType>('all');
+  const [theme, setTheme] = useState('all');
+  const [rarity, setRarity] = useState('all');
+  const [busy, setBusy] = useState<'load' | 'save' | null>('load');
+  const [needsReload, setNeedsReload] = useState(false);
+  const [feedback, setFeedback] = useState<BalanceFeedback | null>(null);
+  const capture = usePageLifetime();
+
+  const load = useCallback(async (announce = false) => {
+    const current = capture();
+    setBusy('load');
+    setFeedback(null);
+    try {
+      const loaded = await request<CardBalanceResult>('/cards/balance');
+      if (!current()) return;
+      setResult(loaded);
+      setNeedsReload(false);
+      if (announce) setFeedback({ kind: 'status', message: `Đã tải phiên bản ${loaded.version}.` });
+    } catch (cause) {
+      if (current() && !aborted(cause)) setFeedback({ kind: 'error', message: adminErrorMessage(cause) });
+    } finally {
+      if (current()) setBusy(null);
+    }
+  }, [capture, request]);
+  useEffect(() => { void load(); }, [load]);
+
+  function changeEdit(card: CardBalanceRow, field: BalanceField, value: string) {
+    setEdits(previous => {
+      const changes = { ...previous[card.id] };
+      if (!differsFromSaved(value, card.effective[field])) delete changes[field];
+      else changes[field] = value;
+      return { ...previous, [card.id]: changes };
+    });
+    if (!needsReload) setFeedback(null);
+  }
+
+  async function save(card: CardBalanceRow, reset = false) {
+    if (!result || busy || needsReload) return;
+    const current = capture();
+    const override = { ...card.override };
+    const fields = card.type === 'minion' ? BALANCE_FIELDS : ['cost'] as const;
+    if (!reset) {
+      for (const field of fields) {
+        const value = edits[card.id]?.[field];
+        if (value === undefined || !differsFromSaved(value, card.effective[field])) continue;
+        if (Number(value) === card.base[field]) delete override[field];
+        else override[field] = Number(value);
+      }
+    }
+    setBusy('save');
+    setFeedback(null);
+    try {
+      const updated = await request<CardBalanceResult>('/cards/balance', {
+        cardId: card.id,
+        expectedSet: result.set,
+        expectedVersion: result.version,
+        override: reset || Object.keys(override).length === 0 ? null : override,
+      });
+      if (!current()) return;
+      setResult(updated);
+      setEdits(previous => ({ ...previous, [card.id]: {} }));
+      setFeedback({ kind: 'status', message: reset ? `Đã khôi phục ${card.name} về mặc định.` : `Đã lưu ${card.name}.` });
+    } catch (cause) {
+      if (!current() || aborted(cause)) return;
+      if (cause instanceof AdminApiError && cause.status === 409) {
+        setNeedsReload(true);
+        setFeedback({
+          kind: 'error',
+          message: 'Phiên bản đã thay đổi. Tải lại để đối chiếu chỉ số hiện tại với các ô bạn đang sửa.',
+        });
+      } else if (!(cause instanceof AdminApiError) || cause.status >= 500) {
+        setNeedsReload(true);
+        setFeedback({
+          kind: 'error',
+          message: 'Chưa xác nhận được kết quả lưu. Tải lại để kiểm tra các chỉ số đã áp dụng.',
+        });
+      } else setFeedback({ kind: 'error', message: adminErrorMessage(cause) });
+    } finally {
+      if (current()) setBusy(value => value === 'save' ? null : value);
+    }
+  }
+
+  const normalized = balanceSearch(query);
+  const visible = result?.cards.filter(card => (type === 'all' || card.type === type)
+    && (theme === 'all' || card.theme === theme)
+    && (rarity === 'all' || card.rarity === rarity)
+    && balanceSearch(`${card.id} ${card.name}`).includes(normalized)) ?? [];
+  const feedbackAtCard = selectedId !== null && visible.some(card => card.id === selectedId);
+  const feedbackMessage = feedback && <p role={feedback.kind === 'error' ? 'alert' : 'status'} className={feedback.kind === 'error' ? 'form-error' : 'text-sm'}>{feedback.message}</p>;
+
+  return <section className="admin-balance stack" aria-labelledby="card-balance-heading">
+    <div className="admin-balance__heading">
+      <div>
+        <h2 id="card-balance-heading">Cân bằng Ember Duel</h2>
+        <p className="text-muted">Đổi chỉ số sẽ kết thúc các trận đang mở và không tính thưởng.</p>
+      </div>
+      {result && <span className="admin-balance__version">Phiên bản {result.version}</span>}
+    </div>
+    <div className="card admin-card admin-balance__controls">
+      <label className="field">
+        <span className="field__label">Tìm thẻ</span>
+        <input className="input" type="search" value={query} placeholder="Tên hoặc ID" onChange={event => setQuery(event.target.value)} />
+      </label>
+      <label className="field">
+        <span className="field__label">Loại thẻ</span>
+        <select className="input" value={type} onChange={event => setType(event.target.value as typeof type)}>
+          <option value="all">Tất cả</option>
+          {Object.entries(TYPE_LABEL).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+        </select>
+      </label>
+      <label className="field">
+        <span className="field__label">Phe</span>
+        <select className="input" value={theme} onChange={event => setTheme(event.target.value)}>
+          <option value="all">Tất cả</option>
+          {Object.entries(THEME_LABEL).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+        </select>
+      </label>
+      <label className="field">
+        <span className="field__label">Độ hiếm</span>
+        <select className="input" value={rarity} onChange={event => setRarity(event.target.value)}>
+          <option value="all">Tất cả</option>
+          {Object.entries(RARITY_LABEL).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+        </select>
+      </label>
+      <button className="btn btn-outline" type="button" onClick={() => void load(true)} disabled={!!busy}>Tải lại</button>
+    </div>
+    {busy === 'load' && <p role="status">Đang tải danh sách thẻ…</p>}
+    {!feedbackAtCard && feedbackMessage}
+    {result && <p className="text-sm text-muted">{visible.length}/{result.cards.length} thẻ</p>}
+    {result && visible.length === 0 && <p role="status">Không có thẻ phù hợp.</p>}
+    <div className="admin-balance__list">
+      {result && visible.map(card => {
+        const selected = selectedId === card.id;
+        const fields = card.type === 'minion' ? BALANCE_FIELDS : ['cost'] as const;
+        const changed = fields.some(field => {
+          const value = edits[card.id]?.[field];
+          return value !== undefined && differsFromSaved(value, card.effective[field]);
+        });
+        return <article className="card admin-balance__row" key={card.id}>
+          <button
+            className="admin-balance__row-button"
+            type="button"
+            aria-expanded={selected}
+            aria-controls={`card-balance-${card.id}`}
+            onClick={() => setSelectedId(selected ? null : card.id)}
+            disabled={busy === 'save'}
+          >
+            <span className="admin-balance__identity">
+              <strong>{card.name} <code>{card.id}</code></strong>
+              <span>{TYPE_LABEL[card.type]} · {RARITY_LABEL[card.rarity]} · {THEME_LABEL[card.theme]}{card.token ? ' · Token' : ''}</span>
+            </span>
+            <span className="admin-balance__summary">
+              <strong>{card.effective.cost} mana</strong>
+              {card.type === 'minion' && <span>{card.effective.attack} công · {card.effective.health} máu</span>}
+              {(changed || card.override) && <span className="admin-balance__override">{changed ? 'Chưa lưu' : 'Đã chỉnh'}</span>}
+            </span>
+          </button>
+          {selected && <form
+            className="form admin-balance__editor"
+            id={`card-balance-${card.id}`}
+            onSubmit={event => { event.preventDefault(); if (changed) void save(card); }}
+          >
+            {card.text && <p className="text-sm text-muted">{card.text}</p>}
+            <div className="admin-balance__fields">
+              {fields.map(field => <div className="field" key={field}>
+                <label className="field__label" htmlFor={`card-balance-${card.id}-${field}`}>{BALANCE_FIELD_LABEL[field]}</label>
+                <input
+                  id={`card-balance-${card.id}-${field}`}
+                  aria-describedby={`card-balance-${card.id}-${field}-hint`}
+                  className="input"
+                  type="number"
+                  required
+                  min={result.limits[field].min}
+                  max={result.limits[field].max}
+                  step="1"
+                  value={edits[card.id]?.[field] ?? card.effective[field] ?? ''}
+                  onChange={event => changeEdit(card, field, event.target.value)}
+                  disabled={!!busy}
+                />
+                <span className="field__hint" id={`card-balance-${card.id}-${field}-hint`}>Mặc định {card.base[field]} · Hiện tại {card.effective[field]}</span>
+              </div>)}
+            </div>
+            {feedbackMessage}
+            <div className="admin-actions">
+              <button className="btn btn-primary" disabled={!!busy || needsReload || !changed}>{busy === 'save' ? 'Đang lưu…' : 'Lưu'}</button>
+              {card.override && <button className="btn btn-outline" type="button" disabled={!!busy || needsReload} onClick={() => void save(card, true)}>Khôi phục mặc định</button>}
+              {changed && <button className="btn btn-outline" type="button" disabled={!!busy} onClick={() => setEdits(previous => ({ ...previous, [card.id]: {} }))}>Hủy thay đổi</button>}
+              {needsReload && <button className="btn btn-outline" type="button" disabled={!!busy} onClick={() => void load(true)}>Tải phiên bản mới</button>}
+            </div>
+          </form>}
+        </article>;
+      })}
+    </div>
   </section>;
 }

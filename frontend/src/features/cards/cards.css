@@ -119,6 +119,122 @@
 .cards-quest__bar .progress__fill { display: block; }
 .cards-quests .btn { flex-shrink: 0; min-width: 84px; }
 
+/* ---- compact hub layout
+   The hub is a dashboard, so the primary action stays prominent while
+   supporting actions share the same viewport on wider screens. */
+.cards-page--hub {
+  max-width: 900px;
+  gap: 12px;
+}
+.cards-page--hub .page-header {
+  min-height: 72px;
+  padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  padding-bottom: 10px;
+}
+.cards-page--hub .card { padding: 14px; }
+.cards-home-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cards-home-grid > * { min-width: 0; }
+/* Phones: play first, then the four shortcuts, then today's rewards, then PvP. */
+.cards-home-grid > .cards-battle { order: 1; }
+.cards-home-grid > .cards-tiles { order: 2; }
+.cards-home-grid > .cards-daily { order: 3; }
+.cards-home-grid > .cards-pvp { order: 4; }
+.cards-tile { position: relative; }
+.cards-tile__badge { position: absolute; top: 6px; right: 6px; display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--ember, #fb923c); color: #1f130c; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; box-shadow: 0 0 0 2px var(--surface); }
+.cards-page--hub .cards-battle,
+.cards-page--hub .cards-pvp,
+.cards-page--hub .cards-daily { gap: 9px; }
+.cards-page--hub .cards-battle .btn-lg {
+  min-height: 46px;
+  font-size: 14px;
+  border-radius: 12px;
+}
+.cards-page--hub .cards-difficulty .segmented__item {
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.cards-page--hub .match-formation {
+  gap: 8px;
+  margin: 8px 0;
+  padding: 10px;
+}
+.cards-page--hub .match-formation__presets {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.cards-page--hub .match-formation__preset {
+  gap: 2px;
+  padding: 7px;
+}
+.cards-page--hub .match-formation__preset strong { font-size: 12px; }
+.cards-page--hub .match-formation__preset span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.cards-page--hub .cards-pvp > .text-sm,
+.cards-page--hub .cards-daily > .text-sm {
+  margin: 0;
+  line-height: 1.4;
+}
+.cards-page--hub .cards-pvp__formation strong { font-size: 12px; }
+.cards-page--hub .cards-pvp .chip {
+  min-height: 30px;
+  padding: 4px 9px;
+  font-size: 12px;
+}
+.cards-page--hub .cards-pvp__list li { padding: 7px 9px; }
+.cards-page--hub .cards-quests li { padding: 8px 10px; }
+.cards-page--hub .cards-tile {
+  min-height: 96px;
+  padding: 10px;
+}
+.cards-page--hub .cards-tile__icon { font-size: 22px; }
+.cards-page--hub .cards-tile span:last-child { line-height: 1.3; }
+.cards-page--hub .cards-stats li { padding: 8px 4px; }
+.cards-page--hub .cards-board__toggle { padding: 12px 14px; }
+.cards-page--hub .cards-board > :not(.cards-board__toggle) { padding-inline: 14px; }
+.cards-page--hub .cards-board__list { padding-inline: 14px !important; }
+
+@media (min-width: 760px) {
+  .cards-home-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr);
+    align-items: start;
+  }
+  .cards-home-grid > .cards-battle { grid-column: 1; grid-row: 1 / span 2; }
+  .cards-home-grid > .cards-pvp { grid-column: 2; grid-row: 1; }
+  /* Daily spans two rows so the shortcuts can sit directly under the battle card instead of below both columns. */
+  .cards-home-grid > .cards-daily { grid-column: 2; grid-row: 2 / span 2; }
+  .cards-home-grid > .cards-tiles { grid-column: 1; grid-row: 3; }
+}
+
+/* Phones: one compact row of shortcuts and a one-line formation picker keep "Bắt đầu trận" near the first screen. */
+@media (max-width: 520px) {
+  .cards-page--hub .cards-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .cards-page--hub .cards-tiles .cards-tile:last-child { grid-column: auto; }
+  .cards-page--hub .cards-tile { min-height: 0; justify-items: center; align-content: center; gap: 5px; padding: 12px 4px 10px; text-align: center; }
+  .cards-page--hub .cards-tile__icon { font-size: 24px; }
+  .cards-page--hub .cards-tile strong { font-size: 12px; line-height: 1.2; }
+  .cards-page--hub .cards-tile__desc { display: none; }
+  .cards-page--hub .match-formation { gap: 8px; padding: 10px; }
+  .cards-page--hub .match-formation .cards-eyebrow { display: none; }
+  .cards-page--hub .match-formation h3 { font-size: 14px; }
+  .cards-page--hub .match-formation__presets { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .cards-page--hub .match-formation__preset { min-height: 40px; place-content: center; padding: 6px 2px; text-align: center; }
+  .cards-page--hub .match-formation__preset small,
+  .cards-page--hub .match-formation__preset span { display: none; }
+  .cards-page--hub .match-formation__note { font-size: 12px; line-height: 1.35; }
+  .cards-page--hub .cards-difficulty__desc,
+  .cards-page--hub .cards-difficulty__decks { font-size: 13px; line-height: 1.35; }
+}
+
 /* ---- tiles */
 .cards-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 640px) { .cards-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -705,3 +821,24 @@ button.cardface { cursor: pointer; }
 .pack-open__got .pack-open__card-name { color: var(--text); font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
 .pack-open__panel { --surface: #172131; --surface-2: #243044; --text: #edf0f5; --text-muted: #c4cedc; background: #172131; color: #edf0f5; }
 .pack-inventory__list li { flex-wrap: wrap; }
+
+/* ---- pack reveal sheet: the header action ("Lấy hết" → "Đóng") and "Mở pack tiếp" stay on screen while the list scrolls. */
+.pack-open__panel { align-content: start; padding-top: 0; padding-bottom: 0; }
+.pack-open__panel .cards-overlay__head { position: sticky; top: 0; z-index: 3; align-items: center; margin: 0 -20px; padding: 16px 20px 10px; background: var(--surface); box-shadow: 0 12px 14px -16px rgba(0, 0, 0, .9); }
+.pack-open__head-action { flex-shrink: 0; min-width: 92px; }
+.pack-open__actions { position: sticky; bottom: 0; z-index: 3; display: flex; justify-content: center; margin: 0 -20px; padding: 14px 20px calc(16px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, var(--surface) 72%, transparent); }
+.pack-open__actions:empty { position: static; padding: 0 0 6px; background: none; }
+.pack-open__actions .btn { width: 100%; max-width: 380px; }
+.pack-open__rarities { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 2px 0; }
+.pack-open__row--batch { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px 8px; }
+.pack-open__row--batch .cardface--sm { --art-w: 62%; min-height: 0; aspect-ratio: 5 / 6; grid-template-rows: auto 1fr; }
+.pack-open__row--batch .cardface--sm .cardface__name { display: none; }
+.pack-open__row--batch .pack-open__got > span { font-size: 11px; line-height: 1.25; }
+.pack-open__row--batch .pack-open__got .pack-open__card-name { font-size: 12px; }
+@media (max-width: 520px) {
+  .pack-open { padding: 0; place-items: stretch; }
+  .pack-open__panel { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; padding-inline: 16px; }
+  .pack-open__panel .cards-overlay__head,
+  .pack-open__actions { margin-inline: -16px; padding-inline: 16px; }
+  .pack-open__panel .cards-overlay__head { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
+}

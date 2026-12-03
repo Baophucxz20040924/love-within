@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ErrorState, Page, Skeleton } from '../../components/StatusViews';
 import { cardsApi } from './api';
@@ -14,12 +14,16 @@ const AI_OPPONENT: DuelOpponent = { title: 'Tướng AI', heroRef: 'tướng AI'
 /** /friends/cards/battle: the board vs the AI. Server-authoritative; this screen only renders views and narrates the AI's turn. */
 export function BattlePage() {
   const state = useCardState();
-  const { catalog, byId, isLoading, refetch } = useCatalog();
+  const { catalog, byId, isLoading, refetch } = useCatalog(state.data);
   const location = useLocation();
   const initialEvents = (location.state as { events?: LogEvent[] } | null)?.events ?? null;
   const match = state.data?.match ?? null;
   const incoming = useMemo(() => (match ? { view: match } : null), [match]);
-  if (state.isLoading || (isLoading && !catalog)) return <Page title="Trận đấu" back="/friends/cards" bell={false} className="cards-page cards-page--battle"><Skeleton height={200} count={2} /></Page>;
+  const balanceChanged = !!catalog && match?.status === 'active' &&
+    (catalog.balanceVersion !== match.balanceVersion || catalog.setVersion !== match.setVersion);
+  const refreshState = state.refetch;
+  useEffect(() => { if (balanceChanged) void refreshState(); }, [balanceChanged, refreshState]);
+  if (state.isLoading || (isLoading && !catalog) || (balanceChanged && !state.isError)) return <Page title="Trận đấu" back="/friends/cards" bell={false} className="cards-page cards-page--battle"><Skeleton height={200} count={2} /></Page>;
   if (state.isError || !state.data || !catalog) return <Page title="Trận đấu" back="/friends/cards" bell={false} className="cards-page cards-page--battle"><ErrorState onRetry={() => { void state.refetch(); void refetch(); }} /></Page>;
   if (!match || !incoming) return <Navigate to="/friends/cards" replace />;
   return <AiBattle key={match.id} initial={match} incoming={incoming} catalog={catalog} byId={byId} initialEvents={initialEvents} />;
@@ -54,7 +58,7 @@ function EndOverlay({ result, view, catalog, busy, onAgain, onHome }: { result: 
     <div className="cards-overlay" role="dialog" aria-modal="true" aria-labelledby="battle-end-title">
       <div className="cards-overlay__panel battle-end">
         <span className="battle-end__art" aria-hidden="true">{art}</span>
-        <h2 id="battle-end-title">{title}</h2>
+        <h2 id="battle-end-title">{view.endReason === 'balanceChanged' ? 'Đã cập nhật chỉ số lá bài' : title}</h2>
         <p className="text-sm text-muted">vs {view.ai.deckName} · {catalog.difficulties[view.difficulty].label} · {view.player.turns} lượt</p>
         {total > 0 ? (
           <div className="battle-end__reward">
@@ -62,7 +66,7 @@ function EndOverlay({ result, view, catalog, busy, onAgain, onHome }: { result: 
             <span>{result.ember} {EMBER} {result.outcome === 'won' ? 'tiền thắng' : 'tiền an ủi'}{result.firstWinBonus ? ` + ${result.firstWinBonus} ${EMBER} lần đầu thắng độ này` : ''}</span>
           </div>
         ) : (
-          <p className="text-sm text-muted">{result.outcome === 'conceded' || result.outcome === 'expired' ? 'Bỏ cuộc hoặc để trận hết hạn không nhận Ember.' : ''}</p>
+          <p className="text-sm text-muted">{view.endReason === 'balanceChanged' ? 'Trận đã đóng khi cập nhật chỉ số. Trận này không tính thắng thua hoặc thưởng Ember.' : result.outcome === 'conceded' || result.outcome === 'expired' ? 'Bỏ cuộc hoặc để trận hết hạn không nhận Ember.' : ''}</p>
         )}
         {(result.outcome === 'won' || result.outcome === 'lost' || result.outcome === 'draw') && <p className="text-sm text-muted">Tiến độ nhiệm vụ ngày đã được cộng.</p>}
         <div className="btn-row cards-overlay__actions">

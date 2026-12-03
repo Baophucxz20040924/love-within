@@ -19,7 +19,6 @@ const POLL_MS = 3_000;
 /** /friends/cards/pvp/:matchId: the same board as the AI duel, against a friend. */
 export function PvpBattlePage() {
   const { matchId = '' } = useParams();
-  const { catalog, byId, isLoading: catalogLoading, refetch: refetchCatalog } = useCatalog();
   // The revision on screen: polls and realtime refetches only bring the events after it.
   const shown = useRef<number | undefined>(undefined);
   const query = useQuery({
@@ -29,12 +28,17 @@ export function PvpBattlePage() {
     staleTime: 0,
     refetchInterval: q => (q.state.data?.status === 'active' ? POLL_MS : false),
   });
+  const { catalog, byId, isLoading: catalogLoading, refetch: refetchCatalog } = useCatalog(query.data);
+  const balanceChanged = !!catalog && query.data?.status === 'active' &&
+    (catalog.balanceVersion !== query.data.balanceVersion || catalog.setVersion !== query.data.setVersion);
+  const refreshMatch = query.refetch;
+  useEffect(() => { if (balanceChanged) void refreshMatch(); }, [balanceChanged, refreshMatch]);
   const first = useRef<PvpMatchView | null>(null);
   if (!first.current && query.data) { first.current = query.data; shown.current = query.data.revision; }
   const onRevision = useCallback((revision: number) => { shown.current = revision; }, []);
   const shell = (body: ReactNode) => <Page title="Đấu với bạn bè" back="/friends/cards" bell={false} className="cards-page cards-page--battle">{body}</Page>;
-  if ((catalogLoading && !catalog) || (query.isLoading && !first.current)) return shell(<Skeleton height={200} count={2} />);
-  if (!first.current || !catalog) {
+  if ((catalogLoading && !catalog) || (query.isLoading && !first.current) || (balanceChanged && !query.isError)) return shell(<Skeleton height={200} count={2} />);
+  if (!first.current || !catalog || balanceChanged) {
     const notFound = query.error instanceof ApiRequestError && query.error.status === 404;
     return shell(notFound
       ? <ErrorState title="Không tìm thấy trận đấu" message="Trận có thể đã đóng hoặc hai bạn không còn là bạn bè." />
@@ -92,6 +96,7 @@ function TurnClock({ deadline }: { deadline: number }) {
 function endReason(view: MatchView, name: string, minutes: number): string {
   const { status, turnsPerSide } = view;
   switch (view.endReason) {
+    case 'balanceChanged': return 'Trận đã đóng vì chỉ số lá bài vừa được cập nhật. Hai bên không tính thắng thua.';
     case 'concede': return status === 'won' ? `${name} đã bỏ cuộc.` : `Bạn đã bỏ cuộc, ${name} được tính thắng.`;
     case 'timeout': return status === 'won' ? `${name} không đi trong ${minutes} phút nên bị xử thua.` : `Bạn không đi trong ${minutes} phút nên bị xử thua.`;
     case 'turnLimit': return status === 'draw' ? `Hết ${turnsPerSide} lượt, hai bên bằng máu.` : status === 'won' ? `Hết ${turnsPerSide} lượt, bạn còn nhiều máu hơn.` : `Hết ${turnsPerSide} lượt, ${name} còn nhiều máu hơn.`;

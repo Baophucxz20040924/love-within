@@ -1,6 +1,6 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import type { Types } from 'mongoose';
-import { SET_VERSION } from '../config/cardGame/cards.js';
+import { LEGACY_BALANCE_SET_VERSION, SET_VERSION, type CardBalanceSnapshot } from '../config/cardGame/cards.js';
 import { AI_DECKS, STARTER_DECK_CARDS, STARTER_DECK_NAME } from '../config/cardGame/decks.js';
 import { REWARDS } from '../config/cardGame/economy.js';
 import { ONBOARDING_PACK_ID, PACK_BY_ID } from '../config/cardGame/packs.js';
@@ -18,6 +18,7 @@ import { apply, createMatch } from './cardGame/engine/engine.js';
 import { EngineError, type Action, type LogEvent } from './cardGame/engine/types.js';
 import { matchView } from './cardGame/engine/view.js';
 import { dayKey, matchExpired, nextDayStart } from './cardGame/time.js';
+import { getBalanceSnapshot } from './emberDuelBalance.service.js';
 import { profileService, profileOf } from './profile.service.js';
 
 export interface CardOperation { operationId: string; expectedRevision: number; matchId?: string }
@@ -33,7 +34,7 @@ const copy = (p: CardPlayer): CardPlayer => structuredClone(p);
 
 export function view(p: CardPlayer) {
   return {
-    revision: p.revision, serverNow: Date.now(), setVersion: SET_VERSION, ruleVersion: RULE_VERSION,
+    revision: p.revision, serverNow: Date.now(), setVersion: SET_VERSION, ruleVersion: RULE_VERSION, balanceVersion: p.balanceVersion ?? 0,
     onboarded: p.onboardedAt !== null, ember: p.ember, collection: collectionView(p.collection),
     decks: p.decks.map(deck => ({ ...deck, problems: deckProblems(p, deck.cardIds) })), activeDeckId: p.activeDeckId,
     packs: p.packs, packsSinceLegendary: p.packsSinceLegendary, legendaryPityIn: Math.max(0, (PACK_BY_ID.get(ONBOARDING_PACK_ID)?.legendaryPity ?? 30) - p.packsSinceLegendary),
@@ -60,10 +61,11 @@ function requireOnboarded(p: CardPlayer): void {
 }
 
 /** Loads the player and applies time-based transitions (idle match expiry, daily reset, rule upgrades) before any read or write. */
-async function settled(userId: Types.ObjectId): Promise<CardPlayer> {
+async function settledWithBalance(userId: Types.ObjectId): Promise<{ player: CardPlayer; balance: CardBalanceSnapshot }> {
   const today = dayKey();
   for (let attempt = 0; attempt < 3; attempt++) {
     const p = await cardGameRepository.get(userId, today);
+    const balance = await getBalanceSnapshot();
     const expired = p.match !== null && matchExpired(p.match);
     const stale = p.daily.dayKey !== today || (p.daily.quests.length === 0 && p.onboardedAt !== null);
     // Boards from before quests refilled may hold claimed rows; give them new quests instead of waiting for tomorrow.
@@ -74,23 +76,34 @@ async function settled(userId: Types.ObjectId): Promise<CardPlayer> {
     const foreignMatch = p.match !== null && (p.match.ruleVersion !== RULE_VERSION || !p.match.player?.formation || !p.match.ai?.formation);
     // Any stored entry in an older collection shape (pre-v5, or the short-lived per-copy list) is rewritten once.
     const reshape = collectionNeedsMigration(p.collection);
-    if (!expired && !stale && !refill && !outdated && !foreignMatch && !reshape) return p;
+    const balanceChanged = (p.balanceVersion ?? 0) !== balance.version;
+    const staleMatchBalance = p.match?.status === 'active' &&
+      ((p.match.setVersion ?? LEGACY_BALANCE_SET_VERSION) !== SET_VERSION || (p.match.balance?.version ?? 0) !== balance.version);
+    if (!expired && !stale && !refill && !outdated && !foreignMatch && !reshape && !balanceChanged && !staleMatchBalance) return { player: p, balance };
     const next = copy(p);
     if (next.match && foreignMatch) {
       if (next.match.status === 'active') logger.info('card match dropped after rule change', { userId: String(p._id), matchRule: next.match.ruleVersion ?? null });
       next.match = null;
+    } else if (next.match && staleMatchBalance) {
+      next.match.status = 'expired'; next.match.endReason = 'balanceChanged'; next.match.endedAt = new Date().toISOString();
+      next.match.winner = null;
+      next.match.log = [];
     } else if (next.match && expired) {
       next.match.status = 'expired'; next.match.endReason = 'idle'; next.match.endedAt = new Date().toISOString();
       next.match.log = [{ t: 'end', text: 'Trận đấu đã hết hạn vì không có hành động trong 30 phút.' }];
     }
     if (outdated) next.ruleVersion = RULE_VERSION;
+    if (balanceChanged) next.balanceVersion = balance.version;
     // v5: one level per copy. Old shared levels stay on every copy, so nobody loses anything.
     if (reshape) next.collection = migrateCollection(next.collection);
     if (stale) next.daily = newDaily(today, rng);
     else if (refill) refillQuests(next.daily, rng);
-    if (await cardGameRepository.cas(p, next)) { next.revision = p.revision + 1; return next; }
+    if (await cardGameRepository.cas(p, next)) { next.revision = p.revision + 1; return { player: next, balance }; }
   }
   throw conflict();
+}
+async function settled(userId: Types.ObjectId): Promise<CardPlayer> {
+  return (await settledWithBalance(userId)).player;
 }
 async function commit<T>(old: CardPlayer, next: CardPlayer, result: T, log?: { kind: CardLogKind; operationId: string; payload: unknown }): Promise<WriteResult<T>> {
   if (!(await cardGameRepository.cas(old, next))) throw conflict();
@@ -112,7 +125,7 @@ function finishIfOver(p: CardPlayer): MatchReward | null {
 }
 
 export const cardGameService = {
-  catalog() { return catalog(); },
+  async catalog() { return catalog(await getBalanceSnapshot()); },
   async state(userId: Types.ObjectId) { return view(await settled(userId)); },
 
   /** Returns an immutable deck snapshot for a PvP challenge. The live deck remains editable until acceptance. */
@@ -267,7 +280,8 @@ export const cardGameService = {
   },
 
   async startMatch(userId: Types.ObjectId, op: CardOperation, difficulty: Difficulty, deckId?: string, formation?: FormationSnapshot) {
-    const p = await settled(userId), hash = fingerprint('startMatch', op, [difficulty, deckId ?? null, formation ?? null]);
+    const { player: p, balance } = await settledWithBalance(userId);
+    const hash = fingerprint('startMatch', op, [difficulty, deckId ?? null, formation ?? null]);
     const done = replay(p, op, hash); if (done) return done;
     check(p, op); requireOnboarded(p);
     if (!DIFFICULTIES.includes(difficulty)) throw Errors.badRequest('Độ khó không hợp lệ.');
@@ -281,7 +295,7 @@ export const cardGameService = {
     const aiDeck = ai.decks[randomInt(ai.decks.length)]!;
     const now = new Date().toISOString();
     const selectedFormation = formation ? cloneFormation(formation) : deck.formation;
-    next.match = createMatch({ id: randomUUID(), difficulty, seed: randomInt(0, 2 ** 31), now,
+    next.match = createMatch({ id: randomUUID(), difficulty, seed: randomInt(0, 2 ** 31), now, balance,
       player: { deckName: deck.name, cards: deckCards(next, deck.cardIds), formation: selectedFormation }, ai: { deckName: aiDeck.name, cards: aiDeck.cards.map(cardId => ({ cardId, level: ai.level })) } });
     if (next.match.whoseTurn === 'ai') runAiTurn(next.match);
     next.match.lastActionAt = now;

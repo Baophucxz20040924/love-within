@@ -67,6 +67,19 @@ try {
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   const shot = (name) => page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: false });
+  const inViewport = async (locator) => { const box = await locator.boundingBox(); return Boolean(box && box.y >= 0 && box.y + box.height <= 844); };
+  // The pack sheet's header button reads "Lấy hết" while cards remain and turns into "Đóng"; a tap within 500 ms of
+  // "Lấy hết" is treated as the second half of a double tap, so the test waits like a person would.
+  const takeAllThenClose = async (afterReveal) => {
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Lấy hết' }).click();
+    await page.locator('.pack-open__summary').waitFor();
+    assert.equal(await dialog.getByRole('button', { name: 'Lấy hết' }).count(), 0, '"Lấy hết" turns into "Đóng"');
+    if (afterReveal) await afterReveal(dialog);
+    await page.waitForTimeout(600);
+    await dialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await dialog.waitFor({ state: 'detached' });
+  };
 
   await page.goto(`${UI}/login`);
   await page.evaluate((t) => {
@@ -96,10 +109,11 @@ try {
   await page.locator('.pack-open__summary').waitFor();
   assert.equal(await page.locator('.pack-open__got').count(), 5, 'all five cards collected');
   await shot('02c-pack-summary');
-  await page.getByRole('button', { name: /Mở pack tiếp/ }).click();
+  const openNext = page.getByRole('button', { name: /Mở pack tiếp/ });
+  assert(await inViewport(openNext), '"Mở pack tiếp" stays pinned on screen without scrolling');
+  await openNext.click();
   await page.locator('.pack-stack').waitFor();
-  await page.getByRole('button', { name: 'Lấy hết' }).click();
-  await page.getByRole('button', { name: 'Xong' }).click();
+  await takeAllThenClose();
   await page.getByText('Chưa có pack nào').waitFor();
   await page.goto(`${UI}/friends/cards`);
   await page.getByText('Ember', { exact: true }).first().waitFor();
@@ -107,6 +121,13 @@ try {
   await page.locator('.cards-pvp').waitFor();
   assert.match(await page.locator('.cards-pvp').innerText(), /Đấu với bạn bè/);
   await shot('03-hub');
+  const tileTops = await page.locator('.cards-tile').evaluateAll(tiles => tiles.map(tile => Math.round(tile.getBoundingClientRect().top)));
+  assert.equal(new Set(tileTops).size, 1, 'the four shortcuts share one row on a phone');
+  await page.setViewportSize({ width: 375, height: 667 });
+  await shot('03b-hub-small-phone');
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await shot('03c-hub-wide');
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: /\+40/ }).click();
   await page.locator('.ember-pill strong').filter({ hasText: '1.240' }).first().waitFor();
   await page.locator('.cards-quests li.is-done').first().waitFor();
@@ -169,14 +190,20 @@ try {
   await page.locator('.ember-pill strong').filter({ hasText: '1.140' }).first().waitFor();
   await page.locator('.pack-stack').waitFor();
   assert.match(await page.locator('.pack-open__panel').innerText(), /Pack/i);
-  await page.getByRole('button', { name: 'Lấy hết' }).click();
-  assert(await page.locator('.pack-open__card-name').count() >= 5, 'batch reveal list shows card names');
-  await page.getByRole('button', { name: 'Xong' }).click();
+  await takeAllThenClose(async () => assert(await page.locator('.pack-open__card-name').count() >= 5, 'batch reveal list shows card names'));
   await page.locator('.pack-shop__item').first().getByRole('button', { name: /Mua & mở 10 pack/ }).click();
   await page.locator('.pack-open__panel').waitFor();
-  await page.getByRole('button', { name: 'Lấy hết' }).click();
-  assert.match(await page.locator('.pack-open__panel').innerText(), /Đã mở 10 pack · 50 lá/);
-  await page.getByRole('button', { name: 'Xong' }).click();
+  const headAction = page.locator('.pack-open__head-action');
+  assert(await inViewport(headAction), '"Lấy hết" is on screen as soon as the 10-pack sheet opens');
+  await takeAllThenClose(async () => {
+    assert.match(await page.locator('.pack-open__panel').innerText(), /Đã mở 10 pack · 50 lá/);
+    assert.equal(await page.locator('.pack-open__got').count(), 50);
+    await shot('08c-pack-batch-top');
+    await page.locator('.pack-open__panel').evaluate(el => el.scrollTo({ top: el.scrollHeight }));
+    await page.waitForTimeout(150);
+    assert(await inViewport(headAction), '"Đóng" stays reachable at the bottom of a 50-card list');
+    await shot('08d-pack-batch-bottom');
+  });
   await page.goto(`${UI}/friends/cards/decks`); await page.getByText('Bộ khởi đầu').waitFor();
   await page.getByRole('link', { name: 'Sửa' }).first().click();
   await page.getByRole('button', { name: /Đội hình/ }).waitFor();

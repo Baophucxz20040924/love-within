@@ -22,7 +22,7 @@ const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, m
  */
 export function UpgradePage() {
   const state = useCardState();
-  const { catalog, isLoading, refetch } = useCatalog();
+  const { catalog, isLoading, refetch } = useCatalog(state.data);
   const [params, setParams] = useSearchParams();
   if (state.isLoading || (isLoading && !catalog)) return <Page title="Ép thẻ" back="/friends/cards" bell={false}><Skeleton height={160} count={3} /></Page>;
   if (state.isError || !state.data || !catalog) return <Page title="Ép thẻ" back="/friends/cards" bell={false}><ErrorState onRetry={() => { void state.refetch(); void refetch(); }} /></Page>;

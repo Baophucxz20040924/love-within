@@ -1,3 +1,5 @@
+import type { CardDef, Rarity, Theme } from '../cards/types';
+
 export const ADMIN_EMAIL = 'admin@phucxz.com';
 
 export interface AdminSession { adminToken: string; expiresAt: string }
@@ -10,6 +12,36 @@ export interface AdminUser {
   temporaryPasswordExpiresAt: string | null;
 }
 export interface PasswordResetResult { temporaryPassword: string; expiresAt: string; credentialVersion: number }
+
+export type BalanceCardType = CardDef['type'];
+export interface CardBalanceValues {
+  cost: number;
+  attack?: number;
+  health?: number;
+}
+export interface CardBalanceRow {
+  id: string;
+  name: string;
+  type: BalanceCardType;
+  rarity: Rarity;
+  theme: Theme;
+  text: string;
+  token: boolean;
+  base: CardBalanceValues;
+  override: Partial<CardBalanceValues> | null;
+  effective: CardBalanceValues;
+}
+export interface CardBalanceLimits {
+  cost: { min: number; max: number };
+  attack: { min: number; max: number };
+  health: { min: number; max: number };
+}
+export interface CardBalanceResult {
+  set: string;
+  version: number;
+  cards: CardBalanceRow[];
+  limits: CardBalanceLimits;
+}
 
 export class AdminApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }

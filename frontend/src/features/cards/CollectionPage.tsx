@@ -14,7 +14,7 @@ type Sort = 'cost' | 'rarity' | 'level' | 'copies';
 /** /friends/cards/collection: every card in the set, what you own, and the upgrade sheet. */
 export function CollectionPage() {
   const state = useCardState();
-  const { catalog, isLoading, refetch } = useCatalog();
+  const { catalog, isLoading, refetch } = useCatalog(state.data);
   const [owned, setOwned] = useState<Owned>('all');
   const [rarity, setRarity] = useState<Rarity | 'all'>('all');
   const [sort, setSort] = useState<Sort>('cost');

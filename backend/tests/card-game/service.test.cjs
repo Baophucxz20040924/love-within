@@ -11,6 +11,7 @@ const user = new Types.ObjectId('000000000000000000000001');
 
 function fixture(nowFn = () => Date.now()) {
   let stored = null;
+  let balance = { version: 0, overrides: {} };
   const logs = [];
   const base = loader();
   const { RULE_VERSION } = base('config/cardGame/rules.ts');
@@ -27,12 +28,13 @@ function fixture(nowFn = () => Date.now()) {
   const load = loader({
     'repositories/cardGame.repository.ts': { cardGameRepository: repository },
     'repositories/friendSafety.repository.ts': { friendBlockRepository: { blockedIdsFor: async () => new Set() } },
+    'services/emberDuelBalance.service.ts': { getBalanceSnapshot: async () => structuredClone(balance) },
     'services/profile.service.ts': { profileService: { load: async () => new Map() }, profileOf: () => null },
   }, { Date: FakeDate });
   const service = load('services/cardGame.service.ts').cardGameService;
   const engine = base('services/cardGame/engine/engine.ts');
   const op = (extra = {}) => ({ operationId: randomUUID(), expectedRevision: stored?.revision ?? 0, ...extra });
-  return { service, engine, op, get: () => stored, set: fn => { fn(stored); }, logs };
+  return { service, engine, op, get: () => stored, set: fn => { fn(stored); }, setBalance: snapshot => { balance = snapshot; }, logs };
 }
 const code = (c) => (e) => { assert.equal(e.code, c, e.message); return true; };
 
@@ -203,6 +205,47 @@ test('concede pays nothing and idle matches expire on the next read', async () =
   assert.equal(get().stats.losses, 0);
   const again = await service.startMatch(user, op(), 'easy');
   assert.equal(again.player.match.status, 'active');
+});
+
+test('publishing a card balance expires the old AI match once and uses the new values in the next match', async () => {
+  const { service, op, get, set, setBalance, logs } = fixture();
+  await service.onboard(user, op());
+  const old = await service.startMatch(user, op(), 'easy');
+  assert.equal(old.player.match.balanceVersion, 0);
+  set(p => { delete p.match.balance; });
+  assert.equal((await service.state(user)).match.status, 'active', 'unstamped matches use the baseline');
+  const oldAction = op({ matchId: old.result.matchId });
+  const ember = get().ember;
+
+  setBalance({ version: 1, overrides: { c001: { cost: 5, attack: 0, health: 79 } } });
+  const catalog = await service.catalog();
+  const card = catalog.cards.find(card => card.id === 'c001');
+  assert.equal(catalog.balanceVersion, 1);
+  assert.deepEqual([card.cost, card.attack, card.health], [5, 0, 79]);
+  await assert.rejects(service.action(user, oldAction, { type: 'endTurn' }), code('CARD_STATE_CHANGED'));
+  const changed = await service.state(user);
+  assert.equal(changed.balanceVersion, 1);
+  assert.equal(changed.match.id, old.result.matchId);
+  assert.equal(changed.match.status, 'expired');
+  assert.equal(changed.match.winner, null);
+  assert.equal(changed.match.endReason, 'balanceChanged');
+  assert.equal(changed.ember, ember);
+  assert.equal(changed.stats.wins + changed.stats.losses + changed.stats.draws, 0);
+  assert.equal((await service.state(user)).revision, changed.revision);
+  assert.equal(logs.filter(entry => entry.kind === 'matchEnd').length, 0);
+
+  const next = await service.startMatch(user, op(), 'easy');
+  assert.equal(next.player.match.balanceVersion, 1);
+  set(p => {
+    p.match.player.hand = [{ iid: 9000, cardId: 'c001', level: 0 }];
+    p.match.player.mana = 4;
+  });
+  assert.deepEqual(plain((await service.state(user)).match.legal.playable), []);
+  set(p => { p.match.player.mana = 5; });
+  const played = await service.action(user, op({ matchId: next.result.matchId }), { type: 'play', handIndex: 0 });
+  const minion = played.player.match.player.board[0];
+  assert.equal(played.player.match.player.mana, 0);
+  assert.deepEqual([minion.attack, minion.health], [0, 79]);
 });
 
 test('the daily block resets with the Vietnam day; a claimed quest is replaced, so quests keep paying all day', async () => {

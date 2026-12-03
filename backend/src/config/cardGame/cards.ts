@@ -1,10 +1,12 @@
 /**
  * Ember Duel card set `core-v6`: 122 collectible cards + tokens across five themes.
- * Static, versioned content: never change or remove an `id` once released; balance changes bump SET_VERSION so
+ * Static, versioned content: never change or remove an `id` once released; compiled catalog changes bump SET_VERSION so
  * clients refresh their cached catalog. Effects are composed from primitives (engine.ts) so no card needs bespoke code.
  * `art` is the file name of an icon in frontend/public/card-art (game-icons.net, CC BY 3.0 - see CREDITS.md there).
  */
 export const SET_VERSION = 'core-v6';
+/** Set in use before balance snapshots were stamped on matches. */
+export const LEGACY_BALANCE_SET_VERSION: string = 'core-v6';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 export type CardType = 'minion' | 'spell' | 'trap';
@@ -77,6 +79,10 @@ export interface CardDef {
   /** Tokens are summoned by other cards: never in packs, never in a deck. */
   token?: boolean;
 }
+
+/** Runtime overrides are absolute values layered on the immutable card set. */
+export interface CardBalanceOverride { cost?: number; attack?: number; health?: number }
+export interface CardBalanceSnapshot { version: number; overrides: Record<string, CardBalanceOverride | null> }
 
 export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
 export const THEMES: Theme[] = ['harbor', 'alley', 'lantern', 'ember', 'mist'];
@@ -256,6 +262,15 @@ export function cardDef(id: string): CardDef {
   const def = CARD_BY_ID.get(id);
   if (!def) throw new Error(`Unknown card ${id}`);
   return def;
+}
+/** Resolves a card against a point-in-time balance snapshot without changing its compiled definition. */
+export function effectiveCardDef(id: string, snapshot?: CardBalanceSnapshot): CardDef {
+  const base = cardDef(id);
+  const override = snapshot?.overrides[id];
+  if (!override) return base;
+  return { ...base, ...(override.cost === undefined ? {} : { cost: override.cost }),
+    ...(base.attack === undefined || override.attack === undefined ? {} : { attack: override.attack }),
+    ...(base.health === undefined || override.health === undefined ? {} : { health: override.health }) };
 }
 export const isChosenTarget = (target: Target): boolean => target.startsWith('chosen');
 export function effectTargets(effects: Effect[] | undefined): Target[] {

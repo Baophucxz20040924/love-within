@@ -1,4 +1,4 @@
-import { cardDef, isChosenTarget, needsChosenTarget, type CardDef, type Condition, type Effect, type Keyword, type Target, type TrapTrigger } from '../../../config/cardGame/cards.js';
+import { SET_VERSION, cardDef, effectiveCardDef, isChosenTarget, needsChosenTarget, type CardBalanceSnapshot, type CardDef, type Condition, type Effect, type Keyword, type Target, type TrapTrigger } from '../../../config/cardGame/cards.js';
 import { DEFAULT_FORMATION, cloneFormation, formationForBoard, laneForMinion, nextFreeSlot, occupiedSlots, positionForLane, slotFor, temporaryFrontlineSlotId, visibleFrontline, type FormationSlot, type FormationSnapshot } from './formation.js';
 
 import { RULES, RULE_VERSION, STAT_SCALE, cardCost, manaThresholdBonus, minionBonus, spellBonus, type Difficulty } from '../../../config/cardGame/rules.js';
@@ -64,11 +64,11 @@ function newSide(state: MatchState, input: DeckInput): SideState {
   return { hp: RULES.heroHp, maxHp: RULES.heroHp, mana: 0, heroPoisonEffects: [], formation: cloneFormation(input.formation ?? DEFAULT_FORMATION), formationActionUsed: false, phase: 'start', deck, hand: [], board: [], traps: [], fatigue: 0, turns: 0, playedThisTurn: 0, deckName: input.deckName,
     stats: { spellsPlayed: 0, minionsPlayed: 0, damageDealt: 0, healed: 0, kills: 0, drawn: 0, tauntsPlayed: 0, trapsFired: 0 } };
 }
-export function createMatch(input: { id: string; difficulty: Difficulty; seed: number; now: string; player: DeckInput; ai: DeckInput; pvp?: boolean }): MatchState {
+export function createMatch(input: { id: string; difficulty: Difficulty; seed: number; now: string; player: DeckInput; ai: DeckInput; pvp?: boolean; balance?: CardBalanceSnapshot }): MatchState {
   const state = {
-    id: input.id, ruleVersion: RULE_VERSION, difficulty: input.difficulty, status: 'active', seed: input.seed, rng: input.seed >>> 0, nextIid: 1, turn: 0,
+    id: input.id, ruleVersion: RULE_VERSION, setVersion: SET_VERSION, difficulty: input.difficulty, status: 'active', seed: input.seed, rng: input.seed >>> 0, nextIid: 1, turn: 0,
     whoseTurn: 'player', first: 'player', startedAt: input.now, lastActionAt: input.now, endedAt: null, winner: null, endReason: null, log: [],
-    ...(input.pvp ? { pvp: true } : {}),
+    ...(input.pvp ? { pvp: true } : {}), ...(input.balance ? { balance: structuredClone(input.balance) } : {}),
   } as unknown as MatchState;
   state.player = newSide(state, input.player);
   state.ai = newSide(state, input.ai);
@@ -249,7 +249,7 @@ export function legalMoves(state: MatchState, side: Side): LegalMoves {
   moves.slots = s.formation.slots.filter(slot => !occupied.has(slot.id)).map(slot => slot.id);
   moves.sellable = s.board.map(m => m.iid);
   s.hand.forEach((card, index) => {
-    const def = cardDef(card.cardId);
+    const def = effectiveCardDef(card.cardId, state.balance);
     if (cardCost(def, card.level) > s.mana) return;
     if (def.type === 'minion' && !moves.slots.length) return;
     if (def.type === 'trap' && s.traps.length >= RULES.trapMax) return;
@@ -381,7 +381,7 @@ function healMinion(state: MatchState, owner: Side, m: Minion, amount: number): 
   log(state, { t: 'heal', iids: [m.iid], amount: healed, text: `${cardDef(m.cardId).name} hồi ${healed} máu.` });
 }
 function makeMinion(state: MatchState, card: CardInstance, position: Position = 'attack'): Minion {
-  const def = cardDef(card.cardId);
+  const def = effectiveCardDef(card.cardId, state.balance);
   const stats = minionStats(def, card.level);
   const keywords = [...(def.keywords ?? [])];
   const minion: Minion = { iid: card.iid, cardId: card.cardId, level: card.level, attack: stats.attack, health: stats.health, maxHealth: stats.health, keywords, silenced: false,
@@ -707,7 +707,7 @@ function playCard(state: MatchState, side: Side, handIndex: number, targetId?: s
   const s = state[side];
   const card = s.hand[handIndex];
   if (!card) throw new EngineError('Lá bài không còn trên tay.');
-  const def = cardDef(card.cardId);
+  const def = effectiveCardDef(card.cardId, state.balance);
   const cost = cardCost(def, card.level);
   if (cost > s.mana) throw new EngineError(`Không đủ mana: cần ${cost}, còn ${s.mana}.`);
   const occupied = occupiedSlots(s.board);
@@ -770,7 +770,7 @@ function sellMinion(state: MatchState, side: Side, iid: number): void {
   const index = s.board.findIndex(m => m.iid === iid);
   if (index < 0) throw new EngineError('Sinh v\u1eadt n\u00e0y kh\u00f4ng c\u00f3 tr\u00ean s\u00e2n c\u1ee7a b\u1ea1n.');
   const minion = s.board[index]!;
-  const def = cardDef(minion.cardId);
+  const def = effectiveCardDef(minion.cardId, state.balance);
   const refund = Math.floor(cardCost(def, minion.level) / 2);
   s.board.splice(index, 1);
   s.mana += refund;

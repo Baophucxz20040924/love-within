@@ -1,4 +1,4 @@
-﻿import type { Keyword } from '../../../config/cardGame/cards.js';
+import type { CardBalanceSnapshot, Keyword } from '../../../config/cardGame/cards.js';
 import type { FormationSnapshot } from './formation.js';
 import type { Difficulty } from '../../../config/cardGame/rules.js';
 
@@ -82,6 +82,9 @@ export interface MatchState {
   id: string;
   /** Rule set the match was built under. Matches from another rule set are dropped on the next read. */
   ruleVersion: number;
+  /** Compiled card set and point-in-time overrides used to build this match. */
+  setVersion?: string;
+  balance?: CardBalanceSnapshot;
   difficulty: Difficulty;
   status: MatchStatus;
   seed: number;

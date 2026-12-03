@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminApiError, adminRequest, type AdminSession } from './api';
-import { AdminLoginPage, AdminPasswordPage, AdminUsersPage } from './AdminPages';
+import { AdminCardBalancePage, AdminLoginPage, AdminPasswordPage, AdminUsersPage } from './AdminPages';
 import './admin.css';
 
 export type AdminRequest = <T>(path: string, body?: unknown) => Promise<T>;
@@ -9,6 +9,7 @@ export type AdminRequest = <T>(path: string, body?: unknown) => Promise<T>;
 /** All credentials die with this shell. Personal tokens may stay on disk but are never read here. */
 export function AdminApp() {
   const location = useLocation();
+  const balancePage = /^\/admin\/cards\/balance\/?$/.test(location.pathname);
   const session = useRef<AdminSession | null>(null);
   const generation = useRef(0);
   const acceptedLogin = useRef<{ result: unknown; generation: number } | null>(null);
@@ -94,17 +95,22 @@ export function AdminApp() {
   };
 
   return <main className="admin-shell">
-    <header className="admin-header"><div><p className="text-sm text-muted">Love Within</p><h1>Quản trị tài khoản</h1></div>
+    <header className="admin-header"><div><p className="text-sm text-muted">Love Within</p><h1>{balancePage ? 'Quản trị' : 'Quản trị tài khoản'}</h1></div>
       {expiresAt && <button type="button" className="btn btn-outline" onClick={end}>Đăng xuất</button>}
     </header>
-    {expiresAt && <><nav className="admin-nav" aria-label="Quản trị"><Link to="/admin">Khôi phục tài khoản</Link><Link to="/admin/change-password">Đổi mật khẩu admin</Link></nav><p className="text-sm text-muted">Phiên trong bộ nhớ, hết hạn lúc {new Date(expiresAt).toLocaleTimeString('vi-VN')}. Ẩn hoặc rời trang quản trị sẽ kết thúc phiên.</p></>}
+    {expiresAt && <><nav className="admin-nav" aria-label="Quản trị">
+      <Link to="/admin">Khôi phục tài khoản</Link>
+      <Link to="/admin/cards/balance" aria-current={balancePage ? 'page' : undefined}>Cân bằng Ember Duel</Link>
+      <Link to="/admin/change-password">Đổi mật khẩu admin</Link>
+    </nav><p className="text-sm text-muted">Phiên trong bộ nhớ, hết hạn lúc {new Date(expiresAt).toLocaleTimeString('vi-VN')}. Ẩn hoặc rời trang quản trị sẽ kết thúc phiên.</p></>}
     <Routes key={`${revision}:${location.key}`}>
       <Route path="/admin/login" element={expiresAt ? <Navigate to="/admin" replace /> : <AdminLoginPage request={request} onLogin={begin} />} />
       <Route path="/admin" element={expiresAt ? <AdminUsersPage request={request} /> : <Navigate to="/admin/login" replace />} />
+      <Route path="/admin/cards/balance" element={expiresAt ? <AdminCardBalancePage request={request} /> : <Navigate to="/admin/login" replace />} />
       <Route path="/admin/change-password" element={expiresAt ? <AdminPasswordPage request={request} onChanged={end} /> : <Navigate to="/admin/login" replace />} />
       <Route path="*" element={<Navigate to={expiresAt ? '/admin' : '/admin/login'} replace />} />
     </Routes>
-    <p className="text-sm text-muted">Chỉ có thông tin định danh cần thiết để hỗ trợ khôi phục. Không truy cập nội dung riêng tư.</p>
+    {!balancePage && <p className="text-sm text-muted">Chỉ có thông tin định danh cần thiết để hỗ trợ khôi phục. Không truy cập nội dung riêng tư.</p>}
     <Link to="/login" className="text-sm" onClick={end}>Về ứng dụng</Link>
   </main>;
 }

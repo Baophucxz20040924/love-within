@@ -9,7 +9,7 @@ import type { CardDef, Catalog, PlayerView, WriteResult } from './types';
 
 const CATALOG_STORAGE = 'lw.cards.catalog';
 /** Bump when the catalog shape changes so an older cached copy is never used as placeholder. */
-const CATALOG_SHAPE = 8;
+const CATALOG_SHAPE = 9;
 function storedCatalog(): Catalog | undefined {
   try {
     const raw = localStorage.getItem(CATALOG_STORAGE);
@@ -19,11 +19,12 @@ function storedCatalog(): Catalog | undefined {
   } catch { return undefined; }
 }
 
-/** Static card data. Fetched once per session, mirrored in localStorage so the grid paints instantly next time. */
-export function useCatalog() {
+/** A state read selects the catalog revision for this screen, including any locally cached copy. */
+export function useCatalog(source: { balanceVersion: number; setVersion?: string } | undefined) {
   const stored = useMemo(storedCatalog, []);
   const query = useQuery<Catalog>({
-    queryKey: catalogKey,
+    queryKey: [...catalogKey, source?.setVersion, source?.balanceVersion],
+    enabled: Boolean(source),
     queryFn: async ({ signal }) => {
       const data = await cardsApi.catalog(signal);
       // The client mirrors the level bonus table to draw stats offline; a mismatch means presentation.ts needs the new numbers.
@@ -32,8 +33,8 @@ export function useCatalog() {
       return data;
     },
     staleTime: Infinity,
-    gcTime: Infinity,
-    placeholderData: stored,
+    placeholderData: source && stored && source.balanceVersion === stored.balanceVersion &&
+      (!source.setVersion || source.setVersion === stored.setVersion) ? stored : undefined,
   });
   const byId = useMemo(() => new Map<string, CardDef>((query.data?.cards ?? []).map(card => [card.id, card])), [query.data]);
   return { catalog: query.data, byId, isLoading: query.isLoading && !query.data, error: query.error, refetch: query.refetch };
@@ -42,7 +43,10 @@ export function useCatalog() {
 export function useCardState() {
   const { me } = useAuth();
   const userId = me?.user.id ?? '';
-  return useQuery({ queryKey: cardsKey(userId), queryFn: ({ signal }) => cardsApi.state(signal), enabled: Boolean(userId), staleTime: 10_000 });
+  return useQuery({
+    queryKey: cardsKey(userId), queryFn: ({ signal }) => cardsApi.state(signal),
+    enabled: Boolean(userId), staleTime: 10_000, refetchOnWindowFocus: true, refetchInterval: 60_000,
+  });
 }
 
 export interface RunOptions { matchId?: string; /** Keep the hook from toasting; the caller shows the error itself. */ quiet?: boolean }

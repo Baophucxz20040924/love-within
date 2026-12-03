@@ -19,15 +19,21 @@ function fixture({ blocked = false } = {}) {
   const { STARTER_DECK_CARDS } = base('config/cardGame/decks.ts');
   const { DEFAULT_FORMATION } = base('services/cardGame/engine/formation.ts');
   const rows = new Map();
+  let balance = { version: 0, overrides: {} };
   let clock = Date.parse('2026-12-01T10:00:00.000Z');
   const now = () => new Date(clock);
   const pairKeyOf = (a, b) => [String(a), String(b)].sort().join(':');
   const repo = {
-    async expire(participants, at) {
+    async expire(participants, at, balanceVersion) {
       for (const row of rows.values()) {
-        if (!row.participants.some(id => participants.includes(id)) || row.expiresAt > at) continue;
+        if (!row.participants.some(id => participants.includes(id))) continue;
+        const oldBalance = (row.balanceVersion ?? 0) < balanceVersion;
+        if (!oldBalance && row.expiresAt > at) continue;
         if (row.status === 'pending') { row.status = 'closed'; row.offeredDeck = null; row.revision += 1; }
-        else if (row.status === 'active') {
+        else if (row.status === 'active' && oldBalance) {
+          row.status = 'closed'; row.revision += 1;
+          Object.assign(row.state, { status: 'expired', winner: null, endReason: 'balanceChanged', endedAt: at.toISOString() });
+        } else if (row.status === 'active') {
           // Mirrors the repository's update pipeline: the side holding the turn forfeits.
           const holder = row.state.whoseTurn;
           row.status = 'closed'; row.revision += 1;
@@ -62,6 +68,7 @@ function fixture({ blocked = false } = {}) {
     } },
     'models/CardGamePlayer.ts': { CardGamePlayer: { exists: async () => true, distinct: async (_field, query) => query._id.$in } },
     'services/cardGame.service.ts': { cardGameService: { pvpDeckSnapshot: async user => deck(String(user) === A ? 'Bộ của An' : 'Bộ của Bình') } },
+    'services/emberDuelBalance.service.ts': { getBalanceSnapshot: async () => structuredClone(balance) },
     'services/realtimeAudience.service.ts': { realtimeAudience: { own: async () => {} } },
   }, { Date: FakeDate });
   const { cardGamePvpService: service, outcomeFor } = load('services/cardGamePvp.service.ts');
@@ -80,7 +87,7 @@ function fixture({ blocked = false } = {}) {
     return { mover, waiter };
   }
   const advance = ms => { clock += ms; };
-  return { service, outcomeFor, op, user, start, seats, rows, advance, RULES };
+  return { service, outcomeFor, op, user, start, seats, rows, advance, RULES, setBalance: snapshot => { balance = snapshot; } };
 }
 
 test('challenge and accept build one match with a mirrored perspective and a readable opening log', async () => {
@@ -123,6 +130,75 @@ test('only the seat holding the turn acts; stale revisions and reused operation 
   assert.equal(again.revision, first.revision, 'a replay does not apply the action twice');
   assert.equal(rows.get(id).revision, first.revision);
   await assert.rejects(service.action(user(mover.id), once, { type: 'concede' }), code('CARD_STATE_CHANGED'), 'same operation id, different payload');
+});
+
+test('a balance change expires active PvP without a winner and disallows stale invitations', async () => {
+  const { service, user, op, start, seats, rows, setBalance } = fixture();
+  const oldId = await start();
+  const old = await seats(oldId);
+  const row = rows.get(oldId);
+  delete row.balanceVersion;
+  delete row.state.balance;
+  assert.equal((await service.getMatch(user(A), oldId)).balanceVersion, 0);
+
+  setBalance({ version: 1, overrides: { c001: { cost: 4, attack: 33, health: 40 } } });
+  await assert.rejects(service.action(user(old.mover.id), { ...op(old.mover.view.revision), matchId: oldId }, { type: 'endTurn' }), code('CARD_STATE_CHANGED'));
+  for (const participant of [A, B]) {
+    const expired = await service.getMatch(user(participant), oldId);
+    assert.equal(expired.status, 'expired');
+    assert.equal(expired.winner, null);
+    assert.equal(expired.endReason, 'balanceChanged');
+  }
+
+  const offer = await service.createChallenge(user(A), B, op());
+  assert.equal(rows.get(offer.id).balanceVersion, 1);
+  setBalance({ version: 2, overrides: { c001: { cost: 3, attack: 31, health: 42 } } });
+  await assert.rejects(service.respond(user(B), offer.id, op(), true), code('CARD_STATE_CHANGED'));
+  assert.equal(rows.get(offer.id).status, 'closed');
+
+  const id = await start();
+  const { mover } = await seats(id);
+  assert.equal(mover.view.balanceVersion, 2);
+  const seat = mover.id === A ? 'player' : 'ai';
+  rows.get(id).state[seat].hand = [{ iid: 9000, cardId: 'c001', level: 0 }];
+  rows.get(id).state[seat].mana = 3;
+  const result = await service.action(user(mover.id), { ...op(mover.view.revision), matchId: id }, { type: 'play', handIndex: 0 });
+  const minion = result.player.board[0];
+  assert.equal(result.player.mana, 0);
+  assert.deepEqual([minion.attack, minion.health], [31, 42]);
+});
+
+test('PvP expiry separates balance changes from timeouts and only closes older balances', async () => {
+  const writes = [];
+  const load = loader({
+    'models/CardGameMatch.ts': { CardGameMatch: { updateMany: async (filter, update) => { writes.push(plain({ filter, update })); } } },
+  });
+  const { cardGamePvpRepository } = load('repositories/cardGamePvp.repository.ts');
+  const { RULE_VERSION } = load('config/cardGame/rules.ts');
+  const now = new Date('2026-12-01T10:00:00Z');
+
+  await cardGamePvpRepository.expire([A], now, 4);
+  const balanceExpiry = writes.find(({ update }) => update.$set?.['state.endReason'] === 'balanceChanged');
+  assert.deepEqual(balanceExpiry.filter.participants, { $in: [A] });
+  assert.equal(balanceExpiry.filter.status, 'active');
+  assert.equal(balanceExpiry.filter.ruleVersion, RULE_VERSION);
+  assert.ok(balanceExpiry.filter.$or.some(clause => clause.$nor || clause.$and), 'set/balance mismatch is fenced');
+  assert.equal(balanceExpiry.update.$set['state.winner'], null);
+  assert.equal(balanceExpiry.update.$set['state.status'], 'expired');
+  assert.equal(balanceExpiry.update.$inc.revision, 1);
+  const timeout = writes.find(({ update }) => Array.isArray(update));
+  assert.ok(timeout.filter.$and, 'timeout is fenced to the current set and balance');
+  assert.ok(JSON.stringify(timeout.filter.$and).includes('"$lt":4') === false);
+  assert.equal(timeout.filter.expiresAt.$lte, now.toISOString());
+
+  writes.length = 0;
+  await cardGamePvpRepository.expire([A], now, 0);
+  const baselineTimeout = writes.find(({ update }) => Array.isArray(update));
+  assert.deepEqual(baselineTimeout.filter.$and, [
+    { $or: [{ setVersion: 'core-v6' }, { setVersion: { $exists: false } }] },
+    { $or: [{ balanceVersion: 0 }, { balanceVersion: { $exists: false } }] },
+  ]);
+  assert.equal(writes.some(({ update }) => update.$set?.['state.endReason'] === 'balanceChanged'), true, 'set mismatch remains fenced even at baseline balance');
 });
 
 test('the waiting player receives the opponent turn as events in their own words, without the opponent card identities', async () => {

@@ -1,6 +1,6 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
-import { cardDef } from '../config/cardGame/cards.js';
+import { LEGACY_BALANCE_SET_VERSION, SET_VERSION, cardDef } from '../config/cardGame/cards.js';
 import { RULES, RULE_VERSION } from '../config/cardGame/rules.js';
 import { CardGamePlayer } from '../models/CardGamePlayer.js';
 import type { Duel, DuelLogEntry } from '../models/CardGameMatch.js';
@@ -13,6 +13,7 @@ import { apply, createMatch } from './cardGame/engine/engine.js';
 import type { FormationSnapshot } from './cardGame/engine/formation.js';
 import { EngineError, type Action, type LogEvent, type MatchState, type MatchStatus, type Side } from './cardGame/engine/types.js';
 import { matchViewForSide, remapTarget } from './cardGame/engine/view.js';
+import { getBalanceSnapshot } from './emberDuelBalance.service.js';
 import { realtimeAudience } from './realtimeAudience.service.js';
 
 const RECEIPT_KEEP = 64;
@@ -71,11 +72,12 @@ async function requirePair(me: string, target: string) {
 }
 
 async function load(me: string, id: string) {
-  await repo.expire([me], new Date());
+  const balance = await getBalanceSnapshot();
+  await repo.expire([me], new Date(), balance.version);
   const row = await repo.get(id, me);
   if (!row) throw missing();
   await requirePair(me, opponent(row, me));
-  return row;
+  return { row, balance };
 }
 
 function replay(row: Duel, receipt: Duel['receipts'][number]) {
@@ -93,7 +95,7 @@ async function save(row: Duel, changes: Partial<Duel>, receipt: Duel['receipts']
   try {
     if (await repo.cas(row, next)) { notify(next); return next; }
   } catch (error) { if (duplicate(error)) throw occupied(); throw error; }
-  const current = await load(receipt.actor, row._id);
+  const { row: current } = await load(receipt.actor, row._id);
   if (replay(current, receipt)) return current;
   throw conflict();
 }
@@ -119,14 +121,15 @@ function render(row: Duel, me: string, rival: Awaited<ReturnType<typeof opponent
 export const cardGamePvpService = {
   async listChallenges(user: Types.ObjectId) {
     const me = String(user);
-    await repo.expire([me], new Date());
+    const balance = await getBalanceSnapshot();
+    await repo.expire([me], new Date(), balance.version);
     const rows = await repo.list(me);
     const ids = await friendshipRepository.friendIds(me);
     const allowed = await friendshipRepository.acceptedUnblockedPairKeys(ids.map(id => [me, id] as const));
     const friends = ids.filter(id => allowed.has(pairKeyOf(me, id)));
     const [onboarded, busy, members] = await Promise.all([
       CardGamePlayer.distinct('_id', { _id: { $in: friends }, onboardedAt: { $ne: null } }),
-      repo.busy([me, ...friends.map(String)]),
+      repo.busy([me, ...friends.map(String)], balance.version),
       userRepository.findMembersByName(friends, '', Math.max(1, friends.length)),
     ]);
     const ready = new Set(onboarded.map(String));
@@ -152,11 +155,12 @@ export const cardGamePvpService = {
     if (existing && replay(existing, receipt)) return { id: existing._id };
     const participants = [me, target];
     const now = new Date();
-    await repo.expire(participants, now);
-    if ((await repo.busy(participants)).length) throw occupied();
+    const balance = await getBalanceSnapshot();
+    await repo.expire(participants, now, balance.version);
+    if ((await repo.busy(participants, balance.version)).length) throw occupied();
     if (!await CardGamePlayer.exists({ _id: target, onboardedAt: { $ne: null } })) throw missing();
     const offeredDeck = await cardGameService.pvpDeckSnapshot(user, deckId, formation);
-    const row: Duel = { _id: randomUUID(), participants, pair: pairKeyOf(me, target), status: 'pending', state: null, ruleVersion: RULE_VERSION,
+    const row: Duel = { _id: randomUUID(), participants, pair: pairKeyOf(me, target), status: 'pending', state: null, ruleVersion: RULE_VERSION, setVersion: SET_VERSION, balanceVersion: balance.version,
       revision: 0, offeredDeck, createdAt: now, expiresAt: new Date(now.getTime() + 15 * 60_000), creationKey, receipts: [receipt], events: [] };
     try { await repo.create(row); }
     catch (error) {
@@ -171,16 +175,17 @@ export const cardGamePvpService = {
 
   async respond(user: Types.ObjectId, id: string, op: CardOperation, accept: boolean, deckId?: string, formation?: FormationSnapshot) {
     const me = String(user);
-    const row = await load(me, id);
+    const { row, balance } = await load(me, id);
     if (row.participants[1] !== me) throw missing();
     const receipt = { actor: me, id: op.operationId, hash: fingerprint(['respond', op.expectedRevision, accept, deckId, formation]) };
     if (replay(row, receipt)) return { matchId: accept ? id : null };
-    if (row.status !== 'pending' || !row.offeredDeck || row.revision !== op.expectedRevision) throw conflict();
+    if (row.status !== 'pending' || !row.offeredDeck || row.revision !== op.expectedRevision ||
+      (row.setVersion ?? LEGACY_BALANCE_SET_VERSION) !== SET_VERSION || (row.balanceVersion ?? 0) !== balance.version) throw conflict();
     if (accept) {
-      await repo.expire(row.participants, new Date());
+      await repo.expire(row.participants, new Date(), balance.version);
       const deck = await cardGameService.pvpDeckSnapshot(user, deckId, formation);
       const now = new Date();
-      const state = createMatch({ id, difficulty: 'normal', seed: randomInt(2 ** 31), now: now.toISOString(), player: row.offeredDeck, ai: deck, pvp: true });
+      const state = createMatch({ id, difficulty: 'normal', seed: randomInt(2 ** 31), now: now.toISOString(), balance, player: row.offeredDeck, ai: deck, pvp: true });
       // Who goes first and the opening turn stay readable for both players.
       const opening = state.log;
       state.log = [];
@@ -191,17 +196,18 @@ export const cardGamePvpService = {
 
   async getMatch(user: Types.ObjectId, id: string, since?: number) {
     const me = String(user);
-    const row = await load(me, id);
+    const { row } = await load(me, id);
     return render(row, me, await opponentOf(row, me), since);
   },
 
   async action(user: Types.ObjectId, op: CardOperation & { matchId: string }, input: Action) {
     const me = String(user);
-    const row = await load(me, op.matchId);
+    const { row, balance } = await load(me, op.matchId);
     const rival = await opponentOf(row, me);
     const receipt = { actor: me, id: op.operationId, hash: fingerprint(['action', op.expectedRevision, input]) };
     if (replay(row, receipt)) return { ...render(row, me, rival, row.revision), events: [] as LogEvent[] };
-    if (!row.state || row.status !== 'active' || row.revision !== op.expectedRevision) throw conflict();
+    if (!row.state || row.status !== 'active' || row.revision !== op.expectedRevision ||
+      (row.state.setVersion ?? LEGACY_BALANCE_SET_VERSION) !== SET_VERSION || (row.state.balance?.version ?? 0) !== balance.version) throw conflict();
     const state = structuredClone(row.state);
     // Matches created before per-viewer text get it from their next action on.
     state.pvp = true;

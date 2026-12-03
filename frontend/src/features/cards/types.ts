@@ -37,6 +37,7 @@ export interface QuestDef { id: string; kind: string; target: number; text: stri
 export interface PackDef { id: string; name: string; tagline: string; colors: [string, string]; art: string; price: number; price10: number; theme: Theme | null; slots: Partial<Record<Rarity, number>>[]; legendaryPity: number; set: string; poolSize: number }
 export interface Catalog {
   setVersion: string;
+  balanceVersion: number;
   cards: CardDef[];
   themes: Record<Theme, { label: string; blurb: string }>;
   packs: PackDef[];
@@ -70,6 +71,8 @@ export interface TrapInstance extends CardInstance { setTurn: number }
 export interface LegalMoves extends FormationLegal { playable: number[]; targets: Record<number, string[]>; attackers: Record<number, string[]>; positions: number[]; sellable: number[] }
 export type MatchStatus = 'active' | 'won' | 'lost' | 'draw' | 'conceded' | 'expired';
 export interface MatchView {
+  setVersion: string;
+  balanceVersion: number;
   id: string; difficulty: Difficulty; status: MatchStatus; turn: number; whoseTurn: Side; first: Side; startedAt: string; expiresAt: number; endedAt: string | null;
   winner: Side | 'draw' | null; endReason: string | null; turnsPerSide: number;
   player: { hp: number; maxHp: number; mana: number; poisonStacks: number; formation: FormationSnapshot; phase: BattlePhase; formationActionUsed: boolean; deckCount: number; hand: CardInstance[]; board: Minion[]; traps: TrapInstance[]; fatigue: number; turns: number; deckName: string };
@@ -77,6 +80,7 @@ export interface MatchView {
   legal: LegalMoves;
 }
 export interface PlayerView {
+  balanceVersion: number;
   revision: number; serverNow: number; setVersion: string; ruleVersion: number; onboarded: boolean; ember: number;
   collection: Record<string, CollectionEntry>; packs: Record<string, number>; decks: Deck[]; activeDeckId: string | null;
   packsSinceLegendary: number; legendaryPityIn: number;

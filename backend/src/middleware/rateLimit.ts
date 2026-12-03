@@ -59,6 +59,8 @@ export const passwordChangeLimiter = make(15 * 60_000, 20, 'Quá nhiều lần �
 export const adminCredentialLimiter = make(15 * 60_000, 10, 'Quá nhiều thao tác quản trị. Vui lòng đợi 15 phút.', true);
 export const adminLookupLimiter = make(60_000, 30, 'Bạn tìm tài khoản quá nhanh, vui lòng thử lại sau.', true);
 
+export const adminBalanceWriteLimiter = make(60_000, 30, 'Thao tác quá nhanh, thử lại sau.', true);
+
 /** Token refresh: 60 / 15 min per IP (a tab refreshes about once per 15 min; this only stops token grinding). */
 export const refreshLimiter = make(15 * 60_000, 60, 'Quá nhiều yêu cầu, vui lòng thử lại sau.', false);
 

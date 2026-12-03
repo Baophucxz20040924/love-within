@@ -8,6 +8,8 @@ export interface DuelLogEntry { revision: number; list: LogEvent[] }
 export interface Duel {
   _id: string;
   ruleVersion: number;
+  setVersion?: string;
+  balanceVersion?: number;
   participants: string[]; // sender first, recipient second
   pair: string;
   status: 'pending' | 'active' | 'closed';
@@ -25,7 +27,7 @@ export interface Duel {
 // Accept promotes the invitation in place. The multikey index reserves both seats in that same write.
 const schema = new Schema<Duel>({
   _id: String, participants: { type: [String], required: true }, pair: { type: String, required: true },
-  ruleVersion: Number, status: { type: String, enum: ['pending', 'active', 'closed'], required: true },
+  ruleVersion: Number, setVersion: String, balanceVersion: Number, status: { type: String, enum: ['pending', 'active', 'closed'], required: true },
   offeredDeck: Schema.Types.Mixed, state: Schema.Types.Mixed, revision: Number,
   createdAt: Date, expiresAt: Date, creationKey: { type: String, unique: true }, receipts: { type: Schema.Types.Mixed, default: [] },
   events: { type: Schema.Types.Mixed, default: [] },

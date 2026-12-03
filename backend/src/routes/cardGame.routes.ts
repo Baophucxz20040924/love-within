@@ -37,8 +37,8 @@ const mongoId = z.string().regex(/^[a-f\d]{24}$/i);
 const me = (req: Request) => req.friendsMember!._id;
 
 cardGameRouter.get('/catalog', asyncHandler(async (_req, res) => {
-  res.setHeader('Cache-Control', 'private, max-age=86400');
-  ok(res, cardGameService.catalog());
+  res.setHeader('Cache-Control', 'private, no-cache');
+  ok(res, await cardGameService.catalog());
 }));
 cardGameRouter.get('/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await cardGameService.state(me(req)))));
 cardGameRouter.get('/leaderboard', expensiveReadLimiter, validate({ query: z.object({ limit: z.coerce.number().int().min(1).max(50).default(20), cursor: z.string().min(1).max(1024).optional() }) }),

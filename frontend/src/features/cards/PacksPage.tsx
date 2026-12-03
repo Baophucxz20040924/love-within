@@ -23,7 +23,7 @@ export function PackWrapper({ pack, count, size = 'md' }: { pack: PackDef; count
 /** /friends/cards/packs: buy and open packs immediately, or open an existing inventory stack in batches. */
 export function PacksPage() {
   const state = useCardState();
-  const { catalog, byId, isLoading, refetch } = useCatalog();
+  const { catalog, byId, isLoading, refetch } = useCatalog(state.data);
   const { run } = useCardOps();
   const [busy, setBusy] = useState<string | null>(null);
   const [reveal, setReveal] = useState<{ pack: PackDef; cards: PackCard[]; remaining: number; count: number } | null>(null);

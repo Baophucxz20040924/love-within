@@ -66,7 +66,13 @@ try {
     await a.getByRole('link', { name: /Quỹ chung/ }).click();
     await a.waitForURL('**/savings');
     await visible(a.getByText('Chưa có quỹ chung', { exact: true }));
-    await visible(a.getByText(/Không cần liên kết ngân hàng để góp thủ công/));
+    await visible(a.getByText('App chỉ ghi lại, không giữ hay chuyển tiền.', { exact: true }));
+    // The no-bank promise moved into the page's contextual help (ⓘ) on 2026-11-23.
+    await button(a, 'Trợ giúp quỹ chung').click();
+    const help = dialog(a, 'Trợ giúp quỹ chung');
+    await visible(help.getByText(/Không cần liên kết ngân hàng để góp thủ công/));
+    await help.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await absent(help);
     await noOverflow(a); await screenshot(a, '01-no-bank-empty');
   });
   await step('create proposal, not an immediately active goal', async () => {
@@ -269,7 +275,8 @@ try {
     }
     await screenshot(a, '11-closed-read-only');
     await go(a, '/');
-    await visible(a.getByRole('navigation'));
+    // Home also has a "Khám phá cùng nhau" navigation since the summary grid landed; wait for the app shell's own.
+    await visible(a.getByRole('navigation', { name: 'Điều hướng chính', exact: true }));
     assert.equal(await a.getByRole('link', { name: `Quỹ chung: ${goalTitle}`, exact: true }).count(), 0);
     await go(a, '/savings');
     await a.getByRole('radio', { name: 'Đã đóng', exact: true }).click();

@@ -165,6 +165,35 @@ test('cheaper spells: legal moves and the mana bill use the level cost; debuffs 
   play(d, 0, m(d.ai.board[0].iid));
   assert.equal(d.ai.board[0].attack, atk('c013') + def('c057').effects[0].attack - rules.spellBonus(3, def('c057').rarity), 'a debuff at +3 grows by the level bonus');
 });
+test('balance overrides flow through level scaling, summon tokens and sales', () => {
+  const s = position({ hand: ['c049', 'c022'], mana: 5 });
+  s.balance = { version: 1, overrides: { c049: { cost: 4, attack: 20 }, c022: { cost: 2 }, t002: { cost: 8, attack: 7, health: 49 } } };
+  s.player.hand[0].level = 2;
+  s.player.hand[1].level = 5;
+  play(s, 0);
+  const [minion, token] = s.player.board;
+  same([minion.attack, minion.health], [22, hp('c049') + 4]);
+  same([token.cardId, token.attack, token.health], ['t002', 7, 49]);
+  assert.equal(s.player.mana, 1);
+  assert(engine.legalMoves(s, 'player').playable.includes(0), 'spell discounts apply on top of the effective base cost');
+  play(s, 0);
+  assert.equal(s.player.mana, 0);
+  engine.apply(s, 'player', { type: 'sell', iid: token.iid });
+  assert.equal(s.player.mana, 4, 'selling the token refunds half of its overridden cost');
+  assert.equal(def('t002').attack, 12, 'the compiled catalog stays intact');
+});
+
+test('AI prioritizes the effective costs and uses the same effective minion stats', () => {
+  const s = position({ aiHand: ['c003', 'c001'] });
+  s.whoseTurn = 'ai';
+  s.ai.mana = 3;
+  s.balance = { version: 1, overrides: { c001: { cost: 3, attack: 0, health: 70 }, c003: { cost: 1 } } };
+  runAiTurn(s);
+  assert.equal(s.ai.board.length, 1);
+  same([s.ai.board[0].cardId, s.ai.board[0].attack, s.ai.board[0].health], ['c001', 0, 70]);
+  assert.equal(s.ai.mana, 0);
+});
+
 test('setup: opening hands, first player, mana, 250 hp', () => {
   const s = match(42);
   const second = s.first === 'player' ? 'ai' : 'player';

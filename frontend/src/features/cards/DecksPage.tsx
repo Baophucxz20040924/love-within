@@ -9,7 +9,7 @@ import './cards.css';
 /** /friends/cards/decks: up to five decks, one of them active. */
 export function DecksPage() {
   const state = useCardState();
-  const { catalog, byId, isLoading, refetch } = useCatalog();
+  const { catalog, byId, isLoading, refetch } = useCatalog(state.data);
   const { run } = useCardOps();
   const navigate = useNavigate();
   const [busy, setBusy] = useState<string | null>(null);

@@ -17,6 +17,16 @@ const eco = load('services/cardGame/economy.ts');
 const time = load('services/cardGame/time.ts');
 const crypto = { int: n => (n <= 1 ? 0 : randomInt(n)) };
 
+test('catalog prints the effective token stats on the cards that summon or transform it', () => {
+  const updated = eco.catalog({ version: 3, overrides: { t002: { attack: 7, health: 19 }, t005: { health: 2 } } });
+  const find = id => updated.cards.find(c => c.id === id);
+  assert.match(find('c095').text, /Thủy thủ 7\/19/);
+  assert.match(find('c093').text, /Cóc 10\/2/);
+  assert.equal(find('t002').attack, 7);
+  assert.equal(cards.cardDef('t002').attack, 12);
+  assert.match(cards.cardDef('c095').text, /Thủy thủ 12\/12/);
+});
+
 function player(extra = {}) {
   return { _id: 'u', revision: 0, ruleVersion: 1, onboardedAt: '2026-01-01T00:00:00.000Z', ember: 10_000, collection: {}, packs: {}, decks: [], activeDeckId: null, packsSinceLegendary: 0,
     stats: { wins: 0, losses: 0, draws: 0, conceded: 0, packsOpened: 0, packsBought: 0, upgradesOk: 0, upgradesFail: 0, firstWin: { easy: false, normal: false, hard: false } },

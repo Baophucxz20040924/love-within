@@ -1,4 +1,5 @@
 import { formationForBoard, type FormationSnapshot } from './formation.js';
+import { LEGACY_BALANCE_SET_VERSION } from '../../../config/cardGame/cards.js';
 import { RULES } from '../../../config/cardGame/rules.js';
 import { legalMoves, poisonStackCount, type LegalMoves } from './engine.js';
 import type { CardInstance, MatchState, Minion, Side, SideState, TrapInstance } from './types.js';
@@ -12,6 +13,8 @@ interface BattlefieldView {
 
 export interface MatchView {
   id: string;
+  setVersion: string;
+  balanceVersion: number;
   difficulty: MatchState['difficulty'];
   status: MatchState['status'];
   turn: number;
@@ -59,7 +62,7 @@ export function matchViewForSide(state: MatchState, viewer: Side): MatchView {
   const own = { ...battlefield(self), hand: self.hand.map(c => ({ ...c })), traps: self.traps.map(t => ({ ...t })) };
   const enemy = { ...battlefield(rival), handCount: rival.hand.length, trapCount: rival.traps.length };
   return {
-    id: state.id, difficulty: state.difficulty, status: state.status, turn: state.turn,
+    id: state.id, setVersion: state.setVersion ?? LEGACY_BALANCE_SET_VERSION, balanceVersion: state.balance?.version ?? 0, difficulty: state.difficulty, status: state.status, turn: state.turn,
     whoseTurn: state.whoseTurn === viewer ? 'player' : 'ai', first: state.first === viewer ? 'player' : 'ai', startedAt: state.startedAt,
     expiresAt: Date.parse(state.lastActionAt) + RULES.idleTimeoutMs, endedAt: state.endedAt, winner: state.winner === null ? null : state.winner === 'draw' ? 'draw' : state.winner === viewer ? 'player' : 'ai',
     endReason: state.endReason, turnsPerSide: RULES.turnsPerSide, player: own, ai: enemy, legal: remapLegal(state, viewer),

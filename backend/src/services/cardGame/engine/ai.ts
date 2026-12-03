@@ -1,4 +1,4 @@
-import { cardDef, type CardDef, type Effect } from '../../../config/cardGame/cards.js';
+import { effectiveCardDef, type CardDef, type Effect } from '../../../config/cardGame/cards.js';
 import { RULES, STAT_SCALE as U, cardCost, type Difficulty } from '../../../config/cardGame/rules.js';
 import { apply, legalMoves, parseTarget, poisonStackCount, targetKey } from './engine.js';
 import { pick } from './rng.js';
@@ -64,19 +64,20 @@ function choosePlay(state: MatchState): Action | null {
     const choice = options ? pick(state, options) : undefined;
     return { type: 'play', handIndex: index, ...(choice ? { targetId: choice } : {}) };
   }
+  const definitions = hand.map(card => effectiveCardDef(card.cardId, state.balance));
   const comboReady = state.ai.playedThisTurn > 0;
   const ordered = [...legal.playable].sort((a, b) => {
-    const da = cardDef(hand[a]!.cardId), db = cardDef(hand[b]!.cardId);
+    const da = definitions[a]!, db = definitions[b]!;
     const score = (d: CardDef, index: number) => cardCost(d, hand[index]!.level) + (d.type === 'minion' ? 1 : 0)
       // Combo cards wait until something else has been played; zero-cost enablers go first; traps are set last with spare mana.
       + (wantsCombo(d) && !comboReady ? -50 : 0) + (d.cost === 0 ? 20 : 0) + (d.type === 'trap' ? -30 : 0);
     return score(db, b) - score(da, a);
   });
   for (const index of ordered) {
-    const def = cardDef(hand[index]!.cardId);
+    const def = definitions[index]!;
     if (def.type === 'trap') {
       // Keep one trap slot for the turn's best trap; never set a trap instead of developing an empty board early.
-      if (state.ai.board.length === 0 && state.ai.hand.some((c, i) => i !== index && cardDef(c.cardId).type === 'minion' && cardCost(cardDef(c.cardId), c.level) <= state.ai.mana)) continue;
+      if (state.ai.board.length === 0 && hand.some((card, i) => definitions[i]!.type === 'minion' && cardCost(definitions[i]!, card.level) <= state.ai.mana)) continue;
       return { type: 'play', handIndex: index };
     }
     const plan = planSpellOrMinion(state, def, legal.targets[index], difficulty);

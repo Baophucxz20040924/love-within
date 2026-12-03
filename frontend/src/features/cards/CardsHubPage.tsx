@@ -21,41 +21,48 @@ export function EmberPill({ ember, big = false }: { ember: number; big?: boolean
 /** /friends/cards: the game's home. Onboarding, daily rewards, start/continue a match and links to the other screens. */
 export function CardsHubPage() {
   const state = useCardState();
-  const { catalog, isLoading: catalogLoading, refetch: refetchCatalog } = useCatalog();
+  const { catalog, isLoading: catalogLoading, refetch: refetchCatalog } = useCatalog(state.data);
   const navigate = useNavigate();
   if (state.isLoading || (catalogLoading && !catalog)) return <Page title="Ember Duel" subtitle="Đấu bài · Dark Within" back="/friends/me" bell={false}><Skeleton height={140} count={3} /></Page>;
   if (state.isError || !state.data || !catalog) {
     return <Page title="Ember Duel" subtitle="Đấu bài · Dark Within" back="/friends/me" bell={false}><ErrorState onRetry={() => { void state.refetch(); void refetchCatalog(); }} /></Page>;
   }
   const p = state.data;
+  const mergeable = catalog.cards.filter(c => !c.token && canMerge(catalog, c, p.collection[c.id], p.ember)).length;
+  const unopened = Object.values(p.packs).reduce((s, x) => s + x, 0);
   return (
-    <Page title="Ember Duel" subtitle="Đấu bài theo lượt · Dark Within" back="/friends/me" bell={false} className="cards-page" actions={p.onboarded ? <EmberPill ember={p.ember} /> : undefined}>
+    <Page title="Ember Duel" subtitle="Đấu bài theo lượt" back="/friends/me" bell={false} className="cards-page cards-page--hub" actions={p.onboarded ? <EmberPill ember={p.ember} /> : undefined}>
       {!p.onboarded ? <Onboarding catalog={catalog} onDone={() => navigate('/friends/cards/packs')} /> : <>
-        <BattleCard p={p} catalog={catalog} />
-        <PvpLobby p={p} catalog={catalog} />
-        <DailyCard p={p} catalog={catalog} />
-        <nav className="cards-tiles" aria-label="Các mục của game">
-          <Link to="/friends/cards/collection" className="cards-tile">
-            <span className="cards-tile__icon" aria-hidden="true">🗂️</span>
-            <strong>Bộ sưu tập</strong>
-            <span>{Object.values(p.collection).filter(e => e.copies > 0).length}/{catalog.cards.filter(c => !c.token).length} lá · xem từng lá và luật</span>
-          </Link>
-          <Link to="/friends/cards/upgrade" className="cards-tile cards-tile--gold">
-            <span className="cards-tile__icon" aria-hidden="true">⚒️</span>
-            <strong>Ép thẻ</strong>
-            <span>{(() => { const n = catalog.cards.filter(c => !c.token && canMerge(catalog, c, p.collection[c.id], p.ember)).length; return n > 0 ? `${n} lá ghép được ngay` : 'thẻ chính + 1 thẻ +0 cùng tên'; })()} · tới +{catalog.rules.maxLevel}</span>
-          </Link>
-          <Link to="/friends/cards/decks" className="cards-tile">
-            <span className="cards-tile__icon" aria-hidden="true">🃏</span>
-            <strong>Bộ bài</strong>
-            <span>{p.decks.length} bộ · {p.decks.find(d => d.id === p.activeDeckId)?.name ?? 'chưa chọn bộ chính'}</span>
-          </Link>
-          <Link to="/friends/cards/packs" className="cards-tile cards-tile--ember">
-            <span className="cards-tile__icon" aria-hidden="true">🎁</span>
-            <strong>Mở pack</strong>
-            <span>{(() => { const n = Object.values(p.packs).reduce((s, x) => s + x, 0); return n > 0 ? `${n} pack chưa mở` : `${Math.floor(p.ember / (catalog.packs[0]?.price ?? 100))} pack mua được`; })()} · từ {Math.min(...catalog.packs.map(x => x.price))} {EMBER}</span>
-          </Link>
-        </nav>
+        <div className="cards-home-grid">
+          <BattleCard p={p} catalog={catalog} />
+          {/* Inside the grid so phones can lift navigation right under the battle card; wide screens pin it below. */}
+          <nav className="cards-tiles" aria-label="Các mục của game">
+            <Link to="/friends/cards/collection" className="cards-tile">
+              <span className="cards-tile__icon" aria-hidden="true">🗂️</span>
+              <strong>Bộ sưu tập</strong>
+              <span className="cards-tile__desc">{Object.values(p.collection).filter(e => e.copies > 0).length}/{catalog.cards.filter(c => !c.token).length} lá · xem từng lá và luật</span>
+            </Link>
+            <Link to="/friends/cards/upgrade" className="cards-tile cards-tile--gold" aria-label={mergeable > 0 ? `Ép thẻ, ${mergeable} lá ghép được ngay` : undefined}>
+              <span className="cards-tile__icon" aria-hidden="true">⚒️</span>
+              <strong>Ép thẻ</strong>
+              {mergeable > 0 && <span className="cards-tile__badge" aria-hidden="true">{mergeable}</span>}
+              <span className="cards-tile__desc">{mergeable > 0 ? `${mergeable} lá ghép được ngay` : 'thẻ chính + 1 thẻ +0 cùng tên'} · tới +{catalog.rules.maxLevel}</span>
+            </Link>
+            <Link to="/friends/cards/decks" className="cards-tile">
+              <span className="cards-tile__icon" aria-hidden="true">🃏</span>
+              <strong>Bộ bài</strong>
+              <span className="cards-tile__desc">{p.decks.length} bộ · {p.decks.find(d => d.id === p.activeDeckId)?.name ?? 'chưa chọn bộ chính'}</span>
+            </Link>
+            <Link to="/friends/cards/packs" className="cards-tile cards-tile--ember" aria-label={unopened > 0 ? `Mở pack, ${unopened} pack chưa mở` : undefined}>
+              <span className="cards-tile__icon" aria-hidden="true">🎁</span>
+              <strong>Mở pack</strong>
+              {unopened > 0 && <span className="cards-tile__badge" aria-hidden="true">{unopened}</span>}
+              <span className="cards-tile__desc">{unopened > 0 ? `${unopened} pack chưa mở` : `${Math.floor(p.ember / (catalog.packs[0]?.price ?? 100))} pack mua được`} · từ {Math.min(...catalog.packs.map(x => x.price))} {EMBER}</span>
+            </Link>
+          </nav>
+          <PvpLobby p={p} catalog={catalog} />
+          <DailyCard p={p} catalog={catalog} />
+        </div>
         <StatsRow p={p} />
         <Leaderboard />
         <p className="cards-credit text-sm text-muted">Biểu tượng lá bài: <a href="https://game-icons.net" target="_blank" rel="noreferrer">game-icons.net</a> (CC BY 3.0). Luật và nội dung: Dark Within.</p>
@@ -99,10 +106,10 @@ function PvpLobby({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
   }
   return <section className="card cards-pvp" aria-label="Đấu với bạn bè">
     <header className="cards-daily__head"><div><p className="cards-eyebrow">Dark Within</p><h2>Đấu với bạn bè</h2></div><span className="chip chip--brand">PvP</span></header>
-    <p className="text-sm text-muted">Thách đấu trực tiếp, snapshot bộ bài và Formation ngay khi gửi lời mời. Mỗi lượt có {Math.round(catalog.rules.idleTimeoutMs / 60_000)} phút, hết giờ thì bên đang giữ lượt bị xử thua.</p>
+    <p className="text-sm text-muted">Bộ bài và đội hình được chốt ngay khi gửi lời mời. Mỗi lượt có {Math.round(catalog.rules.idleTimeoutMs / 60_000)} phút, hết giờ thì bên đang giữ lượt bị xử thua.</p>
     {deck ? <>
       {ready.length > 1 && <label className="cards-pvp__formation"><strong>Bộ bài mang vào trận</strong><select className="input" value={deck.id} onChange={event => pickDeck(event.target.value)}>{ready.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-      <div className="cards-pvp__formation"><strong>Formation gửi kèm</strong><div className="cards-pvp__presets">{FORMATION_PRESETS.map(preset => <button key={preset.id} type="button" className={`chip${formationPresetFor(formation).id === preset.id ? ' chip--brand' : ''}`} aria-pressed={formationPresetFor(formation).id === preset.id} onClick={() => setFormation(preset.formation)}>{preset.label}</button>)}</div></div>
+      <div className="cards-pvp__formation"><strong>Đội hình gửi kèm</strong><div className="cards-pvp__presets">{FORMATION_PRESETS.map(preset => <button key={preset.id} type="button" className={`chip${formationPresetFor(formation).id === preset.id ? ' chip--brand' : ''}`} aria-pressed={formationPresetFor(formation).id === preset.id} onClick={() => setFormation(preset.formation)}>{preset.label}</button>)}</div></div>
       <div className="cards-pvp__challenge"><select className="input" aria-label="Chọn bạn để thách đấu" value={target} onChange={event => setTarget(event.target.value)}><option value="">Chọn một người bạn</option>{(challenges.data?.friends ?? []).map(item => <option key={item.id} value={item.id}>{item.displayName}</option>)}</select><button type="button" className="btn btn-primary" disabled={!target || busy} onClick={() => void challenge()}>Thách đấu</button></div>
     </> : <p className="text-sm text-muted">Hãy hoàn thiện một bộ bài trước khi đấu PvP.</p>}
     {challenges.data?.challenges.length ? <ul className="cards-pvp__list">{challenges.data.challenges.map(item => <li key={item.id}><div><strong>{item.role === 'received' ? `${item.opponent.displayName} thách đấu bạn` : `Đã gửi tới ${item.opponent.displayName}`}</strong><span className="text-sm text-muted">{item.active ? 'Trận đang diễn ra' : `Đang chờ phản hồi · hết hạn sau ${formatCountdown(Date.parse(item.expiresAt) - now)}`}</span></div>{item.role === 'received' && item.status === 'pending' ? <span className="btn-row"><button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void answer(item, true)}>Chấp nhận</button><button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void answer(item, false)}>Từ chối</button></span> : item.matchId ? <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate(`/friends/cards/pvp/${item.matchId}`)}>Vào trận</button> : <span className="chip">Đã gửi</span>}</li>)}</ul> : <p className="text-sm text-muted">Chưa có lời thách đấu nào.</p>}
@@ -181,7 +188,7 @@ function BattleCard({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
             const active = preset.frontline === formation.slots.filter(slot => slot.lane === 'frontline').length;
             return <button key={preset.id} type="button" className={`match-formation__preset${active ? ' is-active' : ''}`} aria-pressed={active} onClick={() => setFormation(preset.formation)}><strong>{preset.label.split(' · ')[0]}</strong><small>{preset.frontline} trước · {preset.backline} sau</small><span>{preset.description}</span></button>;
           })}</div>
-          <p className="text-sm text-muted">Preset chỉ áp dụng cho trận này. Bộ bài vẫn giữ đội hình đã lưu riêng.</p>
+          <p className="text-sm text-muted match-formation__note">Chỉ áp dụng cho trận này, đội hình đã lưu của bộ bài giữ nguyên.</p>
         </section>
         <dl className="cards-kv">
           <div><dt>Thắng</dt><dd>+{Math.round(catalog.rewards.winBase * info.rewardMultiplier)} {EMBER}{!p.stats.firstWin[difficulty] && <> · lần đầu +{catalog.rewards.firstWinPerDifficulty}</>}</dd></div>

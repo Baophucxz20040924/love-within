@@ -23,7 +23,7 @@ const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').r
 export function DeckBuilderPage() {
   const { id = '' } = useParams();
   const state = useCardState();
-  const { catalog, byId, isLoading, refetch } = useCatalog();
+  const { catalog, byId, isLoading, refetch } = useCatalog(state.data);
   if (!UUID.test(id)) return <Page title="Bộ bài" back="/friends/cards/decks" bell={false}><ErrorState title="Đường dẫn không hợp lệ" message="Hãy quay lại danh sách bộ bài." /></Page>;
   if (state.isLoading || (isLoading && !catalog)) return <Page title="Bộ bài" back="/friends/cards/decks" bell={false}><Skeleton height={120} count={3} /></Page>;
   if (state.isError || !state.data || !catalog) return <Page title="Bộ bài" back="/friends/cards/decks" bell={false}><ErrorState onRetry={() => { void state.refetch(); void refetch(); }} /></Page>;
