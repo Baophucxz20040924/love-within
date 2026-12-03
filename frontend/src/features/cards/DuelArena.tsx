@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon';
 import { ApiRequestError } from '../../lib/apiClient';
 import { CardArt } from './CardArt';
 import { CardFace } from './CardFace';
-import { KEYWORD_BADGE, KEYWORD_LABEL, cardCost, cardKeywords, cardText, keywordHelpText, levelSummary, scaledStats, upgradeKind, visibleKeywords } from './presentation';
+import { KEYWORD_BADGE, KEYWORD_HELP, KEYWORD_LABEL, cardCost, cardKeywords, cardText, hasNoAbility, keywordHelpText, levelSummary, ruleTermsFor, scaledStats, upgradeKind, visibleKeywords } from './presentation';
 import type { Action, CardDef, Catalog, FormationSlot, FormationSnapshot, Keyword, LegalMoves, LogEvent, MatchReward, MatchView, Minion } from './types';
 
 type Selection = { kind: 'hand'; index: number } | { kind: 'minion'; iid: number } | null;
@@ -202,7 +202,9 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
   const needsSummonSlot = selectedDef?.type === 'minion' && !summonSlot;
   const selectedMinion = selection?.kind === 'minion' ? view.player.board.find(m => m.iid === selection.iid) : undefined;
   const selectedMinionDef = selectedMinion ? def(selectedMinion.cardId) : undefined;
-  const inspect = inspectIid === null ? undefined : view.ai.board.find(m => m.iid === inspectIid);
+  const inspectEnemy = inspectIid === null ? undefined : view.ai.board.find(m => m.iid === inspectIid);
+  const inspect = inspectEnemy ?? (inspectIid === null ? undefined : view.player.board.find(m => m.iid === inspectIid));
+  const selectedTrap = selectedDef?.type === 'trap' && selectedDef.trigger ? catalog.trapTriggers[selectedDef.trigger] : undefined;
   const selectedMinionRefund = selectedMinionDef && selectedMinion ? Math.floor(cardCost(selectedMinionDef, selectedMinion.level) / 2) : 0;
   const targets: string[] | null = useMemo(() => {
     if (!myTurn || !selection) return null;
@@ -215,11 +217,14 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
     if (selection.kind === 'hand') void send({ type: 'play', handIndex: selection.index, targetId: id, ...(summonSlot ? { slotId: summonSlot } : {}) });
     else void send({ type: 'attack', attackerIid: selection.iid, targetId: id });
   }
+  /** A tap that does not pick a target reads the minion: its effects and keywords show at once, no extra tap. */
+  function readMinion(m: Minion) {
+    setError(null); setSelection(null); setSummonSlot(null);
+    setInspect(iid => (iid === m.iid ? null : m.iid));
+  }
   function tapEnemyMinion(m: Minion) {
     if (selection && targetable(`m:${m.iid}`)) { tapTarget(`m:${m.iid}`); return; }
-    if (selection) return;
-    setError(null);
-    setInspect(iid => (iid === m.iid ? null : m.iid));
+    readMinion(m);
   }
   function tapHand(index: number) {
     if (locked) return;
@@ -227,7 +232,8 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
     setSelection(s => (s?.kind === 'hand' && s.index === index ? null : { kind: 'hand', index }));
   }
   function tapOwnMinion(m: Minion) {
-    if (locked) return;
+    // Outside your turn (or while a move resolves) your own minions can still be read.
+    if (locked) { readMinion(m); return; }
     if (selection?.kind === 'hand' && targetable(`m:${m.iid}`)) { tapTarget(`m:${m.iid}`); return; }
     setError(null); setInspect(null);
     // Own minions always open the action panel (attack / sell / details), even when they cannot attack yet.
@@ -295,7 +301,7 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
         </div>}
       </div>
 
-      <LaneBoard minions={view.player.board} formation={view.player.formation} side="player" def={def} flash={flash} attackMotion={attackMotion} targetable={targetable} selectedIid={selection?.kind === 'minion' ? selection.iid : undefined} canAttack={iid => Boolean(legal.attackers[iid]) && myTurn} onTap={tapOwnMinion} poisonDamage={poisonDamage} />
+      <LaneBoard minions={view.player.board} formation={view.player.formation} side="player" def={def} flash={flash} attackMotion={attackMotion} targetable={targetable} selectedIid={selection?.kind === 'minion' ? selection.iid : undefined} canAttack={iid => Boolean(legal.attackers[iid]) && myTurn} onTap={tapOwnMinion} inspectIid={inspect?.iid} poisonDamage={poisonDamage} />
 
       <HeroBar side="player" label="Tướng của bạn" portrait="🧑" name={view.player.deckName} hp={view.player.hp} maxHp={view.player.maxHp} mana={view.player.mana} deck={view.player.deckCount}
         poisonStacks={view.player.poisonStacks} poisonDamage={poisonDamage} traps={view.player.traps.length} trapNames={view.player.traps.map(t => def(t.cardId)?.name ?? 'Bẫy')}
@@ -308,7 +314,8 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
             <div className="battle__selected-info">
               <strong>{selectedDef.name}{selectedLevel > 0 ? ` +${selectedLevel}` : ''}</strong>
               <span>{cardCost(selectedDef, selectedLevel)} mana · {selectedStats ? `${selectedStats.attack}/${selectedStats.health}` : selectedDef.type === 'trap' ? 'Bẫy úp sấp' : 'Phép'}{selectedHandKeywords.length ? ` · ${selectedHandKeywords.map(k => KEYWORD_LABEL[k]).join(', ')}` : ''}</span>
-              <RulesDetails key={selectedHand?.iid} text={[cardText(selectedDef), selectedBonus].filter(Boolean).join(' ')} keywords={selectedHandKeywords} />
+              <RulesText def={selectedDef} text={[cardText(selectedDef), selectedBonus].filter(Boolean).join(' ')} keywords={selectedHandKeywords}
+                notes={selectedTrap ? [selectedTrap] : []} />
             </div>
             {playableReason(selection.index) ? <span className="chip chip--warning">{playableReason(selection.index)}</span> : <>
               {selectedDef.type === 'minion' && <SummonSlotPicker formation={view.player.formation} slots={legal.slots} selected={summonSlot} onSelect={setSummonSlot} />}
@@ -322,7 +329,7 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
             <div className="battle__selected-info">
               <strong>{def(selectedMinion.cardId)?.name} · {selectedMinion.attack}/{selectedMinion.health} · {selectedMinion.position === 'attack' ? 'thế công' : 'thế thủ'}</strong>
               <span>{targets?.length ? (targets.length === 1 && targets[0] === 'h:ai' ? `Chạm vào ${opponent.heroRef} đang sáng để tấn công.` : 'Chạm vào mục tiêu đang sáng để tấn công.') : whyNoAttack(selectedMinion)}</span>
-              <MinionDetails key={selectedMinion.iid} minion={selectedMinion} def={selectedMinionDef} poisonDamage={poisonDamage} />
+              <MinionDetails minion={selectedMinion} def={selectedMinionDef} poisonDamage={poisonDamage} />
             </div>
             {myTurn && legal.sellable.includes(selectedMinion.iid) && <button type="button" className="btn btn-outline battle__sell" disabled={locked} onClick={() => void send({ type: 'sell', iid: selectedMinion.iid })}>Bán · +{selectedMinionRefund} mana</button>}
             <button type="button" className="btn btn-ghost" onClick={() => setSelection(null)}>Hủy</button>
@@ -330,9 +337,9 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
         ) : inspect && def(inspect.cardId) ? (
           <div className="battle__selected battle__selected--inspect">
             <div className="battle__selected-info">
-              <strong>{def(inspect.cardId)!.name}{inspect.level > 0 ? ` +${inspect.level}` : ''} · {inspect.attack}/{inspect.health} · {inspect.position === 'attack' ? 'thế công' : 'thế thủ'}</strong>
-              {inspect.position === 'defense' && <span>Cần {inspect.health} công để phá.</span>}
-              <MinionDetails key={inspect.iid} minion={inspect} def={def(inspect.cardId)} poisonDamage={poisonDamage} />
+              <strong>{def(inspect.cardId)!.name}{inspect.level > 0 ? ` +${inspect.level}` : ''} · {inspect.attack}/{inspect.health} · {inspect.position === 'attack' ? 'thế công' : 'thế thủ'}{inspectEnemy ? '' : ' · của bạn'}</strong>
+              {inspectEnemy && inspect.position === 'defense' && <span>Cần hơn {inspect.health} công để phá. Không phá được thì nó chỉ mất nửa công của bạn{inspect.attack > 0 ? ` và đánh trả ${inspect.attack}` : ''}.</span>}
+              <MinionDetails minion={inspect} def={def(inspect.cardId)} poisonDamage={poisonDamage} />
             </div>
             {!locked && <button type="button" className="btn btn-outline" onClick={() => { setInspect(null); void send({ type: 'endTurn' }); }}>Kết thúc lượt</button>}
             <button type="button" className="btn btn-ghost" onClick={() => setInspect(null)}>Đóng</button>
@@ -392,18 +399,37 @@ function liveKeywords(minion: Minion): Keyword[] {
   return [...keywords, ...(minion.shield ? ['shield'] as const : []), ...(minion.stealth ? ['stealth'] as const : [])];
 }
 
-function RulesDetails({ text, keywords }: { text: string; keywords: Keyword[] }) {
-  const help = keywordHelpText(keywords);
-  if (!text && !help) return null;
-  return <details className="battle__rules"><summary>Hiệu ứng</summary><div>{text && <p>{text}</p>}{help && <p>{help}</p>}</div></details>;
+interface RuleNote { label: string; help: string }
+const NO_ABILITY = 'Không có kỹ năng đặc biệt: chỉ đánh bằng Công và chịu đòn bằng Máu.';
+const FROZEN_NOTE: RuleNote = { label: 'Đóng băng', help: 'Không tấn công được cho đến khi bên sở hữu kết thúc lượt.' };
+const SILENCED_NOTE: RuleNote = { label: 'Im lặng', help: 'Đã mất hết từ khóa và hiệu ứng in trên lá.' };
+
+/** Effects, keywords and rule terms, always open: tapping a card or minion is enough to read it. */
+function RulesText({ def, text, keywords, notes = [] }: { def?: CardDef; text: string; keywords: Keyword[]; notes?: RuleNote[] }) {
+  // A minion without any ability only carries flavour text: say so plainly instead of passing the flavour off as an effect.
+  const plain = def ? hasNoAbility(def) : false;
+  const flavor = plain && def ? cardText(def) : '';
+  const effect = plain ? (keywords.length ? '' : NO_ABILITY) : text;
+  const items = [
+    ...keywords.map(k => ({ label: KEYWORD_LABEL[k] ?? k, help: KEYWORD_HELP[k] ?? '' })),
+    ...(plain ? [] : ruleTermsFor(text)),
+    ...notes,
+  ].filter((item, index, all) => all.findIndex(other => other.label === item.label) === index);
+  if (!effect && !flavor && !items.length) return null;
+  return <div className="battle__rules">
+    {effect && <p>{effect}</p>}
+    {items.length > 0 && <ul>{items.map(item => <li key={item.label}><strong>{item.label}:</strong> {item.help}</li>)}</ul>}
+    {flavor && <p className="battle__rules-flavor">“{flavor}”</p>}
+  </div>;
 }
 
 function MinionDetails({ minion, def, poisonDamage }: { minion: Minion; def?: CardDef; poisonDamage: number }) {
   const keywords = liveKeywords(minion);
   const statuses = [...keywords.map(k => KEYWORD_LABEL[k]), minion.frozen ? 'Đóng băng' : '', minion.silenced ? 'Im lặng' : '', minion.poisonStacks > 0 ? poisonLabel(minion.poisonStacks, poisonDamage) : ''].filter(Boolean);
+  const notes = [...(minion.frozen ? [FROZEN_NOTE] : []), ...(minion.silenced ? [SILENCED_NOTE] : [])];
   return <>
     {statuses.length > 0 && <span>{statuses.join(' · ')}</span>}
-    <RulesDetails text={minion.silenced || !def ? '' : minionEffectText(def)} keywords={keywords} />
+    <RulesText def={minion.silenced ? undefined : def} text={minion.silenced || !def ? '' : minionEffectText(def)} keywords={keywords} notes={notes} />
   </>;
 }
 

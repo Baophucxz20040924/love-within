@@ -39,7 +39,7 @@ function canKill(m: Minion, v: Minion): boolean {
   if (v.position === 'defense') return m.attack > v.health;
   return m.attack >= v.health;
 }
-/** A wall in defense whose health beats our attack punishes the attacker's hero. */
+/** A wall in defense whose health beats our attack only takes half damage and strikes back at the attacker. */
 const bounces = (m: Minion, v: Minion) => v.position === 'defense' && !v.shield && m.attack < v.health;
 
 // ---------------------------------------------------------------------------------------------- positions

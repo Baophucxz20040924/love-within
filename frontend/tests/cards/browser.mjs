@@ -236,7 +236,7 @@ try {
   await page.locator('.battle').waitFor();
   await page.locator('.battle__hand .cardface').first().waitFor();
   await shot('09-battle-start');
-  let turns = 0, ended = false, screenshotTaken = false, positionShot = false, sellSeen = false, summonSlotSeen = false, mainPhaseSeen = false, rulesSeen = false;
+  let turns = 0, ended = false, screenshotTaken = false, positionShot = false, sellSeen = false, summonSlotSeen = false, mainPhaseSeen = false, rulesSeen = false, enemyReadSeen = false;
   while (turns++ < 60) {
     if (await page.locator('.battle-end').count()) { ended = true; break; }
     await page.locator('.battle:not(.is-narrating)').waitFor({ timeout: 30_000 });
@@ -256,6 +256,15 @@ try {
       assert.equal(await page.locator('.battle__lane-phase strong').innerText(), 'Main Phase');
       mainPhaseSeen = true;
     }
+    // One tap on an enemy minion shows what it does: no extra "Hiệu ứng" tap.
+    if (!enemyReadSeen && await page.locator('.battle-lane-wrap--ai .minion').count()) {
+      await page.locator('.battle-lane-wrap--ai .minion').first().click();
+      const read = page.locator('.battle__selected--inspect .battle__rules');
+      assert(await read.locator('p, li').first().isVisible(), 'an enemy minion shows its effects on the first tap');
+      await shot('10d-battle-read-enemy');
+      await page.locator('.battle__selected--inspect').getByRole('button', { name: 'Đóng', exact: true }).click();
+      enemyReadSeen = true;
+    }
     // Play every highlighted card, resolving targets by tapping the first glowing enemy.
     for (let guard = 0; guard < 8; guard++) {
       const card = page.locator('.battle__hand .cardface.is-highlight').first();
@@ -263,10 +272,9 @@ try {
       await card.click();
       const rules = page.locator('.battle__rules');
       if (!rulesSeen && await rules.count()) {
-        await rules.locator('summary').click();
-        assert(await rules.locator('p').first().isVisible(), 'expanded card effects are readable on mobile');
-        assert(await page.locator('.battle__selected-info strong').isVisible(), 'the card name remains visible with its effects open');
-        await rules.locator('summary').click();
+        assert.equal(await rules.locator('summary').count(), 0, 'card effects need no extra "Hiệu ứng" tap');
+        assert(await rules.locator('p, li').first().isVisible(), 'card effects are readable on mobile as soon as the card is tapped');
+        assert(await page.locator('.battle__selected-info > strong').isVisible(), 'the card name remains visible next to its effects');
         rulesSeen = true;
       }
       const slotPicker = page.locator('.battle__slot-picker .battle__slot-buttons .chip').first();
@@ -307,7 +315,7 @@ try {
   await shot('12-hub-after');
   const ember = await page.locator('.ember-pill strong').first().textContent();
   const fatal = errors.filter(e => !/favicon|sw\.js|manifest|ERR_CONNECTION|Failed to load resource/.test(e));
-  console.log(JSON.stringify({ ok: true, outcome, ember, turns, upgraded, screenshots: shots, consoleErrors: fatal }));
+  console.log(JSON.stringify({ ok: true, outcome, ember, turns, upgraded, enemyRead: enemyReadSeen, screenshots: shots, consoleErrors: fatal }));
   assert.equal(fatal.length, 0, `console errors: ${fatal.join(' | ')}`);
 } finally {
   await browser?.close().catch(() => undefined);
