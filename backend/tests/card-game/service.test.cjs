@@ -49,7 +49,7 @@ test('state creates the player lazily and hides nothing it should show', async (
   const s = await service.state(user);
   assert.equal(s.onboarded, false); assert.equal(s.ember, 0); assert.equal(s.revision, 0);
   assert.equal(get().revision, 0);
-  assert.equal(s.setVersion, 'core-v6');
+  assert.equal(s.setVersion, 'core-v6'); assert.equal(s.packVersion, 'packs-v2');
 });
 
 test('global gifts appear in the Ember Duel inbox and claiming is idempotent', async () => {

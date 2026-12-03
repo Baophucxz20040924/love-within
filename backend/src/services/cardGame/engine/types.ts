@@ -54,10 +54,17 @@ export interface SideState {
   stats: SideStats;
 }
 export type LogKind = 'turn' | 'draw' | 'burn' | 'discard' | 'fatigue' | 'play' | 'set' | 'trap' | 'sell' | 'position' | 'attack' | 'cancel' | 'damage' | 'heal' | 'death' | 'summon' | 'transform' | 'buff' | 'grant' | 'silence' | 'swap' | 'freeze' | 'shield' | 'poison' | 'mana' | 'end' | 'info';
+export interface LogCardRef { side: Side; cardId: string; iid: number }
+export interface LogSource extends LogCardRef {
+  via: 'attack' | 'counter' | 'play' | 'enter' | 'death' | 'turnStart' | 'turnEnd' | 'trap';
+}
+export type LogTarget = { kind: 'hero'; side: Side } | ({ kind: 'minion' } & LogCardRef);
 /** Human text is built on the server so the client only highlights the referenced pieces. */
 export interface LogEvent {
   t: LogKind;
   text: string;
+  source?: LogSource;
+  target?: LogTarget;
   side?: Side;
   iids?: number[];
   hero?: Side;
@@ -119,6 +126,7 @@ export type Action =
 export type TargetRef = { kind: 'minion'; iid: number } | { kind: 'hero'; side: Side };
 export interface TimedDamage {
   source: Side;
+  origin?: LogSource;
   owner: Side;
   target: TargetRef;
   amount: number;

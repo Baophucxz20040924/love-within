@@ -4,11 +4,13 @@ import { Icon } from '../../components/Icon';
 import { ApiRequestError } from '../../lib/apiClient';
 import { CardArt } from './CardArt';
 import { CardFace } from './CardFace';
+import { DuelEffects, duelEffectDuration, type DuelEffectCue } from './DuelEffects';
+import { duelBeats, duelCue, type DuelBeat } from './duelPlayback';
 import { KEYWORD_BADGE, KEYWORD_HELP, KEYWORD_LABEL, cardCost, cardKeywords, cardText, hasNoAbility, keywordHelpText, levelSummary, ruleTermsFor, scaledStats, upgradeKind, visibleKeywords } from './presentation';
 import type { Action, CardDef, Catalog, FormationSlot, FormationSnapshot, Keyword, LegalMoves, LogEvent, MatchReward, MatchView, Minion } from './types';
 
 type Selection = { kind: 'hand'; index: number } | { kind: 'minion'; iid: number } | null;
-interface Narration { events: LogEvent[]; index: number; final: MatchView; reward: MatchReward | null; ownAction?: boolean }
+interface Narration { beats: DuelBeat[]; index: number; ownCount: number; final: MatchView; reward: MatchReward | null }
 interface AttackMotion { attackerIid: number; targetIid?: number; hero?: 'player' | 'ai' }
 interface CombatFlash { iids: number[]; hero?: 'player' | 'ai'; amount?: number; kind: string }
 type Speed = 'slow' | 'normal' | 'fast';
@@ -68,8 +70,12 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
   const [selection, setSelection] = useState<Selection>(null);
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<LogEvent[]>(initialHistory);
-  const [flash, setFlash] = useState<CombatFlash | null>(null);
+  const [flashes, setFlashes] = useState<CombatFlash[]>([]);
   const [attackMotion, setAttackMotion] = useState<AttackMotion | null>(null);
+  const [cue, setCue] = useState<DuelEffectCue | null>(null);
+  const arenaRef = useRef<HTMLDivElement>(null);
+  const cueId = useRef(0);
+  const def = useCallback((id: string) => byId.get(id), [byId]);
   const [reward, setReward] = useState<MatchReward | null>(null);
   const [showEnd, setShowEnd] = useState(initial.status !== 'active');
   const [confirmConcede, setConfirmConcede] = useState(false);
@@ -83,6 +89,20 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
   const appliedNarration = useRef<Narration | null>(null);
   const revisionRef = useRef(initialRevision);
   const logEnd = useRef<HTMLLIElement>(null);
+  const showCue = useCallback((effect: Omit<DuelEffectCue, 'id'> | null) => {
+    if (effect) setCue({ ...effect, id: ++cueId.current });
+  }, []);
+  const showStaticCue = useCallback((beats: DuelBeat[], initialBoard: MatchView) => {
+    let board = initialBoard;
+    let latest: Omit<DuelEffectCue, 'id'> | null = null;
+    let reveal: DuelBeat['reveal'];
+    for (const beat of beats) {
+      latest = duelCue(beat, board, byId) ?? latest;
+      reveal = beat.reveal ?? reveal;
+      board = beat.events.reduce((v, entry) => applyEvent(v, entry, def, opponentLevel), board);
+    }
+    showCue(reveal ?? latest);
+  }, [byId, def, opponentLevel, showCue]);
   const markRevision = useCallback((revision: number) => {
     if (revision <= revisionRef.current) return;
     revisionRef.current = revision;
@@ -102,52 +122,62 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
       // The board on screen is exactly what the opponent acted on: replay their events on top of it.
       setSelection(null); setInspect(null); setSummonSlot(null); setConfirmConcede(false);
       setView(v => ({ ...v, legal: NO_MOVES }));
-      setNarration({ events, index: 0, final: incoming.view, reward: null });
+      setNarration({ beats: duelBeats(events, byId), index: 0, ownCount: 0, final: incoming.view, reward: null });
     } else {
+      if (contiguous && events.length) showStaticCue(duelBeats(events, byId), viewRef.current);
       setHistory(h => [...h, ...events.filter(inHistory)]);
       setView(incoming.view);
     }
-  }, [incoming, narration, busy, markRevision]);
-  useEffect(() => { if (!flash || narration) return; const t = setTimeout(() => setFlash(null), 1400); return () => clearTimeout(t); }, [flash, narration]);
+  }, [incoming, narration, busy, markRevision, showStaticCue, byId]);
+  useEffect(() => { if (!flashes.length || narration) return; const t = setTimeout(() => setFlashes([]), 1400); return () => clearTimeout(t); }, [flashes, narration]);
   useEffect(() => { if (!attackMotion) return; const t = setTimeout(() => setAttackMotion(null), 1050); return () => clearTimeout(t); }, [attackMotion]);
   // A match can end without a local action (idle expiry, another device, the opponent): always surface the result screen.
   useEffect(() => { if (view.status !== 'active' && !narration && !showEnd) setShowEnd(true); }, [view.status, narration, showEnd]);
   useEffect(() => { if (logOpen) logEnd.current?.scrollIntoView({ block: 'end' }); }, [history, logOpen]);
 
-  const def = useCallback((id: string) => byId.get(id), [byId]);
   const myTurn = view.status === 'active' && view.whoseTurn === 'player' && !narration;
   const locked = busy || Boolean(narration) || !myTurn;
 
-  // Replay one event at a time on the current view, then adopt the server snapshot.
+  // Resolve each cast or strike together, retaining every event in the match history.
   useEffect(() => {
     if (!narration || appliedNarration.current === narration) return;
     appliedNarration.current = narration;
-    if (narration.index >= narration.events.length) {
+    if (narration.index >= narration.beats.length) {
       appliedNarration.current = null;
-      setNarration(null); setFlash(null); setView(narration.final);
+      setNarration(null); setFlashes([]); setView(narration.final);
       if (narration.final.status !== 'active') { setReward(narration.reward); setShowEnd(true); }
       return;
     }
-    const event = narration.events[narration.index]!;
-    if (inHistory(event)) setHistory(h => [...h, event]);
-    const kind = feedbackKind(event);
-    const showAmount = ['damage', 'poison', 'fatigue', 'heal'].includes(kind) && event.t !== 'poison';
-    setFlash(event.iids?.length || event.hero ? { iids: event.iids ?? [], hero: event.hero, amount: showAmount ? event.amount : undefined, kind } : null);
-    if (event.t === 'attack' && event.iids?.[0] !== undefined) setAttackMotion({ attackerIid: event.iids[0], targetIid: event.iids[1], hero: event.hero });
-    setView(v => applyEvent(v, event, def, opponentLevel));
-  }, [narration, def, opponentLevel]);
+    const beat = narration.beats[narration.index]!;
+    const effect = duelCue(beat, viewRef.current, byId);
+    showCue(effect);
+    setHistory(h => [...h, ...beat.events.filter(inHistory)]);
+    setFlashes(combatFlashes(beat.events));
+    if (effect?.kind === 'attack') {
+      const attackerIid = beat.source?.iid ?? beat.events[0]?.iids?.[0];
+      const impact = beat.events.find(e => e.t === 'damage' || (e.t === 'shield' && e.shield === false));
+      if (attackerIid !== undefined) setAttackMotion({ attackerIid, targetIid: impact?.iids?.[0], hero: impact?.hero });
+    }
+    setView(v => beat.events.reduce((board, entry) => applyEvent(board, entry, def, opponentLevel), v));
+  }, [narration, def, opponentLevel, byId, showCue]);
   useEffect(() => {
-    const event = narration?.events[narration.index];
-    if (!event) return;
-    const timer = setTimeout(() => setNarration(n => (n ? { ...n, index: n.index + 1 } : n)), Math.round(SPEED_MS[speed] * (WEIGHT[feedbackKind(event)] ?? 1)));
+    const beat = narration?.beats[narration.index];
+    if (!narration || !beat) return;
+    const event = beat.events[0]!;
+    const effect = duelCue(beat, viewRef.current, byId);
+    const effectMs = effect ? duelEffectDuration(effect) : 0;
+    const delay = narration.index < narration.ownCount
+      ? Math.max(effectMs, effect ? SPEED_MS[speed] * 0.32 : 100)
+      : Math.max(effectMs, SPEED_MS[speed] * (WEIGHT[feedbackKind(event)] ?? 1));
+    const timer = setTimeout(() => setNarration(n => (n ? { ...n, index: n.index + 1 } : n)), delay);
     return () => clearTimeout(timer);
-  }, [narration, speed]);
+  }, [narration, speed, byId]);
   function skipNarration() {
     if (!narration) return;
     const nextEvent = narration.index + (appliedNarration.current === narration ? 1 : 0);
     appliedNarration.current = null;
-    setHistory(h => [...h, ...narration.events.slice(nextEvent).filter(inHistory)]);
-    setNarration(null); setFlash(null); setAttackMotion(null); setView(narration.final);
+    setHistory(h => [...h, ...narration.beats.slice(nextEvent).flatMap(beat => beat.events.filter(inHistory))]);
+    setNarration(null); setFlashes([]); setCue(null); setAttackMotion(null); setView(narration.final);
     if (narration.final.status !== 'active') { setReward(narration.reward); setShowEnd(true); }
   }
 
@@ -164,25 +194,20 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
       const aiMana = events[aiStart - 1];
       const opponentStart = aiMana?.t === 'mana' && aiMana.side === 'ai' ? aiStart - 1 : aiStart;
       const mine = opponentStart === -1 ? events : events.slice(0, opponentStart);
-      if (!reducedMotion() && mine.some(event => (event.t === 'shield' && event.shield === true) || event.cause === 'poison')) {
+      const ownBeats = duelBeats(mine, byId);
+      const beats = opponentStart === -1 ? ownBeats : [...ownBeats, ...duelBeats(events.slice(opponentStart), byId)];
+      if (!reducedMotion() && (opponentStart !== -1 || ownBeats.some(beat => beat.reveal || beat.source || beat.events[0]?.t === 'attack') ||
+          mine.some(event => (event.t === 'shield' && event.shield === true) || event.cause === 'poison'))) {
         setView(v => ({ ...v, legal: NO_MOVES }));
-        setNarration({ events, index: 0, final, reward: r.reward, ownAction: true });
+        setNarration({ beats, index: 0, ownCount: ownBeats.length, final, reward: r.reward });
         return;
       }
-      setHistory(h => [...h, ...mine.filter(inHistory)]);
-      const hit = [...mine].reverse().find(e => (e.t === 'damage' || e.t === 'heal' || e.t === 'fatigue') && (e.iids?.length || e.hero));
-      if (hit) setFlash({ iids: hit.iids ?? [], hero: hit.hero, amount: hit.amount, kind: feedbackKind(hit) });
-      const attackEvent = [...mine].reverse().find(e => e.t === 'attack');
-      if (attackEvent?.iids?.[0] !== undefined) setAttackMotion({ attackerIid: attackEvent.iids[0], targetIid: attackEvent.iids[1], hero: attackEvent.hero });
-      if (opponentStart === -1 || reducedMotion()) {
-        if (opponentStart !== -1) setHistory(h => [...h, ...events.slice(opponentStart).filter(inHistory)]);
-        setView(final);
-        if (final.status !== 'active') { setReward(r.reward); setShowEnd(true); }
-      } else {
-        // Only `endTurn` is followed by the opponent's events: the current board is exactly what they saw, so narrate on top of it.
-        setView(v => ({ ...mine.reduce((state, event) => applyEvent(state, event, def, opponentLevel), v), whoseTurn: 'ai', legal: NO_MOVES }));
-        setNarration({ events: events.slice(opponentStart), index: 0, final, reward: r.reward });
-      }
+      showStaticCue(beats, viewRef.current);
+      setHistory(h => [...h, ...events.filter(inHistory)]);
+      const lastBeat = beats.at(-1);
+      setFlashes(lastBeat ? combatFlashes(lastBeat.events) : []);
+      setView(final);
+      if (final.status !== 'active') { setReward(r.reward); setShowEnd(true); }
     } catch (e) {
       if (e instanceof ApiRequestError) {
         if (e.code === 'CARD_MATCH_OVER' || e.code === 'CARD_STATE_CHANGED') await onStale();
@@ -264,11 +289,13 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
   };
 
   const last = history[history.length - 1];
-  const narrationLabel = narration?.ownAction ? 'Đang phát lại…' : opponent.acting;
+  const impact = flashes.length === 1 && flashes[0]?.amount ? flashes[0] : null;
+  const narrationLabel = narration && narration.index < narration.ownCount ? 'Đang phát lại…' : opponent.acting;
   const statusLine = narration ? narrationLabel : busy ? 'Đang gửi…' : view.status !== 'active' ? 'Trận đã kết thúc' : myTurn ? 'Lượt của bạn' : opponent.waiting;
   const poisonDamage = catalog.rules.poisonDamagePerStack;
   return (
-    <div className={`battle battle--one-screen${narration ? ' is-narrating' : ''}`} aria-busy={busy || Boolean(narration)}>
+    <div className={`battle battle--one-screen${narration ? ' is-narrating' : ''}`} ref={arenaRef} aria-busy={busy || Boolean(narration)}>
+      <DuelEffects cue={cue} arenaRef={arenaRef} />
       <header className="battle__top">
         <Link to="/friends/cards" className="battle__leave" aria-label={leaveLabel}><Icon name="chevronLeft" size={22} /> <span>Rời</span></Link>
         <div className="battle__turn" aria-live="polite">
@@ -284,14 +311,14 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
       </header>
 
       <HeroBar side="ai" label={opponent.title} portrait={opponent.portrait} name={view.ai.deckName} hp={view.ai.hp} maxHp={view.ai.maxHp} mana={view.ai.mana} hand={view.ai.handCount} deck={view.ai.deckCount} traps={view.ai.trapCount}
-        poisonStacks={view.ai.poisonStacks} poisonDamage={poisonDamage} targetable={targetable('h:ai')} flash={flash?.hero === 'ai' ? flash : null} onClick={() => tapTarget('h:ai')} active={view.whoseTurn === 'ai' && view.status === 'active'} />
+        poisonStacks={view.ai.poisonStacks} poisonDamage={poisonDamage} targetable={targetable('h:ai')} flash={flashes.find(f => f.hero === 'ai') ?? null} onClick={() => tapTarget('h:ai')} active={view.whoseTurn === 'ai' && view.status === 'active'} />
 
-      <LaneBoard minions={view.ai.board} formation={view.ai.formation} side="ai" def={def} flash={flash} attackMotion={attackMotion} targetable={targetable} onTap={tapEnemyMinion} inspectIid={inspect?.iid} poisonDamage={poisonDamage} />
+      <LaneBoard minions={view.ai.board} formation={view.ai.formation} side="ai" def={def} flashes={flashes} attackMotion={attackMotion} targetable={targetable} onTap={tapEnemyMinion} inspectIid={inspect?.iid} poisonDamage={poisonDamage} />
       <p className="battle__lane-phase"><strong>Main Phase</strong></p>
       <BattleLegend />
 
       <div className={`battle__mid${last?.cause === 'poison' ? ' battle__mid--poison' : ''}`}>
-        {flash?.amount ? <CombatFeedback flash={flash} /> : null}
+        {impact && <CombatFeedback flash={impact} />}
         <p className="battle__ticker" aria-live="polite">{last ? last.text : 'Trận đấu bắt đầu.'}</p>
         {error && <p className="battle__error" role="alert">{error}</p>}
         {narration && <div className="battle__narration-bar">
@@ -301,11 +328,11 @@ export function DuelArena({ initial, initialRevision = 0, incoming, catalog, byI
         </div>}
       </div>
 
-      <LaneBoard minions={view.player.board} formation={view.player.formation} side="player" def={def} flash={flash} attackMotion={attackMotion} targetable={targetable} selectedIid={selection?.kind === 'minion' ? selection.iid : undefined} canAttack={iid => Boolean(legal.attackers[iid]) && myTurn} onTap={tapOwnMinion} inspectIid={inspect?.iid} poisonDamage={poisonDamage} />
+      <LaneBoard minions={view.player.board} formation={view.player.formation} side="player" def={def} flashes={flashes} attackMotion={attackMotion} targetable={targetable} selectedIid={selection?.kind === 'minion' ? selection.iid : undefined} canAttack={iid => Boolean(legal.attackers[iid]) && myTurn} onTap={tapOwnMinion} inspectIid={inspect?.iid} poisonDamage={poisonDamage} />
 
       <HeroBar side="player" label="Tướng của bạn" portrait="🧑" name={view.player.deckName} hp={view.player.hp} maxHp={view.player.maxHp} mana={view.player.mana} deck={view.player.deckCount}
         poisonStacks={view.player.poisonStacks} poisonDamage={poisonDamage} traps={view.player.traps.length} trapNames={view.player.traps.map(t => def(t.cardId)?.name ?? 'Bẫy')}
-        targetable={targetable('h:player')} flash={flash?.hero === 'player' ? flash : null} onClick={() => tapTarget('h:player')} active={myTurn} fatigue={view.player.fatigue} />
+        targetable={targetable('h:player')} flash={flashes.find(f => f.hero === 'player') ?? null} onClick={() => tapTarget('h:player')} active={myTurn} fatigue={view.player.fatigue} />
 
       <div className="battle__dock">
       <section className="battle__action" aria-label="Hành động">
@@ -385,6 +412,14 @@ function BattleLegend() {
   </div>;
 }
 
+function combatFlashes(events: LogEvent[]): CombatFlash[] {
+  const impacts = events.filter(e => e.t === 'damage' || e.t === 'heal' || e.t === 'fatigue');
+  const entries = impacts.length ? impacts : events.slice(-1);
+  return entries.filter(e => e.t !== 'attack' && e.t !== 'cancel' && (e.hero || e.iids?.length)).map(e => ({
+    iids: e.iids ?? [], hero: e.hero, amount: impacts.length ? e.amount : undefined, kind: feedbackKind(e),
+  }));
+}
+
 function CombatFeedback({ flash }: { flash: CombatFlash }) {
   const healing = flash.kind === 'heal';
   const poison = flash.kind === 'poison';
@@ -445,7 +480,7 @@ function HeroBar({ side, label, portrait, name, hp, maxHp, mana, hand, deck, tra
   const poison = poisonStacks > 0 ? poisonLabel(poisonStacks, poisonDamage) : '';
   return (
     <div className={`duel-hero duel-hero--${side}${active ? ' is-active' : ''}${targetable ? ' is-targetable' : ''}${flash ? ` is-flash is-flash--${flash.kind}` : ''}`}>
-      <button type="button" className="duel-hero__portrait" onClick={onClick} disabled={!targetable} aria-label={[label, `${hp} máu`, poison, targetable ? 'chạm để chọn làm mục tiêu' : ''].filter(Boolean).join(', ')}>
+      <button type="button" className="duel-hero__portrait" data-duel-fx-anchor={`h:${side}`} onClick={onClick} disabled={!targetable} aria-label={[label, `${hp} máu`, poison, targetable ? 'chạm để chọn làm mục tiêu' : ''].filter(Boolean).join(', ')}>
         <span aria-hidden="true">{portrait}</span>
         {flash?.amount ? <span className="duel-hero__float" aria-hidden="true">{flash.kind === 'heal' ? `+${flash.amount}` : `−${flash.amount}`}</span> : null}
       </button>
@@ -481,7 +516,7 @@ function SummonSlotPicker({ formation, slots, selected, onSelect }: { formation:
 
 interface LaneControls {
   def: (id: string) => CardDef | undefined;
-  flash: CombatFlash | null;
+  flashes: CombatFlash[];
   attackMotion: AttackMotion | null;
   targetable: (id: string) => boolean;
   onTap: (minion: Minion) => void;
@@ -504,16 +539,17 @@ function LaneBoard({ minions, formation, side, ...controls }: LaneControls & { m
       }
     }
     return <div key={name} className={`battle-lane battle-lane--${name}`} style={{ '--lane-slots': slots.length } as CSSProperties}>
-      {slots.map(slot => <LaneSlot key={slot.id} slot={slot} minion={occupied.get(slot.id)} {...controls} />)}
+      {slots.map(slot => <LaneSlot key={slot.id} side={side} slot={slot} minion={occupied.get(slot.id)} {...controls} />)}
     </div>;
   };
   const ordered = side === 'player' ? ['frontline', 'backline'] as const : ['backline', 'frontline'] as const;
   return <div className={`battle-lane-wrap battle-lane-wrap--${side}`}><span className="battle-lane__label">{side === 'ai' ? 'Sân đối thủ' : 'Sân của bạn'}</span>{ordered.map(lane)}</div>;
 }
-function LaneSlot({ slot, minion: m, def, flash, attackMotion, targetable, onTap, selectedIid, canAttack, inspectIid, poisonDamage }: LaneControls & { slot: FormationSlot; minion?: Minion }) {
-  if (!m) return <span className="formation-slot" aria-label={`Ô trống ${slot.id}`}>Ô trống</span>;
+function LaneSlot({ slot, side, minion: m, def, flashes, attackMotion, targetable, onTap, selectedIid, canAttack, inspectIid, poisonDamage }: LaneControls & { slot: FormationSlot; side: 'player' | 'ai'; minion?: Minion }) {
+  const slotAnchor = `slot:${side}:${slot.id}`;
+  if (!m) return <span className="formation-slot" data-duel-fx-slot={slotAnchor} aria-label={`Ô trống ${slot.id}`}>Ô trống</span>;
   const d = def(m.cardId);
-  const hit = flash?.iids.includes(m.iid) ? flash : null;
+  const hit = flashes.find(f => f.iids.includes(m.iid));
   const motion = attackMotion?.attackerIid === m.iid ? 'is-attacking' : attackMotion?.targetIid === m.iid ? 'is-colliding' : '';
   const keywords = liveKeywords(m);
   const poison = m.poisonStacks > 0 ? poisonLabel(m.poisonStacks, poisonDamage) : '';
@@ -522,7 +558,7 @@ function LaneSlot({ slot, minion: m, def, flash, attackMotion, targetable, onTap
     m.frozen ? 'is-frozen' : '', m.stealth ? 'is-stealth' : '', m.shield ? 'has-shield' : '', hit ? `is-flash is-flash--${hit.kind}` : '', motion].filter(Boolean).join(' ');
   const label = [d?.name ?? 'Sinh vật', `${m.attack} công`, `${m.health} máu`, positionLabel(m), slot.temporary ? 'ô tạm' : '', poison,
     m.frozen ? 'Đóng băng' : '', m.silenced ? 'Im lặng' : '', keywordHelpText(keywords), !m.silenced && d ? minionEffectText(d) : ''].filter(Boolean).join(', ');
-  return <button type="button" className={classes} onClick={() => onTap(m)} aria-label={label}>
+  return <button type="button" className={classes} data-duel-fx-anchor={`m:${m.iid}`} data-duel-fx-slot={slotAnchor} onClick={() => onTap(m)} aria-label={label}>
     <span className="minion__inner">
       {d && <CardArt def={d} size="xs" className="minion__art" />}
       <span className="minion__name">{d?.name}</span>

@@ -564,9 +564,8 @@ button.cardface { cursor: pointer; }
 .minion.is-flash--damage, .minion.is-flash--attack { animation: cards-shake .4s ease-in-out; }
 .minion.is-flash--death { animation: cards-die .6s ease-in forwards; }
 .minion.is-flash--summon { animation: cards-pop .4s var(--ease); }
-.minion.is-attacking { z-index: 4; animation: battle-card-lunge-upward 1s cubic-bezier(.2,.8,.2,1); box-shadow: 0 0 0 3px var(--brand-500), 0 12px 24px rgba(0, 0, 0, .35); }
+.minion.is-attacking { z-index: 4; animation: battle-card-lunge-contained 1s cubic-bezier(.2,.8,.2,1); box-shadow: 0 0 0 3px var(--brand-500), 0 12px 24px rgba(0, 0, 0, .35); }
 .minion.is-colliding { z-index: 3; animation: battle-card-collision .9s ease-out; }
-.battle-lane-wrap--ai .minion.is-attacking { animation-name: battle-card-lunge-downward; }
 .minion__art { width: 100%; max-width: 40px; aspect-ratio: 1; margin: 0 auto; }
 .minion__level { position: absolute; top: 2px; right: 3px; font-size: 9px; font-weight: 800; color: #b45309; }
 .minion__name { font-size: 9px; line-height: 1.2; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -803,8 +802,7 @@ button.cardface { cursor: pointer; }
 .battle__log-item--trap { background: var(--warning-100); font-weight: 600; } .battle__log-item--end { background: var(--success-50); font-weight: 700; } .battle__log-item--death { color: var(--danger-600); }
 .battle__log-item--poison { background: #365314; color: #d9f99d; }
 @keyframes cards-slide-in { from { transform: translateX(100%); } to { transform: none; } }
-@keyframes battle-card-lunge-upward { 0% { transform: translateY(0) scale(1); } 32% { transform: translateY(-44px) scale(1.08); } 56% { transform: translateY(-30px) scale(1.04); } 100% { transform: translateY(0) scale(1); } }
-@keyframes battle-card-lunge-downward { 0% { transform: translateY(0) scale(1); } 32% { transform: translateY(44px) scale(1.08); } 56% { transform: translateY(30px) scale(1.04); } 100% { transform: translateY(0) scale(1); } }
+@keyframes battle-card-lunge-contained { 0% { transform: scale(1); } 32% { transform: scale(1.08) rotate(-1deg); } 56% { transform: scale(1.04) rotate(1deg); } 100% { transform: scale(1); } }
 @keyframes battle-card-collision { 0%, 45% { transform: scale(1); } 58% { transform: scale(1.16); filter: brightness(1.5); box-shadow: 0 0 0 4px #fbbf24, 0 0 24px rgba(251, 191, 36, .75); } 100% { transform: scale(1); } }
 @keyframes battle-impact-pop { 0% { transform: translateY(8px) scale(.75); opacity: 0; } 35% { transform: translateY(0) scale(1.08); opacity: 1; } 100% { transform: translateY(-2px) scale(1); opacity: 1; } }
 .cardface__spell--trap { color: #6d28d9; }

@@ -122,7 +122,7 @@ test('card set integrity: 122 collectible cards (incl. 12 traps), themes, effect
     assert(pack.price10 < pack.price * 10, `${pack.id} bundle discount`);
   }
   same(packs.PACKS[3].slots[3], { common: 865, epic: 130, legendary: 5 });
-  same(packs.PACKS[4].slots[4], { common: 570, epic: 400, legendary: 30 });
+  same(packs.PACKS[4].slots[4], { common: 590, epic: 400, legendary: 10 });
 });
 
 test('level scaling: rarer cards gain more per level; spells with numbers grow every number; the rest get cheaper', () => {
@@ -290,6 +290,11 @@ test('battle: defense position takes half damage from weaker attacks and strikes
   hit(wall, wall.player.board[0].iid, m(wall.ai.board[0].iid));
   assert.equal(wall.ai.board[0].health, 35, 'the wall takes half the weaker attack');
   assert.equal(wall.player.board[0].health, 30, 'the attacker loses health equal to the wall attack');
+  const [strike, counter] = wall.log.filter(event => event.t === 'damage');
+  same(strike.source, { side: 'player', cardId: 'c013', iid: wall.player.board[0].iid, via: 'attack' });
+  same(strike.target, { kind: 'minion', side: 'ai', cardId: 'c018', iid: wall.ai.board[0].iid });
+  same(counter.source, { side: 'ai', cardId: 'c018', iid: wall.ai.board[0].iid, via: 'counter' });
+  same(counter.target, { kind: 'minion', side: 'player', cardId: 'c013', iid: wall.player.board[0].iid });
   assert.equal(wall.player.hp, HP, 'the attacking hero is not hurt'); assert.equal(wall.ai.hp, HP);
   const crushed = position({ playerBoard: [{ id: 'c001', attack: 20, health: 10 }], aiBoard: [{ id: 'c018', attack: 15, health: 50, position: 'defense' }] });
   hit(crushed, crushed.player.board[0].iid, m(crushed.ai.board[0].iid));
@@ -336,11 +341,12 @@ test('Lao, Xông and their combination obey the targeting matrix and summon read
   same(engine.legalMoves(s, 'player').attackers[rush.iid], [m(front.iid)], 'after its summon turn Xông must break the frontline like anyone else');
   assert.throws(() => hit(s, rush.iid, 'h:ai'), /Xông chỉ đánh thẳng tướng trong lượt vào sân/);
   same(engine.legalMoves(s, 'player').attackers[charge.iid], [m(front.iid), m(back.iid)]);
-  assert.throws(() => hit(s, charge.iid, 'h:ai'), /chỉ tấn công sinh vật/);
+  assert.throws(() => hit(s, charge.iid, 'h:ai'), /Hàng thủ còn sinh vật/);
   front.stealth = true;
-  same(engine.legalMoves(s, 'player').attackers[charge.iid], [m(back.iid)]);
   same(engine.legalMoves(s, 'player').attackers[rush.iid], [m(back.iid), 'h:ai']);
-  assert.throws(() => hit(s, charge.iid, 'h:ai'), /chỉ tấn công sinh vật/);
+  same(engine.legalMoves(s, 'player').attackers[charge.iid], [m(back.iid), 'h:ai'], 'Lao reaches the hero when no visible frontline remains');
+  hit(s, charge.iid, 'h:ai');
+  assert.equal(s.ai.hp, heroHp - rush.attack - charge.attack);
   assert.throws(() => hit(s, rush.iid, m(hidden.iid)), /Mục tiêu/);
   front.stealth = false;
   rush.keywords.push('charge');
@@ -583,8 +589,13 @@ test('transform, swapStats, summonCopy, split damage, discard', () => {
   const t = position({ hand: ['c093', 'c110'], aiBoard: ['c013', { id: 'c023', position: 'defense' }], mana: 14 });
   play(t, 0, m(t.ai.board[0].iid));
   assert.equal(t.ai.board[0].cardId, 't005'); assert.equal(t.ai.board[0].position, 'attack', 'keeps its slot and position');
+  const mistQueen = t.player.hand[0], original = t.ai.board[1];
   play(t, 0);
   assert(t.ai.board.every(x => x.cardId === 't005')); assert.equal(t.ai.board[1].position, 'defense');
+  const transform = t.log.findLast(event => event.t === 'transform');
+  same(transform.source, { side: 'player', cardId: 'c110', iid: mistQueen.iid, via: 'enter' });
+  same(transform.target, { kind: 'minion', side: 'ai', cardId: 'c023', iid: original.iid });
+  assert.equal(transform.cardId, 't005');
   const w = position({ hand: ['c074', 'c074'], aiBoard: [{ id: 'c021' }], playerBoard: ['c010'] });
   play(w, 0, m(w.ai.board[0].iid)); same([w.ai.board[0].attack, w.ai.board[0].health], [hp('c021'), atk('c021')]);
   play(w, 0, m(w.player.board[0].iid)); assert.equal(w.player.board.length, 0, '0-attack boat swapped to 0 health dies');

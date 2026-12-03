@@ -104,11 +104,16 @@ test('Dao lam ticks at the target side’s turn start, logs its duration and exp
   const before = state.ai.hp;
   play(state, 'c055', { targetId: 'h:ai' });
   assert.equal(state.ai.hp, before);
+  const initial = state.log.find(event => event.t === 'info' && event.cause === 'timedDamage');
+  assert.equal(initial.source.cardId, 'c055');
+  assert.equal(initial.source.via, 'play');
   for (let turn = 1; turn <= 3; turn++) {
     end(state);
     assert.equal(state.ai.hp, before - turn * 10);
     const tick = state.log.findLast(event => event.t === 'damage' && event.cause === 'timedDamage');
     assert.equal(tick.turnsRemaining, 3 - turn);
+    assert.equal(tick.source.iid, initial.source.iid);
+    assert.equal(tick.target.side, 'ai');
     end(state);
     assert.equal(state.ai.hp, before - turn * 10);
   }
@@ -248,8 +253,17 @@ test('c048 buffs the other allies on entry and all allies at the end of each own
   assert.equal(ally.attack, baseAttack + 23);
   assert.equal(ally.health, baseHealth + 22);
   assert.equal(keeper.attack, keeperDef.attack);
+  const entryBuff = state.log.findLast(event => event.t === 'buff');
+  assert.equal(entryBuff.source.cardId, 'c048');
+  assert.equal(entryBuff.source.iid, keeper.iid);
+  assert.equal(entryBuff.source.via, 'enter');
+  assert.equal(entryBuff.target.cardId, 'c001');
   for (let turn = 1; turn <= 2; turn++) {
     end(state);
+    const turnBuff = state.log.findLast(event => event.t === 'buff');
+    assert.equal(turnBuff.source.via, 'turnEnd');
+    assert.equal(turnBuff.source.iid, keeper.iid);
+    assert.equal(turnBuff.target.iid, keeper.iid);
     assert.equal(keeper.attack, keeperDef.attack + 8 * turn);
     assert.equal(keeper.health, keeperDef.health + 7 * turn);
     assert.equal(ally.attack, baseAttack + 23 + 8 * turn);

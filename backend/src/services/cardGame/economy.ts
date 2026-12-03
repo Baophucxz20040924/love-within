@@ -1,5 +1,5 @@
 import { CARD_BY_ID, COLLECTIBLE_CARDS, MAX_COPIES_IN_DECK, MAX_RARITY_IN_DECK, RARITIES, SET_VERSION, THEME_INFO, TRAP_TRIGGER_INFO, cardDef, effectiveCardDef, type CardBalanceSnapshot, type CardDef, type Rarity } from '../../config/cardGame/cards.js';
-import { PACKS, PACK_BY_ID, type PackDef, type SlotOdds } from '../../config/cardGame/packs.js';
+import { PACKS, PACKS_VERSION, PACK_BY_ID, type PackDef, type SlotOdds } from '../../config/cardGame/packs.js';
 import { AI_DECKS } from '../../config/cardGame/decks.js';
 import { QUEST_BY_ID, QUEST_POOL, REWARDS, UPGRADE_STEPS, dropWeightTotal, failLanding, publicUpgradeStep, winReward, type QuestKind } from '../../config/cardGame/economy.js';
 import { DIFFICULTIES, DIFFICULTY_INFO, LEVEL_BONUS, RULES, type Difficulty } from '../../config/cardGame/rules.js';
@@ -346,6 +346,7 @@ function catalogCard(id: string, snapshot?: CardBalanceSnapshot): CardDef {
 export function catalog(snapshot?: CardBalanceSnapshot) {
   return {
     setVersion: SET_VERSION,
+    packVersion: PACKS_VERSION,
     balanceVersion: snapshot?.version ?? 0,
     cards: [...CARD_BY_ID.keys()].map(id => catalogCard(id, snapshot)),
     themes: THEME_INFO,

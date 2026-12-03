@@ -9,7 +9,7 @@ import type { CardDef, Catalog, EmberDuelInbox, PlayerView, WriteResult } from '
 
 const CATALOG_STORAGE = 'lw.cards.catalog';
 /** Bump when the catalog shape changes so an older cached copy is never used as placeholder. */
-const CATALOG_SHAPE = 9;
+const CATALOG_SHAPE = 10;
 function storedCatalog(): Catalog | undefined {
   try {
     const raw = localStorage.getItem(CATALOG_STORAGE);
@@ -20,10 +20,10 @@ function storedCatalog(): Catalog | undefined {
 }
 
 /** A state read selects the catalog revision for this screen, including any locally cached copy. */
-export function useCatalog(source: { balanceVersion: number; setVersion?: string } | undefined) {
+export function useCatalog(source: { balanceVersion: number; setVersion?: string; packVersion?: string } | undefined) {
   const stored = useMemo(storedCatalog, []);
   const query = useQuery<Catalog>({
-    queryKey: [...catalogKey, source?.setVersion, source?.balanceVersion],
+    queryKey: [...catalogKey, source?.setVersion, source?.packVersion, source?.balanceVersion],
     enabled: Boolean(source),
     queryFn: async ({ signal }) => {
       const data = await cardsApi.catalog(signal);
@@ -34,7 +34,8 @@ export function useCatalog(source: { balanceVersion: number; setVersion?: string
     },
     staleTime: Infinity,
     placeholderData: source && stored && source.balanceVersion === stored.balanceVersion &&
-      (!source.setVersion || source.setVersion === stored.setVersion) ? stored : undefined,
+      (!source.setVersion || source.setVersion === stored.setVersion) &&
+      (!source.packVersion || source.packVersion === stored.packVersion) ? stored : undefined,
   });
   const byId = useMemo(() => new Map<string, CardDef>((query.data?.cards ?? []).map(card => [card.id, card])), [query.data]);
   return { catalog: query.data, byId, isLoading: query.isLoading && !query.data, error: query.error, refetch: query.refetch };

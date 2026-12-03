@@ -242,6 +242,7 @@ test('a face-down trap is named only to its owner', async () => {
   assert.equal(mine.cardId, 'c121'); assert.match(mine.text, /^Bạn úp bẫy .+\.$/);
   const theirs = (await service.getMatch(user(waiter.id), id, view.revision)).log[0].events.find(e => e.t === 'set');
   assert.equal(theirs.cardId, undefined); assert.equal(theirs.iids, undefined); assert.equal(theirs.text, `${NAMES[mover.id]} úp một lá bẫy.`);
+  assert.equal(theirs.source, undefined); assert.equal(theirs.target, undefined);
   assert.equal((await service.getMatch(user(waiter.id), id)).ai.trapCount, 1);
 });
 
@@ -268,11 +269,18 @@ test('a lethal attack ends the match as a win and a loss with per-viewer text', 
   row.state[seat].board = [{ iid: 9100, cardId: 'c001', level: 0, attack: 10, health: 10, maxHealth: 10, keywords: [], silenced: false, shield: false, frozen: false, stealth: false, attacksLeft: 1, summonedTurn: 0, position: 'attack', canSwitch: true, slotId: 'back-1' }];
   const hit = await service.action(user(mover.id), { operationId: randomUUID(), expectedRevision: mover.view.revision, matchId: id }, { type: 'attack', attackerIid: 9100, targetId: 'h:ai' });
   assert.equal(hit.status, 'won');
+  const attack = hit.events.find(e => e.t === 'attack');
+  assert.deepEqual(plain(attack.source), { side: 'player', cardId: 'c001', iid: 9100, via: 'attack' });
+  assert.deepEqual(plain(attack.target), { kind: 'hero', side: 'ai' });
   assert.equal(hit.events.find(e => e.t === 'end').text, `Tướng của ${NAMES[waiter.id]} đã gục. Bạn thắng!`);
   const loser = await service.getMatch(user(waiter.id), id, waiter.view.revision);
   assert.equal(loser.status, 'lost');
   assert.equal(loser.log.at(-1).events.find(e => e.t === 'end').text, `Tướng của bạn đã gục. ${NAMES[mover.id]} thắng!`);
-  assert.equal(loser.log.at(-1).events.find(e => e.t === 'damage').hero, 'player');
+  const damage = loser.log.at(-1).events.find(e => e.t === 'damage');
+  assert.equal(damage.hero, 'player');
+  assert.deepEqual(plain(damage.source), { side: 'ai', cardId: 'c001', iid: 9100, via: 'attack' });
+  assert.deepEqual(plain(damage.target), { kind: 'hero', side: 'player' });
+  assert.equal(rows.get(id).events.at(-1).list.find(e => e.t === 'damage').source.side, seat);
 });
 
 test('a poison hit and its lethal tick survive reload and replay once from either PvP seat', async () => {

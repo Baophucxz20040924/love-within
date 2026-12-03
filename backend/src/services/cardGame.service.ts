@@ -3,7 +3,7 @@ import type { Types } from 'mongoose';
 import { LEGACY_BALANCE_SET_VERSION, SET_VERSION, type CardBalanceSnapshot } from '../config/cardGame/cards.js';
 import { AI_DECKS, STARTER_DECK_CARDS, STARTER_DECK_NAME } from '../config/cardGame/decks.js';
 import { REWARDS } from '../config/cardGame/economy.js';
-import { ONBOARDING_PACK_ID, PACK_BY_ID } from '../config/cardGame/packs.js';
+import { ONBOARDING_PACK_ID, PACKS_VERSION, PACK_BY_ID } from '../config/cardGame/packs.js';
 import { DIFFICULTIES, RULES, RULE_VERSION, type Difficulty } from '../config/cardGame/rules.js';
 import type { CardPlayer, Deck } from '../models/CardGamePlayer.js';
 import type { CardLogKind } from '../models/CardGameLog.js';
@@ -40,10 +40,10 @@ const copy = (p: CardPlayer): CardPlayer => structuredClone(p);
 
 export function view(p: CardPlayer) {
   return {
-    revision: p.revision, serverNow: Date.now(), setVersion: SET_VERSION, ruleVersion: RULE_VERSION, balanceVersion: p.balanceVersion ?? 0,
+    revision: p.revision, serverNow: Date.now(), setVersion: SET_VERSION, packVersion: PACKS_VERSION, ruleVersion: RULE_VERSION, balanceVersion: p.balanceVersion ?? 0,
     onboarded: p.onboardedAt !== null, ember: p.ember, collection: collectionView(p.collection),
     decks: p.decks.map(deck => ({ ...deck, problems: deckProblems(p, deck.cardIds) })), activeDeckId: p.activeDeckId,
-    packs: p.packs, packsSinceLegendary: p.packsSinceLegendary, legendaryPityIn: Math.max(0, (PACK_BY_ID.get(ONBOARDING_PACK_ID)?.legendaryPity ?? 30) - p.packsSinceLegendary),
+    packs: p.packs, packsSinceLegendary: p.packsSinceLegendary, legendaryPityIn: Math.max(0, (PACK_BY_ID.get(ONBOARDING_PACK_ID)?.legendaryPity ?? 100) - p.packsSinceLegendary),
     stats: p.stats, daily: { ...p.daily, resetsAt: nextDayStart() },
     match: p.match ? matchView(p.match) : null,
     recentOperations: p.receipts.map(r => r.operationId),

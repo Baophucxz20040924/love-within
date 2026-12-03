@@ -1,7 +1,7 @@
 /**
  * Ember Duel card set `core-v6`: 122 collectible cards + tokens across five themes.
- * Static, versioned content: never change or remove an `id` once released; compiled catalog changes bump SET_VERSION so
- * clients refresh their cached catalog. Effects are composed from primitives (engine.ts) so no card needs bespoke code.
+ * Static, versioned content: never change or remove an `id` once released; compiled card changes bump SET_VERSION so
+ * clients refresh their cached catalog. Pack odds use their own version because they must not reset card balance history.
  * `art` is the file name of an icon in frontend/public/card-art (game-icons.net, CC BY 3.0 - see CREDITS.md there).
  */
 export const SET_VERSION = 'core-v6';

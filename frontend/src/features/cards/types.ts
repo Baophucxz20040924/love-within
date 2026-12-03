@@ -37,6 +37,7 @@ export interface QuestDef { id: string; kind: string; target: number; text: stri
 export interface PackDef { id: string; name: string; tagline: string; colors: [string, string]; art: string; price: number; price10: number; theme: Theme | null; slots: Partial<Record<Rarity, number>>[]; legendaryPity: number; set: string; poolSize: number }
 export interface Catalog {
   setVersion: string;
+  packVersion: string;
   balanceVersion: number;
   cards: CardDef[];
   themes: Record<Theme, { label: string; blurb: string }>;
@@ -81,7 +82,7 @@ export interface MatchView {
 }
 export interface PlayerView {
   balanceVersion: number;
-  revision: number; serverNow: number; setVersion: string; ruleVersion: number; onboarded: boolean; ember: number;
+  revision: number; serverNow: number; setVersion: string; packVersion: string; ruleVersion: number; onboarded: boolean; ember: number;
   collection: Record<string, CollectionEntry>; packs: Record<string, number>; decks: Deck[]; activeDeckId: string | null;
   packsSinceLegendary: number; legendaryPityIn: number;
   stats: { wins: number; losses: number; draws: number; conceded: number; packsOpened: number; packsBought: number; upgradesOk: number; upgradesFail: number; firstWin: Record<Difficulty, boolean> };
@@ -91,6 +92,8 @@ export interface PlayerView {
 }
 export interface LogEvent {
   t: string; text: string; side?: Side; iids?: number[]; hero?: Side; amount?: number; cardId?: string;
+  source?: { side: Side; cardId: string; iid: number; via: 'attack' | 'counter' | 'play' | 'enter' | 'death' | 'turnStart' | 'turnEnd' | 'trap' };
+  target?: { kind: 'hero'; side: Side } | { kind: 'minion'; side: Side; cardId: string; iid: number };
   attack?: number; health?: number; maxHealth?: number; position?: Position; slotId?: string; level?: number;
   keyword?: Keyword; keywords?: Keyword[]; shield?: boolean; stealth?: boolean; silenced?: boolean;
   cause?: 'poison' | 'timedDamage'; poisonStacks?: number;

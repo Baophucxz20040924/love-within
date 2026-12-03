@@ -7,7 +7,7 @@ export const THEME_LABEL: Record<Theme, string> = { harbor: 'Bến tàu', alley:
 export const KEYWORD_LABEL: Partial<Record<Keyword, string>> = { rush: 'Xông', charge: 'Lao', lifesteal: 'Hút máu', shield: 'Khiên', poison: 'Độc', stealth: 'Ẩn thân', windfury: 'Song kích', spellPower: 'Phép mạnh' };
 export const KEYWORD_HELP: Partial<Record<Keyword, string>> = {
   rush: 'Có thể đánh ngay lượt vào sân, và riêng lượt đó được chọn tướng dù địch còn hàng thủ. Từ lượt sau, Xông đánh như sinh vật thường: phải hạ hết hàng thủ rồi mới đánh được hàng công hoặc tướng.',
-  charge: 'Có thể đánh sinh vật ở cả hai hàng từ lượt sau khi vào sân. Từ khóa này chỉ cho phép chọn sinh vật.',
+  charge: 'Có thể đánh sinh vật ở cả hai hàng từ lượt sau khi vào sân. Khi hàng thủ trống, có thể đánh thẳng tướng.',
   lifesteal: 'Hồi cho tướng của bạn 70% sát thương thực tế từ đòn đánh, làm tròn xuống.',
   shield: 'Chặn toàn bộ sát thương của một lần bị đánh, trúng phép hoặc trúng Độc, rồi mất Khiên. Không chặn Tiêu diệt, Biến hình hay Đóng băng.',
   poison: 'Đòn đánh hoặc phản công gây sát thương mà mục tiêu chưa chết sẽ đặt 1 cộng dồn Độc lên mục tiêu. Mỗi cộng dồn gây 5 sát thương đầu lượt của bên nhiễm. Độc do sinh vật gây ra mất khi sinh vật đó rời sân.',
