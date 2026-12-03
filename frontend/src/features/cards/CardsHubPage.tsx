@@ -11,6 +11,8 @@ import { FORMATION_PRESETS, formationPresetFor } from './formation';
 import { DIFFICULTY_ICON, EMBER, canMerge, formatCountdown } from './presentation';
 import type { Catalog, Difficulty, FormationSnapshot, PlayerView, PvpChallenge } from './types';
 import { useCardOps, useCardState, useCatalog } from './useCardGame';
+import { CardsInboxBell, EmberDuelTicker } from './CardsInboxPage';
+import { useCardInbox } from './useCardGame';
 import './cards.css';
 import './formation.css';
 
@@ -22,6 +24,7 @@ export function EmberPill({ ember, big = false }: { ember: number; big?: boolean
 export function CardsHubPage() {
   const state = useCardState();
   const { catalog, isLoading: catalogLoading, refetch: refetchCatalog } = useCatalog(state.data);
+  const inbox = useCardInbox();
   const navigate = useNavigate();
   if (state.isLoading || (catalogLoading && !catalog)) return <Page title="Ember Duel" subtitle="Đấu bài · Dark Within" back="/friends/me" bell={false}><Skeleton height={140} count={3} /></Page>;
   if (state.isError || !state.data || !catalog) {
@@ -31,7 +34,8 @@ export function CardsHubPage() {
   const mergeable = catalog.cards.filter(c => !c.token && canMerge(catalog, c, p.collection[c.id], p.ember)).length;
   const unopened = Object.values(p.packs).reduce((s, x) => s + x, 0);
   return (
-    <Page title="Ember Duel" subtitle="Đấu bài theo lượt" back="/friends/me" bell={false} className="cards-page cards-page--hub" actions={p.onboarded ? <EmberPill ember={p.ember} /> : undefined}>
+    <Page title="Ember Duel" subtitle="Đấu bài theo lượt" back="/friends/me" bell={false} className="cards-page cards-page--hub" actions={<div className="cards-hub-actions"><CardsInboxBell count={inbox.data?.unread ?? 0} />{p.onboarded && <EmberPill ember={p.ember} />}</div>}>
+      <EmberDuelTicker items={inbox.data?.banner ?? []} />
       {!p.onboarded ? <Onboarding catalog={catalog} onDone={() => navigate('/friends/cards/packs')} /> : <>
         <div className="cards-home-grid">
           <BattleCard p={p} catalog={catalog} />
@@ -65,7 +69,6 @@ export function CardsHubPage() {
         </div>
         <StatsRow p={p} />
         <Leaderboard />
-        <p className="cards-credit text-sm text-muted">Biểu tượng lá bài: <a href="https://game-icons.net" target="_blank" rel="noreferrer">game-icons.net</a> (CC BY 3.0). Luật và nội dung: Dark Within.</p>
       </>}
     </Page>
   );
@@ -192,7 +195,7 @@ function BattleCard({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
         </section>
         <dl className="cards-kv">
           <div><dt>Thắng</dt><dd>+{Math.round(catalog.rewards.winBase * info.rewardMultiplier)} {EMBER}{!p.stats.firstWin[difficulty] && <> · lần đầu +{catalog.rewards.firstWinPerDifficulty}</>}</dd></div>
-          <div><dt>Thua / hòa</dt><dd>+{catalog.rewards.loss} {EMBER} · không giới hạn số trận</dd></div>
+          <div><dt>Thua / hòa</dt><dd>+{catalog.rewards.loss} {EMBER}</dd></div>
           <div><dt>Bộ bài</dt><dd>{deck ? <>{deck.name} {deckOk ? <span className="chip chip--success">Sẵn sàng</span> : <Link to={`/friends/cards/decks/${deck.id}`} className="chip chip--warning">Cần sửa</Link>}</> : <Link to="/friends/cards/decks">Chọn bộ bài</Link>}</dd></div>
         </dl>
         <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy || !deckOk} onClick={start}>
@@ -239,7 +242,6 @@ function DailyCard({ p, catalog }: { p: PlayerView; catalog: Catalog }) {
           </li>
         ))}
       </ul>
-      <p className="text-sm text-muted">Nhận thưởng xong sẽ có ngay nhiệm vụ mới, làm bao nhiêu nhận bấy nhiêu. Nhiệm vụ trận đấu chỉ tính các trận chơi hết (không bỏ cuộc).</p>
     </section>
   );
 }

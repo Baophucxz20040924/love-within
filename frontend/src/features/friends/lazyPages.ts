@@ -21,6 +21,7 @@ const loaders = {
   outing: () => import('../../pages/FriendOutingPage'),
   scam: () => import('../scam/ScamGamePage'),
   cardsHub: () => import('../cards/CardsHubPage'),
+  cardsInbox: () => import('../cards/CardsInboxPage'),
   cardsCollection: () => import('../cards/CollectionPage'),
   cardsDecks: () => import('../cards/DecksPage'),
   cardsDeckBuilder: () => import('../cards/DeckBuilderPage'),
@@ -51,6 +52,7 @@ export const FriendOutingPage = page(loaders.outing, 'FriendOutingPage');
 export const ScamGamePage = page(loaders.scam, 'ScamGamePage');
 /** Ember Duel (card game): six chunks, loaded only when the player opens them. */
 export const CardsHubPage = page(loaders.cardsHub, 'CardsHubPage');
+export const CardsInboxPage = page(loaders.cardsInbox, 'CardsInboxPage');
 export const CollectionPage = page(loaders.cardsCollection, 'CollectionPage');
 export const DecksPage = page(loaders.cardsDecks, 'DecksPage');
 export const DeckBuilderPage = page(loaders.cardsDeckBuilder, 'DeckBuilderPage');

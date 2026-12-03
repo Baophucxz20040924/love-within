@@ -13,6 +13,7 @@ function fixture(nowFn = () => Date.now()) {
   let stored = null;
   let balance = { version: 0, overrides: {} };
   const logs = [];
+  const notices = [];
   const base = loader();
   const { RULE_VERSION } = base('config/cardGame/rules.ts');
   const freshPlayer = (id, dayKey) => ({ _id: id, revision: 0, ruleVersion: RULE_VERSION, onboardedAt: null, ember: 0, collection: {}, packs: {}, decks: [], activeDeckId: null, packsSinceLegendary: 0,
@@ -22,6 +23,7 @@ function fixture(nowFn = () => Date.now()) {
     get: async (id, dayKey) => { if (!stored) stored = freshPlayer(id, dayKey); return structuredClone(stored); },
     cas: async (old, next) => { if (stored.revision !== old.revision) return false; stored = structuredClone({ ...next, revision: old.revision + 1 }); return true; },
     log: async (id, kind, operationId, payload) => { logs.push({ kind, operationId, payload }); },
+    markNoticesSeen: async (id, ids) => { if (stored) stored.seenNoticeIds = [...new Set([...(stored.seenNoticeIds ?? []), ...ids])]; },
     leaderboard: async () => [],
   };
   const FakeDate = class extends Date { constructor(...a) { super(...(a.length ? a : [nowFn()])); } static now() { return nowFn(); } };
@@ -30,11 +32,15 @@ function fixture(nowFn = () => Date.now()) {
     'repositories/friendSafety.repository.ts': { friendBlockRepository: { blockedIdsFor: async () => new Set() } },
     'services/emberDuelBalance.service.ts': { getBalanceSnapshot: async () => structuredClone(balance) },
     'services/profile.service.ts': { profileService: { load: async () => new Map() }, profileOf: () => null },
+    'repositories/emberDuelNotice.repository.ts': { emberDuelNoticeRepository: {
+      listActive: async () => structuredClone(notices.filter(item => item.expiresAt.getTime() > Date.now())),
+      get: async id => structuredClone(notices.find(item => String(item._id) === id) ?? null),
+    } },
   }, { Date: FakeDate });
   const service = load('services/cardGame.service.ts').cardGameService;
   const engine = base('services/cardGame/engine/engine.ts');
   const op = (extra = {}) => ({ operationId: randomUUID(), expectedRevision: stored?.revision ?? 0, ...extra });
-  return { service, engine, op, get: () => stored, set: fn => { fn(stored); }, setBalance: snapshot => { balance = snapshot; }, logs };
+  return { service, engine, op, get: () => stored, set: fn => { fn(stored); }, setBalance: snapshot => { balance = snapshot; }, logs, notices };
 }
 const code = (c) => (e) => { assert.equal(e.code, c, e.message); return true; };
 
@@ -44,6 +50,24 @@ test('state creates the player lazily and hides nothing it should show', async (
   assert.equal(s.onboarded, false); assert.equal(s.ember, 0); assert.equal(s.revision, 0);
   assert.equal(get().revision, 0);
   assert.equal(s.setVersion, 'core-v6');
+});
+
+test('global gifts appear in the Ember Duel inbox and claiming is idempotent', async () => {
+  const { service, op, notices, get } = fixture();
+  await service.state(user);
+  const now = new Date(Date.now());
+  notices.push({ _id: '0000000000000000000000a1', kind: 'gift', title: 'Quà toàn server', body: 'Mừng bản cập nhật.', packId: 'core', packCount: 2, banner: false, createdAt: now, expiresAt: new Date(now.getTime() + 86_400_000) });
+  notices.push({ _id: '0000000000000000000000a2', kind: 'announcement', title: 'Cập nhật', body: 'Có banner mới.', packId: null, packCount: null, banner: true, createdAt: now, expiresAt: new Date(now.getTime() + 86_400_000) });
+  const inbox = await service.inbox(user);
+  assert.equal(inbox.unread, 2); assert.equal(inbox.banner.length, 1); assert.equal(inbox.notices[0].claimed, false);
+  const first = op();
+  const claimed = await service.claimGift(user, first, '0000000000000000000000a1');
+  assert.equal(claimed.result.count, 2); assert.deepEqual(get().packs, { core: 2 });
+  assert.equal((await service.inbox(user)).unread, 1);
+  const replay = await service.claimGift(user, first, '0000000000000000000000a1');
+  assert.deepEqual(plain(replay.result), plain(claimed.result)); assert.deepEqual(get().packs, { core: 2 });
+  await service.markInboxSeen(user, ['0000000000000000000000a2']);
+  assert.equal((await service.inbox(user)).unread, 0);
 });
 
 test('onboarding grants starter deck, ember and two unopened packs; replay returns the same result; a second onboarding is refused', async () => {

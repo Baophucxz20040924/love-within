@@ -49,7 +49,7 @@ async function noRestrictedStorage(page) {
 async function fixture({ storedAccount = false, loginMode = 'required', expiryMs = 900_000, personalVerification = false } = {}) {
   let finishHeldMe;
   const heldMe = new Promise(resolve => { finishHeldMe = resolve; });
-  const state = { calls: [], adminLogins: 0, lookups: 0, resets: 0, changes: 0, completions: 0, complete: personalVerification, resetFailure: false, version: 3, searchedEmail: null, copyCount: 0, meReads: 0, releaseVerification: finishHeldMe };
+  const state = { calls: [], adminLogins: 0, lookups: 0, resets: 0, changes: 0, completions: 0, complete: personalVerification, resetFailure: false, version: 3, searchedEmail: null, copyCount: 0, meReads: 0, releaseVerification: finishHeldMe, notices: [] };
   const balance = state.balance = { version: 0, writes: [], overrides: {}, hold: null };
   const balancePayload = () => ({
     set: 'core-test', version: balance.version,
@@ -96,6 +96,17 @@ async function fixture({ storedAccount = false, loginMode = 'required', expiryMs
           balance.overrides[edit.cardId] = edit.override;
           balance.version++;
           return send(balancePayload());
+        }
+        if (p === '/api/admin/cards/notices' && method === 'GET') return send({ packs: [{ id: 'core', name: 'Pack Đêm Dark Within' }, { id: 'ember', name: 'Pack Than hồng' }], notices: state.notices });
+        if (p === '/api/admin/cards/notices/gift' && method === 'POST') {
+          const body = request.postDataJSON();
+          const notice = { id: `notice-${state.notices.length + 1}`, kind: 'gift', title: body.title, body: body.body, packId: body.packId, packCount: body.packCount, banner: false, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+          state.notices.unshift(notice); return send(notice);
+        }
+        if (p === '/api/admin/cards/notices/announcement' && method === 'POST') {
+          const body = request.postDataJSON();
+          const notice = { id: `notice-${state.notices.length + 1}`, kind: 'announcement', title: body.title, body: body.body, packId: null, packCount: null, banner: body.banner, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+          state.notices.unshift(notice); return send(notice);
         }
         if (p === '/api/admin/users' && method === 'GET') {
           state.lookups++; state.searchedEmail = url.searchParams.get('email');
@@ -316,6 +327,20 @@ try {
     assert.equal(await mana.inputValue(), '5');
     assert(state.calls.every(call => call.includes('/api/admin/')));
     await noRestrictedStorage(page); await shot(page, 'admin-card-balance');
+  });
+  await check('Global pack gifts and server announcements stay in admin controls', async () => {
+    const { page, state } = await fixture(); await adminLogin(page);
+    await page.getByRole('link', { name: 'Quà & thông báo' }).click();
+    await page.getByRole('heading', { name: 'Tặng quà & thông báo', exact: true }).waitFor();
+    await page.getByLabel('Loại pack').selectOption('ember');
+    await page.getByLabel('Số pack mỗi người').fill('3');
+    await page.getByRole('button', { name: 'Tặng pack cho mọi người', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: 'Đã tạo quà pack' }).waitFor();
+    await page.getByLabel('Nội dung').last().fill('Bản cập nhật mới đã lên.');
+    await page.getByRole('button', { name: 'Gửi thông báo', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: 'Đã gửi thông báo' }).waitFor();
+    assert.equal(state.notices.length, 2); assert(state.calls.every(call => call.includes('/api/admin/')));
+    await noRestrictedStorage(page); await shot(page, 'admin-notices');
   });
   await check('Admin email restriction, wrong password, reload clears RAM session', async () => {
     const { page, state } = await fixture(); await page.goto(UI.origin + '/admin/login');

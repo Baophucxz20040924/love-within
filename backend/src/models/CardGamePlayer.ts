@@ -30,6 +30,9 @@ export interface CardPlayer {
   collection: Record<string, CollectionEntry>;
   /** Unopened packs by pack id. Cards stay inside until the player opens the pack. */
   packs: Record<string, number>;
+  /** Global Ember Duel notices acknowledged by this player. Kept bounded by the service. */
+  claimedNoticeIds: string[];
+  seenNoticeIds: string[];
   decks: Deck[];
   activeDeckId: string | null;
   packsSinceLegendary: number;
@@ -48,6 +51,8 @@ const schema = new Schema<CardPlayer>({
   ember: { type: Number, required: true, min: 0 },
   collection: { type: Schema.Types.Mixed, default: {} },
   packs: { type: Schema.Types.Mixed, default: {} },
+  claimedNoticeIds: { type: [String], default: [] },
+  seenNoticeIds: { type: [String], default: [] },
   decks: { type: Schema.Types.Mixed, default: [] },
   activeDeckId: { type: String, default: null },
   packsSinceLegendary: { type: Number, required: true },

@@ -5,7 +5,7 @@ import { useToast } from '../../components/Toast';
 import { ApiRequestError } from '../../lib/apiClient';
 import { cardsApi, cardsKey, catalogKey, type Operation } from './api';
 import { LEVEL_BONUS } from './presentation';
-import type { CardDef, Catalog, PlayerView, WriteResult } from './types';
+import type { CardDef, Catalog, EmberDuelInbox, PlayerView, WriteResult } from './types';
 
 const CATALOG_STORAGE = 'lw.cards.catalog';
 /** Bump when the catalog shape changes so an older cached copy is never used as placeholder. */
@@ -46,6 +46,16 @@ export function useCardState() {
   return useQuery({
     queryKey: cardsKey(userId), queryFn: ({ signal }) => cardsApi.state(signal),
     enabled: Boolean(userId), staleTime: 10_000, refetchOnWindowFocus: true, refetchInterval: 60_000,
+  });
+}
+
+export const cardsInboxKey = ['friends', 'cards', 'inbox'] as const;
+export function useCardInbox() {
+  const { me } = useAuth();
+  return useQuery<EmberDuelInbox>({
+    queryKey: cardsInboxKey,
+    queryFn: ({ signal }) => cardsApi.inbox(signal),
+    enabled: Boolean(me?.user.id), staleTime: 10_000, refetchOnWindowFocus: true, refetchInterval: 30_000,
   });
 }
 

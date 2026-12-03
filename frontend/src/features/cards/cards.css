@@ -138,6 +138,26 @@
   gap: 12px;
 }
 .cards-home-grid > * { min-width: 0; }
+.cards-hub-actions { display: inline-flex; align-items: center; gap: 8px; }
+.cards-inbox-bell { position: relative; }
+.cards-announcement-ticker { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 12px; border: 1px solid rgba(235, 176, 76, .35); border-radius: 12px; background: linear-gradient(90deg, rgba(235, 176, 76, .12), rgba(44, 62, 92, .75)); overflow: hidden; }
+.cards-announcement-ticker__label { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; color: var(--brand-500); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.cards-announcement-ticker__track { min-width: 0; display: flex; gap: 28px; white-space: nowrap; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
+.cards-announcement-ticker__item { flex: 0 0 auto; color: var(--text-muted); font-size: 12px; animation: cards-ticker-slide 26s linear infinite; }
+.cards-announcement-ticker__item strong { color: var(--text); }
+@keyframes cards-ticker-slide { from { transform: translateX(12%); } to { transform: translateX(-108%); } }
+.cards-inbox-list { display: grid; gap: 10px; }
+.cards-inbox-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px; }
+.cards-inbox-row.is-unread { border-color: rgba(235, 176, 76, .55); box-shadow: 0 0 0 1px rgba(235, 176, 76, .12); }
+.cards-inbox-row__icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: var(--surface-2); font-size: 20px; }
+.cards-inbox-row__icon.is-gift { background: rgba(235, 176, 76, .16); }
+.cards-inbox-row__body { min-width: 0; }
+.cards-inbox-row__top { display: flex; justify-content: space-between; gap: 10px; }
+.cards-inbox-row__top time { flex: 0 0 auto; color: var(--text-muted); font-size: 11px; }
+.cards-inbox-row p { margin: 3px 0; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
+.cards-inbox-empty { display: grid; justify-items: center; gap: 8px; padding: 42px 20px; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .cards-announcement-ticker__item { animation: none; } }
+@media (max-width: 480px) { .cards-inbox-row { grid-template-columns: 34px minmax(0, 1fr); } .cards-inbox-row > .btn { grid-column: 2; justify-self: start; } .cards-inbox-row__icon { width: 34px; height: 34px; } }
 /* Phones: play first, then the four shortcuts, then today's rewards, then PvP. */
 .cards-home-grid > .cards-battle { order: 1; }
 .cards-home-grid > .cards-tiles { order: 2; }

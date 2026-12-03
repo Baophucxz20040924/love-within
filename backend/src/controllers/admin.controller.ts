@@ -4,6 +4,7 @@ import { adminService } from '../services/admin.service.js';
 import { newPasswordSchema } from './auth.controller.js';
 import { ok } from '../utils/response.js';
 import { emberDuelBalanceService } from '../services/emberDuelBalance.service.js';
+import { emberDuelNoticeService } from '../services/emberDuelNotice.service.js';
 
 export const adminLookupSchema = z.object({ email: z.string().trim().email('Email không hợp lệ').max(254) });
 export const adminTargetSchema = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'Tài khoản không hợp lệ') });
@@ -14,6 +15,19 @@ export const adminResetSchema = z.object({
 export const adminChangeSchema = z.object({
   currentPassword: z.string().min(1).max(1024), newPassword: newPasswordSchema, confirmPassword: z.string().max(72),
 }).refine((value) => value.newPassword === value.confirmPassword, { message: 'Mật khẩu xác nhận không khớp', path: ['confirmPassword'] });
+const noticeTitle = z.string().trim().min(1).max(120);
+const noticeBody = z.string().trim().min(1).max(500);
+const noticeExpiry = z.string().datetime({ offset: true }).optional();
+export const adminGiftNoticeSchema = z.object({
+  packId: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
+  packCount: z.number().int().min(1).max(100),
+  title: z.string().trim().max(120).optional(),
+  body: z.string().trim().max(500).optional(),
+  expiresAt: noticeExpiry,
+});
+export const adminAnnouncementSchema = z.object({
+  title: noticeTitle, body: noticeBody, banner: z.boolean().default(true), expiresAt: noticeExpiry,
+});
 const actor = (req: Request) => ({ userId: req.userId!, credentialVersion: req.credentialVersion! });
 
 export const adminController = {
@@ -23,4 +37,7 @@ export const adminController = {
   async changePassword(req: Request, res: Response): Promise<void> { ok(res, await adminService.changePassword(actor(req), req.body)); },
   async getBalance(req: Request, res: Response): Promise<void> { ok(res, await emberDuelBalanceService.get(actor(req))); },
   async updateBalance(req: Request, res: Response): Promise<void> { ok(res, await emberDuelBalanceService.update(actor(req), req.body)); },
+  async listNotices(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.list(actor(req))); },
+  async giftPacks(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.createGift(actor(req), req.body), 201); },
+  async announce(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.createAnnouncement(actor(req), req.body), 201); },
 };

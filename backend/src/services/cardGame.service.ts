@@ -19,12 +19,18 @@ import { EngineError, type Action, type LogEvent } from './cardGame/engine/types
 import { matchView } from './cardGame/engine/view.js';
 import { dayKey, matchExpired, nextDayStart } from './cardGame/time.js';
 import { getBalanceSnapshot } from './emberDuelBalance.service.js';
+import { emberDuelNoticeRepository } from '../repositories/emberDuelNotice.repository.js';
 import { profileService, profileOf } from './profile.service.js';
 
 export interface CardOperation { operationId: string; expectedRevision: number; matchId?: string }
 export interface WriteResult<T = unknown> { player: PlayerView; result: T }
 export type PlayerView = ReturnType<typeof view>;
 export interface CardDeckSnapshot { deckName: string; cards: { cardId: string; level: number }[]; formation: FormationSnapshot }
+export interface EmberDuelNoticeView {
+  id: string; kind: 'gift' | 'announcement'; title: string; body: string;
+  packId: string | null; packCount: number | null; banner: boolean;
+  createdAt: string; expiresAt: string; claimed: boolean; seen: boolean;
+}
 
 const rng: EconomyRng = { int: n => (n <= 1 ? 0 : randomInt(n)) };
 const fingerprint = (kind: string, op: CardOperation, payload: unknown) =>
@@ -105,6 +111,15 @@ async function settledWithBalance(userId: Types.ObjectId): Promise<{ player: Car
 async function settled(userId: Types.ObjectId): Promise<CardPlayer> {
   return (await settledWithBalance(userId)).player;
 }
+
+function noticeView(doc: { _id: unknown; kind: 'gift' | 'announcement'; title: string; body: string; packId: string | null; packCount: number | null; banner: boolean; createdAt: Date; expiresAt: Date }, player: CardPlayer): EmberDuelNoticeView {
+  const id = String(doc._id);
+  return {
+    id, kind: doc.kind, title: doc.title, body: doc.body, packId: doc.packId, packCount: doc.packCount,
+    banner: doc.banner, createdAt: doc.createdAt.toISOString(), expiresAt: doc.expiresAt.toISOString(),
+    claimed: (player.claimedNoticeIds ?? []).includes(id), seen: (player.seenNoticeIds ?? []).includes(id),
+  };
+}
 async function commit<T>(old: CardPlayer, next: CardPlayer, result: T, log?: { kind: CardLogKind; operationId: string; payload: unknown }): Promise<WriteResult<T>> {
   if (!(await cardGameRepository.cas(old, next))) throw conflict();
   next.revision = old.revision + 1;
@@ -127,6 +142,41 @@ function finishIfOver(p: CardPlayer): MatchReward | null {
 export const cardGameService = {
   async catalog() { return catalog(await getBalanceSnapshot()); },
   async state(userId: Types.ObjectId) { return view(await settled(userId)); },
+
+  async inbox(userId: Types.ObjectId) {
+    const player = await settled(userId);
+    const notices = (await emberDuelNoticeRepository.listActive()).map(item => noticeView(item, player));
+    return {
+      notices,
+      banner: notices.filter(item => item.kind === 'announcement' && item.banner).slice(0, 5),
+      unread: notices.filter(item => item.kind === 'gift' ? !item.claimed : !item.seen).length,
+    };
+  },
+
+  async markInboxSeen(userId: Types.ObjectId, ids: string[]) {
+    const notices = await emberDuelNoticeRepository.listActive();
+    const known = new Set(notices.map(item => String(item._id)));
+    await cardGameRepository.markNoticesSeen(userId, ids.filter(id => known.has(id)).slice(0, 100));
+    return { ok: true } as const;
+  },
+
+  async claimGift(userId: Types.ObjectId, op: CardOperation, noticeId: string) {
+    const p = await settled(userId), hash = fingerprint('claimGift', op, noticeId);
+    const done = replay(p, op, hash); if (done) return done;
+    check(p, op);
+    const notice = await emberDuelNoticeRepository.get(noticeId);
+    if (!notice || notice.kind !== 'gift' || !notice.packId || !notice.packCount || notice.expiresAt.getTime() <= Date.now()) {
+      throw new AppError(404, 'CARD_NOTICE_NOT_FOUND', 'Quà này không còn khả dụng.');
+    }
+    if ((p.claimedNoticeIds ?? []).includes(noticeId)) throw new AppError(409, 'CARD_NOTICE_CLAIMED', 'Bạn đã nhận quà này rồi.');
+    const next = copy(p);
+    next.packs[notice.packId] = (next.packs[notice.packId] ?? 0) + notice.packCount;
+    next.claimedNoticeIds = [...new Set([...(next.claimedNoticeIds ?? []), noticeId])].slice(-500);
+    next.seenNoticeIds = [...new Set([...(next.seenNoticeIds ?? []), noticeId])].slice(-500);
+    const result = { noticeId, packId: notice.packId, count: notice.packCount };
+    receipt(next, op, hash, result);
+    return commit(p, next, result, { kind: 'pack', operationId: op.operationId, payload: { action: 'claimGift', noticeId, packId: notice.packId, count: notice.packCount } });
+  },
 
   /** Returns an immutable deck snapshot for a PvP challenge. The live deck remains editable until acceptance. */
   async pvpDeckSnapshot(userId: Types.ObjectId, deckId?: string, formation?: FormationSnapshot): Promise<CardDeckSnapshot> {

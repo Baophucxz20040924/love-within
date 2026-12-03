@@ -13,6 +13,7 @@ const allowed = new Set([
   'services/cardGame/economy.ts', 'services/cardGame/time.ts', 'services/cardGame.service.ts', 'routes/cardGame.routes.ts', 'utils/errors.ts',
   'services/cardGamePvp.service.ts',
   'services/emberDuelBalance.service.ts', 'repositories/emberDuelBalance.repository.ts', 'repositories/cardGamePvp.repository.ts',
+  'repositories/emberDuelNotice.repository.ts', 'models/EmberDuelNotice.ts',
   'services/opsCardGame.service.ts', 'middleware/security.ts', 'utils/response.ts',
 ]);
 function loader(overrides = {}, globals = {}) {

@@ -41,6 +41,11 @@ cardGameRouter.get('/catalog', asyncHandler(async (_req, res) => {
   ok(res, await cardGameService.catalog());
 }));
 cardGameRouter.get('/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await cardGameService.state(me(req)))));
+cardGameRouter.get('/inbox', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await cardGameService.inbox(me(req)))));
+cardGameRouter.post('/inbox/seen', cardWriteLimiter, validate({ body: z.object({ ids: z.array(z.string().regex(/^[a-f\d]{24}$/i)).max(100) }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.markInboxSeen(me(req), req.body.ids))));
+cardGameRouter.post('/inbox/:noticeId/claim', cardWriteLimiter, validate({ params: z.object({ noticeId: mongoId }), body: base }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.claimGift(me(req), req.body, req.params.noticeId as string))));
 cardGameRouter.get('/leaderboard', expensiveReadLimiter, validate({ query: z.object({ limit: z.coerce.number().int().min(1).max(50).default(20), cursor: z.string().min(1).max(1024).optional() }) }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.leaderboard(me(req), Number(req.query.limit), req.query.cursor as string | undefined))));
 cardGameRouter.get('/cards/:cardId/upgrade-quote', expensiveReadLimiter, validate({ params: z.object({ cardId }), query: z.object({ level: level.optional() }) }),

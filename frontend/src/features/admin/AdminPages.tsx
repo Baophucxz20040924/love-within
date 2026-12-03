@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ADMIN_EMAIL, AdminApiError, adminErrorMessage, type AdminSession, type AdminUser, type PasswordResetResult, type BalanceCardType, type CardBalanceResult, type CardBalanceRow, type CardBalanceValues } from './api';
+import { ADMIN_EMAIL, AdminApiError, adminErrorMessage, type AdminNoticeList, type AdminSession, type AdminUser, type PasswordResetResult, type BalanceCardType, type CardBalanceResult, type CardBalanceRow, type CardBalanceValues } from './api';
 import type { AdminRequest } from './AdminApp';
 import { newPasswordError } from '../auth/passwordPolicy';
 import { RARITY_LABEL, THEME_LABEL } from '../cards/presentation';
@@ -385,5 +385,69 @@ export function AdminCardBalancePage({ request }: { request: AdminRequest }) {
         </article>;
       })}
     </div>
+  </section>;
+}
+
+export function AdminNoticePage({ request }: { request: AdminRequest }) {
+  const [data, setData] = useState<AdminNoticeList | null>(null);
+  const [packId, setPackId] = useState('core');
+  const [packCount, setPackCount] = useState('1');
+  const [giftTitle, setGiftTitle] = useState('Quà Ember Duel');
+  const [giftBody, setGiftBody] = useState('Bạn được tặng pack từ đội ngũ Ember Duel.');
+  const [announcementTitle, setAnnouncementTitle] = useState('Cập nhật Ember Duel');
+  const [announcementBody, setAnnouncementBody] = useState('');
+  const [banner, setBanner] = useState(true);
+  const [busy, setBusy] = useState<'load' | 'gift' | 'announcement' | null>('load');
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const capture = usePageLifetime();
+
+  const load = useCallback(async () => {
+    const current = capture(); setBusy('load'); setError(null);
+    try { const next = await request<AdminNoticeList>('/cards/notices'); if (current()) { setData(next); if (!next.packs.some(pack => pack.id === packId)) setPackId(next.packs[0]?.id ?? 'core'); } }
+    catch (cause) { if (current() && !aborted(cause)) setError(adminErrorMessage(cause)); }
+    finally { if (current()) setBusy(null); }
+  }, [capture, packId, request]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function submitGift(event: FormEvent) {
+    event.preventDefault(); if (busy) return;
+    const current = capture(); setBusy('gift'); setError(null); setFeedback(null);
+    try { await request('/cards/notices/gift', { packId, packCount: Number(packCount), title: giftTitle, body: giftBody }); if (current()) { setFeedback('Đã tạo quà pack cho toàn server.'); await load(); } }
+    catch (cause) { if (current() && !aborted(cause)) setError(adminErrorMessage(cause)); }
+    finally { if (current()) setBusy(null); }
+  }
+
+  async function submitAnnouncement(event: FormEvent) {
+    event.preventDefault(); if (busy) return;
+    const current = capture(); setBusy('announcement'); setError(null); setFeedback(null);
+    try { await request('/cards/notices/announcement', { title: announcementTitle, body: announcementBody, banner }); if (current()) { setFeedback('Đã gửi thông báo cho toàn server.'); setAnnouncementBody(''); await load(); } }
+    catch (cause) { if (current() && !aborted(cause)) setError(adminErrorMessage(cause)); }
+    finally { if (current()) setBusy(null); }
+  }
+
+  return <section className="admin-notices">
+    <div className="admin-balance__heading"><div><p className="text-sm text-muted">Ember Duel</p><h2>Tặng quà & thông báo</h2></div><button className="btn btn-outline" type="button" onClick={() => void load()} disabled={!!busy}>Tải lại</button></div>
+    <p className="text-muted">Mỗi thông báo áp dụng cho toàn bộ người chơi. Pack chỉ cộng vào kho sau khi người chơi bấm nhận trong chuông.</p>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {feedback && <p className="form-feedback" role="status">{feedback}</p>}
+    <div className="admin-notices__grid">
+      <form className="card admin-card form" onSubmit={submitGift}>
+        <h3>Tặng pack toàn server</h3>
+        <label className="field"><span className="field__label">Loại pack</span><select className="input" value={packId} disabled={!!busy} onChange={event => setPackId(event.target.value)}>{(data?.packs ?? []).map(pack => <option key={pack.id} value={pack.id}>{pack.name}</option>)}</select></label>
+        <label className="field"><span className="field__label">Số pack mỗi người</span><input className="input" type="number" min="1" max="100" step="1" value={packCount} disabled={!!busy} onChange={event => setPackCount(event.target.value)} /></label>
+        <label className="field"><span className="field__label">Tiêu đề</span><input className="input" maxLength={120} value={giftTitle} disabled={!!busy} onChange={event => setGiftTitle(event.target.value)} /></label>
+        <label className="field"><span className="field__label">Nội dung</span><textarea className="input" maxLength={500} rows={3} value={giftBody} disabled={!!busy} onChange={event => setGiftBody(event.target.value)} /></label>
+        <button className="btn btn-primary" disabled={busy !== null}>{busy === 'gift' ? 'Đang tạo…' : 'Tặng pack cho mọi người'}</button>
+      </form>
+      <form className="card admin-card form" onSubmit={submitAnnouncement}>
+        <h3>Thông báo toàn server</h3>
+        <label className="field"><span className="field__label">Tiêu đề</span><input className="input" maxLength={120} required value={announcementTitle} disabled={!!busy} onChange={event => setAnnouncementTitle(event.target.value)} /></label>
+        <label className="field"><span className="field__label">Nội dung</span><textarea className="input" maxLength={500} rows={5} required value={announcementBody} disabled={!!busy} onChange={event => setAnnouncementBody(event.target.value)} /></label>
+        <label className="admin-confirm"><input type="checkbox" checked={banner} disabled={!!busy} onChange={event => setBanner(event.target.checked)} /><span>Hiện trên banner trang chủ</span></label>
+        <button className="btn btn-primary" disabled={busy !== null || !announcementBody.trim()}>{busy === 'announcement' ? 'Đang gửi…' : 'Gửi thông báo'}</button>
+      </form>
+    </div>
+    <section className="card admin-card stack"><h3>Lịch sử gần đây</h3>{busy === 'load' && <p role="status">Đang tải…</p>}{data?.notices.map(item => <article className="admin-notice-row" key={item.id}><span aria-hidden="true">{item.kind === 'gift' ? '🎁' : '📣'}</span><div><strong>{item.title}</strong><p>{item.body}</p><small>{item.kind === 'gift' ? `${item.packCount} pack · ${item.packId}` : item.banner ? 'Có trên banner' : ''} · hết hạn {new Date(item.expiresAt).toLocaleDateString('vi-VN')}</small></div></article>)}</section>
   </section>;
 }

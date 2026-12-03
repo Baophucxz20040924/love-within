@@ -103,6 +103,12 @@ export interface MatchReward { ember: number; firstWinBonus: number; outcome: Ma
 export interface MatchResult { matchId?: string; events: LogEvent[]; reward: MatchReward | null }
 export interface PvpChallenge { id: string; status: 'pending' | 'accepted' | 'declined' | 'expired'; role: 'sent' | 'received'; opponent: { id: string; displayName: string }; revision: number; expiresAt: string; active: boolean; matchId: string | null }
 export interface PvpChallengeList { challenges: PvpChallenge[]; friends: { id: string; displayName: string }[] }
+export interface EmberDuelNotice {
+  id: string; kind: 'gift' | 'announcement'; title: string; body: string;
+  packId: string | null; packCount: number | null; banner: boolean;
+  createdAt: string; expiresAt: string; claimed: boolean; seen: boolean;
+}
+export interface EmberDuelInbox { notices: EmberDuelNotice[]; banner: EmberDuelNotice[]; unread: number }
 /** Engine events of one server revision, already written for this viewer. */
 export interface PvpLogEntry { revision: number; events: LogEvent[] }
 export interface PvpMatchView extends MatchView {

@@ -8,7 +8,7 @@ import { logger } from '../utils/logger.js';
 
 export function freshPlayer(userId: Types.ObjectId, dayKey: string): CardPlayer {
   return {
-    _id: userId, revision: 0, ruleVersion: RULE_VERSION, onboardedAt: null, ember: 0, collection: {}, packs: {}, decks: [], activeDeckId: null, packsSinceLegendary: 0,
+    _id: userId, revision: 0, ruleVersion: RULE_VERSION, onboardedAt: null, ember: 0, collection: {}, packs: {}, claimedNoticeIds: [], seenNoticeIds: [], decks: [], activeDeckId: null, packsSinceLegendary: 0,
     stats: { wins: 0, losses: 0, draws: 0, conceded: 0, packsOpened: 0, packsBought: 0, upgradesOk: 0, upgradesFail: 0, firstWin: { easy: false, normal: false, hard: false } },
     daily: { dayKey, loginClaimed: false, quests: [] },
     match: null, receipts: [],
@@ -48,6 +48,10 @@ export const cardGameRepository = {
   async cas(previous: CardPlayer, next: CardPlayer): Promise<boolean> {
     const result = await CardGamePlayer.replaceOne({ _id: previous._id, revision: previous.revision }, { ...next, revision: previous.revision + 1 }).exec();
     return result.modifiedCount === 1;
+  },
+  async markNoticesSeen(userId: Types.ObjectId, ids: string[]): Promise<void> {
+    if (!ids.length) return;
+    await CardGamePlayer.updateOne({ _id: userId }, { $addToSet: { seenNoticeIds: { $each: ids.slice(0, 100) } } }).exec();
   },
   /** Best effort audit row; never fails the game action. */
   async log(userId: Types.ObjectId, kind: CardLogKind, operationId: string, payload: unknown): Promise<void> {

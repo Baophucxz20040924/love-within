@@ -42,6 +42,18 @@ export interface CardBalanceResult {
   cards: CardBalanceRow[];
   limits: CardBalanceLimits;
 }
+export interface AdminNotice {
+  id: string;
+  kind: 'gift' | 'announcement';
+  title: string;
+  body: string;
+  packId: string | null;
+  packCount: number | null;
+  banner: boolean;
+  createdAt: string;
+  expiresAt: string;
+}
+export interface AdminNoticeList { packs: { id: string; name: string }[]; notices: AdminNotice[] }
 
 export class AdminApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }

@@ -1,5 +1,5 @@
 import { apiRequest } from '../../lib/apiClient';
-import type { Action, Board, BuyResult, Catalog, Difficulty, MatchResult, OpenResult, PlayerView, PvpChallengeList, PvpMatchView, UpgradeResult, WriteResult } from './types';
+import type { Action, Board, BuyResult, Catalog, Difficulty, EmberDuelInbox, MatchResult, OpenResult, PlayerView, PvpChallengeList, PvpMatchView, UpgradeResult, WriteResult } from './types';
 
 const base = '/friends/cards';
 export const cardsKey = (userId: string) => ['friends', 'cards', userId] as const;
@@ -11,6 +11,9 @@ const put = <T>(path: string, body: unknown) => apiRequest<WriteResult<T>>(`${ba
 export const cardsApi = {
   catalog: (signal?: AbortSignal) => apiRequest<Catalog>(`${base}/catalog`, { signal, timeoutMs: 20_000 }),
   state: (signal?: AbortSignal) => apiRequest<PlayerView>(`${base}/state`, { signal, timeoutMs: 15_000 }),
+  inbox: (signal?: AbortSignal) => apiRequest<EmberDuelInbox>(`${base}/inbox`, { signal, timeoutMs: 15_000 }),
+  markInboxSeen: (ids: string[]) => apiRequest<{ ok: true }>(`${base}/inbox/seen`, { method: 'POST', body: { ids }, timeoutMs: 15_000 }),
+  claimGift: (op: Operation, noticeId: string) => post<{ noticeId: string; packId: string; count: number }>(`inbox/${encodeURIComponent(noticeId)}/claim`, op),
   board: (cursor?: string, signal?: AbortSignal) => apiRequest<Board>(`${base}/leaderboard?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { signal, timeoutMs: 15_000 }),
   onboard: (op: Operation) => post<{ ember: number; packId: string; packs: number; deckId: string }>('onboard', op),
   claimLogin: (op: Operation) => post<{ ember: number }>('daily/claim-login', op),
