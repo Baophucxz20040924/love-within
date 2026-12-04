@@ -226,7 +226,7 @@ test('c117 respects the upgraded mana cost and copies the attacker', () => {
   }
 });
 
-test('permanent stealth survives attacks and hides c107 from selected enemy targets', () => {
+test('Vua Hem stays immune while stealthed and hides from selected enemy targets', () => {
   const state = match();
   const king = play(state, 'c107');
   end(state);
@@ -241,7 +241,16 @@ test('permanent stealth survives attacks and hides c107 from selected enemy targ
   assert.equal(state.player.board.some(minion => minion.iid === king.iid), true);
   assert.equal(cardDef('c107').onTurnEnd, undefined);
   play(state, 'c024');
-  assert.equal(state.player.board.some(minion => minion.iid === king.iid), false, 'area damage can kill a stealthed minion');
+  assert.equal(king.health, 1, 'area damage cannot hurt Vua Hem while stealthed');
+  end(state);
+  end(state);
+  play(state, 'c045');
+  assert.equal(king.health, 1, 'Rong lua than cannot hurt Vua Hem while stealthed');
+  end(state);
+  end(state);
+  play(state, 'c109');
+  end(state);
+  assert.equal(king.health, 1, 'random dragon damage cannot hurt Vua Hem while stealthed');
 });
 
 test('c048 buffs the other allies on entry and all allies at the end of each owning turn', () => {

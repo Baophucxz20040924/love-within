@@ -11,8 +11,9 @@ import type { CardDef, Rarity } from './cards.js';
  * v11: Xông reaches the hero through a visible frontline only on the turn the creature is summoned, and a defense-position
  * creature that is not broken strikes back at the attacking creature instead of hurting the attacking hero.
  * v12: hands have no size limit and drawn cards are never burned.
+ * v13: Vua Hẻm ignores all damage while its stealth is active.
  */
-export const RULE_VERSION = 12;
+export const RULE_VERSION = 13;
 /** Every attack/health/damage number is a multiple of this; upgrades add small flat amounts on top. */
 export const STAT_SCALE = 10;
 

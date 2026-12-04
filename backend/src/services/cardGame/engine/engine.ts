@@ -328,6 +328,7 @@ function dealDamage(state: MatchState, source: Side, target: TargetRef, amount: 
   const found = target.kind === 'minion' ? findMinion(state, target.iid) : null;
   const owner = target.kind === 'hero' ? target.side : found?.side;
   if (!owner) return 0;
+  if (found && found.minion.stealth && cardDef(found.minion.cardId).immuneWhileStealthed) return 0;
   const name = found ? cardDef(found.minion.cardId).name : heroTitle(state, owner);
   const remainingHp = found ? found.minion.health : state[owner].hp;
   const dealt = Math.min(amount, remainingHp);

@@ -27,7 +27,7 @@ export type Effect = (
   | { k: 'gainMana'; n: number }) & { if?: Condition };
 export interface CardDef {
   id: string; name: string; theme: Theme; type: 'minion' | 'spell' | 'trap'; rarity: Rarity; cost: number; attack?: number; health?: number;
-  keywords?: Keyword[]; effects?: Effect[]; onDeath?: Effect[]; onTurnEnd?: Effect[]; onTurnStart?: Effect[]; permanentStealth?: boolean;
+  keywords?: Keyword[]; effects?: Effect[]; onDeath?: Effect[]; onTurnEnd?: Effect[]; onTurnStart?: Effect[]; permanentStealth?: boolean; immuneWhileStealthed?: boolean;
   trigger?: TrapTrigger; targetFilter?: { minAttack?: number; maxAttack?: number; maxHealth?: number; damaged?: boolean };
   text: string; art: string; token?: boolean;
 }
