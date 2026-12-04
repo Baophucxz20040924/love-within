@@ -20,6 +20,14 @@ export function PackWrapper({ pack, count, size = 'md' }: { pack: PackDef; count
   );
 }
 
+const POOL_TYPE_LABEL = { minion: 'sinh vật', spell: 'phép', trap: 'bẫy' } as const;
+/** What a pack draws from: one faction, a few card types from every faction, or everything. */
+function poolLabel(pack: PackDef, long = false): string {
+  if (pack.theme) return long ? `chỉ phe ${THEME_LABEL[pack.theme]}` : THEME_LABEL[pack.theme];
+  if (pack.cardTypes?.length) { const types = pack.cardTypes.map(type => POOL_TYPE_LABEL[type]).join(' và '); return long ? `chỉ ${types} · mọi phe` : types; }
+  return 'mọi phe';
+}
+
 /** /friends/cards/packs: buy and open packs immediately, or open an existing inventory stack in batches. */
 export function PacksPage() {
   const state = useCardState();
@@ -63,7 +71,7 @@ export function PacksPage() {
               return (
                 <li key={id}>
                   <PackWrapper pack={pack} count={n} size="sm" />
-                  <div className="pack-inventory__body"><strong>{pack.name}</strong><span className="text-sm text-muted">{n} pack · {n * 5} lá có thể mở · {pack.theme ? THEME_LABEL[pack.theme] : 'mọi phe'}</span></div>
+                  <div className="pack-inventory__body"><strong>{pack.name}</strong><span className="text-sm text-muted">{n} pack · {n * 5} lá có thể mở · {poolLabel(pack)}</span></div>
                   <div className="pack-inventory__actions">{inventoryCounts.map((batch, index) => <button key={batch} type="button" className={`btn ${index === 0 ? 'btn-primary' : 'btn-secondary'}`} disabled={busy !== null} onClick={() => void open(pack, batch)}>{busy === `open:${id}:${batch}` && <span className="spinner" aria-hidden="true" />}Mở {batch} pack · {batch * 5} lá</button>)}</div>
                 </li>
               );
@@ -83,7 +91,7 @@ export function PacksPage() {
                 <div className="pack-shop__body">
                   <h3>{pack.name}</h3>
                   <p className="text-sm text-muted">{pack.tagline}</p>
-                  <p className="text-sm text-muted">{pack.poolSize} lá trong pack · {pack.theme ? `chỉ phe ${THEME_LABEL[pack.theme]}` : 'mọi phe'}</p>
+                  <p className="text-sm text-muted">{pack.poolSize} lá trong pack · {poolLabel(pack, true)}</p>
                   <button type="button" className="text-link pack-shop__odds-toggle" aria-expanded={oddsOpen} onClick={() => setOddsFor(oddsOpen ? null : pack.id)}>{oddsOpen ? 'Ẩn tỉ lệ' : 'Xem tỉ lệ từng ô'}</button>
                 </div>
               </div>

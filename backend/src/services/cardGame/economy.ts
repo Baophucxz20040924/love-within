@@ -70,7 +70,7 @@ function rollSlot(rng: EconomyRng, odds: SlotOdds, pool: readonly CardDef[]): Ra
   return entries[entries.length - 1]!;
 }
 export function packPool(pack: PackDef): readonly CardDef[] {
-  return COLLECTIBLE_CARDS.filter(card => card.set === pack.set && (pack.theme === null || card.theme === pack.theme));
+  return COLLECTIBLE_CARDS.filter(card => card.set === pack.set && (pack.theme === null || card.theme === pack.theme) && (pack.cardTypes === null || pack.cardTypes.includes(card.type)));
 }
 export function packPrice(pack: PackDef, count: number): number {
   if (count === 1) return pack.price;

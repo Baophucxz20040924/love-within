@@ -38,7 +38,7 @@ const at = (...pairs) => { const byLevel = Array.from({ length: rules.RULES.maxL
 const byLevel = (p, id) => [...eco.entryOf(p, id).byLevel];
 const copies = (p, id) => eco.copiesOf(eco.entryOf(p, id));
 const best = (p, id) => { const b = eco.entryOf(p, id).byLevel; for (let l = b.length - 1; l >= 0; l--) if (b[l]) return l; return 0; };
-test('pack slots follow the owner table: slot 4 = 86.5/13/0.5, slot 5 = 59/40/1, slots 1-3 common/rare; pity bounds droughts', () => {
+test('pack slots follow the owner table: slot 4 = 86.5/13/0.5, slot 5 = 59.5/40/0.5, slots 1-3 common/rare; pity bounds droughts', () => {
   const p = player({ ember: 0 });
   eco.buyPacks(p, 'core', 1, true);
   assert.deepEqual(plain(p.packs), { core: 1 });
@@ -59,18 +59,19 @@ test('pack slots follow the owner table: slot 4 = 86.5/13/0.5, slot 5 = 59/40/1,
   assert(Math.abs(pct(3, 'epic') - 13) < 0.6, `slot 4 epic ${pct(3, 'epic')}`);
   assert(Math.abs(pct(3, 'legendary') - 0.5) < 0.2, `slot 4 legendary ${pct(3, 'legendary')}`);
   assert.equal(slotCounts[3].rare, 0);
-  // The 100-pack pity forces occasional slot-5 legendaries, taken proportionally from the other rarities.
+  // Slot 5 rolls legendary 0.5% naturally, and ~37% of 100-pack cycles end at the pity, which forces it:
+  // the steady state is ~0.6% forced + 0.5% natural ≈ 1.1% of slot 5s, taken proportionally from the other rarities.
   assert(Math.abs(pct(4, 'epic') - 40) < 1.2, `slot 5 epic ${pct(4, 'epic')}`);
-  assert(pct(4, 'legendary') > 0.8 && pct(4, 'legendary') < 2.0, `slot 5 legendary ${pct(4, 'legendary')}`);
+  assert(pct(4, 'legendary') > 0.85 && pct(4, 'legendary') < 1.35, `slot 5 legendary ${pct(4, 'legendary')}`);
   assert(maxDrought < packs.PACK_BY_ID.get('core').legendaryPity, `pity: longest drought ${maxDrought}`);
   const owned = Object.values(p.collection).reduce((sum, e) => sum + eco.copiesOf(e), 0);
   assert.equal(owned, N * 5, 'every card lands in the collection');
 });
 
 test('packs: buying stores unopened packs, theme packs only roll their faction, forced legendary at pity, duplicates, errors', () => {
-  const p = player({ ember: 1200 + 130 });
+  const p = player({ ember: 2200 + 230 });
   const bundle = eco.buyPacks(p, 'alley', 10);
-  assert.deepEqual(plain(bundle), { packId: 'alley', count: 10, emberSpent: 1200, owned: 10 });
+  assert.deepEqual(plain(bundle), { packId: 'alley', count: 10, emberSpent: 2200, owned: 10 });
   eco.buyPacks(p, 'alley', 1);
   assert.equal(p.ember, 0); assert.equal(p.packs.alley, 11); assert.equal(p.stats.packsBought, 11);
   assert.throws(() => eco.buyPacks(p, 'alley', 1), e => e.code === 'CARD_INSUFFICIENT_EMBER');
@@ -292,12 +293,28 @@ test('day keys follow Asia/Ho_Chi_Minh and idle matches expire after 30 minutes'
   assert.equal(time.matchExpired({ ...match, lastActionAt: 'garbage' }), true, 'bad timestamps never extend a match');
 });
 
+test('spell & trap pack: spells and traps from every faction, every rarity reachable, pity still forces a legendary', () => {
+  const pool = eco.packPool(packs.PACK_BY_ID.get('spelltrap'));
+  assert(pool.length > 0 && pool.every(card => card.type === 'spell' || card.type === 'trap'), 'no minions in the pool');
+  same([...new Set(pool.map(card => card.theme))].sort(), ['alley', 'ember', 'harbor', 'lantern', 'mist']);
+  for (const rarity of cards.RARITIES) assert(pool.some(card => card.rarity === rarity), `${rarity} in the pool`);
+  const p = player({ ember: 250 });
+  eco.buyPacks(p, 'spelltrap', 1);
+  assert.equal(p.ember, 0); assert.equal(p.packs.spelltrap, 1);
+  p.packs.spelltrap = 50;
+  for (let i = 0; i < 50; i++) for (const c of eco.openPack(p, 'spelltrap', crypto).cards) assert.notEqual(cards.cardDef(c.cardId).type, 'minion', 'opened card is a spell or trap');
+  const pity = player({ packsSinceLegendary: 99, packs: { spelltrap: 1 } });
+  const forced = eco.openPack(pity, 'spelltrap', sequenceRng([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  assert.equal(forced.cards[4].rarity, 'legendary'); assert.notEqual(cards.cardDef(forced.cards[4].cardId).type, 'minion');
+});
+
 test('catalog exposes cards, odds and rules without server-only state', () => {
   const c = eco.catalog();
-  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v7'); assert.equal(c.packVersion, 'packs-v2'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 6); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.length); assert(c.trapTriggers.enemyAttack);
+  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v7'); assert.equal(c.packVersion, 'packs-v3'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 7); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.length); assert(c.trapTriggers.enemyAttack);
   assert.equal(c.upgradeSteps.length, rules.RULES.maxLevel);
   same(c.levelBonus, rules.LEVEL_BONUS);
-  assert.equal(c.packs[0].price, 100);
+  same(c.packs.map(pack => [pack.id, pack.price, pack.price10]), [['core', 200, 1950], ['spelltrap', 250, 2400], ['harbor', 230, 2200], ['alley', 230, 2200], ['lantern', 230, 2200], ['ember', 230, 2200], ['mist', 230, 2200]]);
+  assert.equal(c.packs[1].poolSize, cards.COLLECTIBLE_CARDS.filter(card => card.type !== 'minion').length);
   assert.equal(c.quests.length, 11);
   assert.equal(c.difficulties.hard.rewardMultiplier, 3);
 });

@@ -839,6 +839,9 @@ button.cardface { cursor: pointer; }
 .pack-open__got .pack-open__card-name { color: var(--text); font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
 .pack-open__panel { --surface: #172131; --surface-2: #243044; --text: #edf0f5; --text-muted: #c4cedc; background: #172131; color: #edf0f5; }
 .pack-inventory__list li { flex-wrap: wrap; }
+/* Long pack names keep their width; the open buttons drop to their own line instead of squeezing the name. */
+.pack-inventory__body { flex: 1 1 180px; }
+.pack-inventory__actions { margin-left: auto; }
 
 /* ---- pack reveal sheet: the header action ("Lấy hết" → "Đóng") and "Mở pack tiếp" stay on screen while the list scrolls. */
 .pack-open__panel { align-content: start; padding-top: 0; padding-bottom: 0; }

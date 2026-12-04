@@ -34,7 +34,7 @@ export interface CardDef {
 /** No odds here: like FIFA Online, the server keeps the numbers. ailFloor = lowest level a miss can land on. */
 export interface UpgradeStep { to: number; ember: number; copies: Record<Rarity, number>; failFloor: number; canStay: boolean }
 export interface QuestDef { id: string; kind: string; target: number; text: string }
-export interface PackDef { id: string; name: string; tagline: string; colors: [string, string]; art: string; price: number; price10: number; theme: Theme | null; slots: Partial<Record<Rarity, number>>[]; legendaryPity: number; set: string; poolSize: number }
+export interface PackDef { id: string; name: string; tagline: string; colors: [string, string]; art: string; price: number; price10: number; theme: Theme | null; cardTypes?: CardDef['type'][] | null; slots: Partial<Record<Rarity, number>>[]; legendaryPity: number; set: string; poolSize: number }
 export interface Catalog {
   setVersion: string;
   packVersion: string;

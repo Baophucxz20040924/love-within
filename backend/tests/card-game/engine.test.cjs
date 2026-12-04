@@ -122,7 +122,7 @@ test('card set integrity: 122 collectible cards (incl. 12 traps), themes, effect
     assert(pack.price10 < pack.price * 10, `${pack.id} bundle discount`);
   }
   same(packs.PACKS[3].slots[3], { common: 865, epic: 130, legendary: 5 });
-  same(packs.PACKS[4].slots[4], { common: 590, epic: 400, legendary: 10 });
+  same(packs.PACKS[4].slots[4], { common: 595, epic: 400, legendary: 5 });
 });
 
 test('level scaling: rarer cards gain more per level; spells with numbers grow every number; the rest get cheaper', () => {

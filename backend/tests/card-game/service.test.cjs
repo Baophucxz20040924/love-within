@@ -49,7 +49,7 @@ test('state creates the player lazily and hides nothing it should show', async (
   const s = await service.state(user);
   assert.equal(s.onboarded, false); assert.equal(s.ember, 0); assert.equal(s.revision, 0);
   assert.equal(get().revision, 0);
-  assert.equal(s.setVersion, 'core-v7'); assert.equal(s.packVersion, 'packs-v2');
+  assert.equal(s.setVersion, 'core-v7'); assert.equal(s.packVersion, 'packs-v3');
 });
 
 test('global gifts appear in the Ember Duel inbox and claiming is idempotent', async () => {
@@ -115,9 +115,9 @@ test('packs and upgrades through the service are idempotent and logged', async (
   await service.onboard(user, op());
   const buy = op();
   const b = await service.buyPacks(user, buy, 'ember', 1);
-  assert.equal(b.player.ember, 300 - 130); assert.deepEqual(plain(b.player.packs), { core: 2, ember: 1 });
+  assert.equal(b.player.ember, 300 - 230); assert.deepEqual(plain(b.player.packs), { core: 2, ember: 1 });
   const buyReplay = await service.buyPacks(user, buy, 'ember', 1);
-  assert.deepEqual(plain(buyReplay.result), plain(b.result)); assert.equal(buyReplay.player.ember, 170, 'replay charges nothing');
+  assert.deepEqual(plain(buyReplay.result), plain(b.result)); assert.equal(buyReplay.player.ember, 70, 'replay charges nothing');
   await assert.rejects(service.buyPacks(user, op(), 'core', 10), code('CARD_INSUFFICIENT_EMBER'));
   const open = op();
   const r = await service.openPack(user, open, 'ember');
@@ -351,7 +351,7 @@ test('purchase-open batch is atomic, replayable, and keeps legacy gifts', async 
   const operation = op(), revision = get().revision;
   const result = await service.purchaseAndOpen(user, operation, 'core', 10);
   assert.equal(result.result.cards.length, 50);
-  assert.equal(result.player.ember, 1050);
+  assert.equal(result.player.ember, 2000 - 1950);
   assert.equal(result.player.packs.core, 2);
   assert.equal(result.player.stats.packsOpened, 10);
   assert.equal(get().revision, revision + 1);

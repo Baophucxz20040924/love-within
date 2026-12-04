@@ -135,7 +135,7 @@ function Onboarding({ catalog, onDone }: { catalog: Catalog; onDone: () => void 
       <p>Thu thập lá bài, dựng bộ 20 lá rồi đấu theo lượt với AI. Thắng để nhận Ember, mua pack, nâng cấp lá bài. Không có nạp tiền.</p>
       <ol className="cards-howto">
         <li><span className="cards-howto__n">1</span><strong>Đấu theo đội hình</strong>Hạ tướng địch từ {catalog.rules.heroHp} máu về 0. Hàng thủ bảo vệ hàng công và tướng. Sinh vật có Xông được đánh thẳng tướng ngay lượt vào sân, còn Lao đánh được cả hai hàng và đánh thẳng tướng khi hàng thủ trống.</li>
-        <li><span className="cards-howto__n">2</span><strong>Nhận Ember</strong>Thắng, điểm danh và nhiệm vụ ngày đều cho {EMBER}. Từ {Math.min(...catalog.packs.map(x => x.price))} {EMBER} một pack 5 lá, có pack riêng cho từng phe.</li>
+        <li><span className="cards-howto__n">2</span><strong>Nhận Ember</strong>Thắng, điểm danh và nhiệm vụ ngày đều cho {EMBER}. Từ {Math.min(...catalog.packs.map(x => x.price))} {EMBER} một pack 5 lá, có pack riêng cho từng phe và pack chỉ gồm phép, bẫy.</li>
         <li><span className="cards-howto__n">3</span><strong>Ép thẻ kiểu FIFA</strong>Ghép thẻ chính với 1 thẻ +0 cùng tên để lên 1 cấp, tới +{catalog.rules.maxLevel}. Lá càng hiếm, mỗi cấp càng mạnh thêm. Hụt thì mất thẻ +0 và thẻ chính có thể rớt cấp; tỉ lệ không công khai.</li>
       </ol>
       <div className="cards-onboard__gift">
