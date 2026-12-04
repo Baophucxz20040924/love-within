@@ -238,10 +238,15 @@ test('Vua Hem stays immune while stealthed and hides from selected enemy targets
   const legal = legalMoves(state, 'ai');
   const index = state.ai.hand.findIndex(card => card.cardId === 'c004');
   assert(!legal.targets[index].includes(`m:${king.iid}`));
+  addCard(state, 'ai', 'c032');
+  const destroyIndex = state.ai.hand.findIndex(card => card.cardId === 'c032');
+  assert.equal(legalMoves(state, 'ai').playable.includes(destroyIndex), false, 'destroy spells cannot select Vua Hem');
   assert.equal(state.player.board.some(minion => minion.iid === king.iid), true);
   assert.equal(cardDef('c107').onTurnEnd, undefined);
   play(state, 'c024');
   assert.equal(king.health, 1, 'area damage cannot hurt Vua Hem while stealthed');
+  play(state, 'c068');
+  assert.equal(king.health, 1, 'split damage cannot target Vua Hem while stealthed');
   end(state);
   end(state);
   play(state, 'c045');
@@ -251,6 +256,16 @@ test('Vua Hem stays immune while stealthed and hides from selected enemy targets
   play(state, 'c109');
   end(state);
   assert.equal(king.health, 1, 'random dragon damage cannot hurt Vua Hem while stealthed');
+
+  const effects = match();
+  const protectedKing = play(effects, 'c107');
+  end(effects);
+  play(effects, 'c104');
+  assert.equal(protectedKing.stealth, true, 'mass silence cannot remove Vua Hem stealth');
+  end(effects);
+  end(effects);
+  play(effects, 'c110');
+  assert.equal(effects.player.board.some(minion => minion.cardId === 'c107'), true, 'mass transform cannot replace Vua Hem');
 });
 
 test('c048 buffs the other allies on entry and all allies at the end of each owning turn', () => {

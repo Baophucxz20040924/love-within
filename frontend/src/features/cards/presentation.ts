@@ -11,7 +11,7 @@ export const KEYWORD_HELP: Partial<Record<Keyword, string>> = {
   lifesteal: 'Hồi cho tướng của bạn 70% sát thương thực tế từ đòn đánh, làm tròn xuống.',
   shield: 'Chặn toàn bộ sát thương của một lần bị đánh, trúng phép hoặc trúng Độc, rồi mất Khiên. Không chặn Tiêu diệt, Biến hình hay Đóng băng.',
   poison: 'Đòn đánh hoặc phản công gây sát thương mà mục tiêu chưa chết sẽ đặt 1 cộng dồn Độc lên mục tiêu. Mỗi cộng dồn gây 5 sát thương đầu lượt của bên nhiễm. Độc do sinh vật gây ra mất khi sinh vật đó rời sân.',
-  stealth: 'Địch không thể chọn sinh vật này làm mục tiêu tấn công hay mục tiêu phép. Hiệu ứng diện rộng và ngẫu nhiên vẫn trúng, trừ Vua Hẻm Không Tên khi đang Ẩn thân. Thông thường, Ẩn thân mất sau khi tấn công.',
+  stealth: 'Địch không thể chọn sinh vật này làm mục tiêu tấn công hay mục tiêu phép. Hiệu ứng diện rộng và ngẫu nhiên vẫn trúng, trừ Vua Hẻm Không Tên khi đang Ẩn thân. Vua Hẻm cũng miễn tác động từ lá bài đối thủ khi đang Ẩn thân. Thông thường, Ẩn thân mất sau khi tấn công.',
   windfury: 'Có thể tấn công hai lần mỗi lượt.',
   spellPower: 'Mỗi sinh vật có Phép mạnh trên sân của bạn cộng +10 sát thương cho các lá Phép gây sát thương mà bạn dùng. Không áp dụng cho Bẫy và hiệu ứng của sinh vật.',
 };

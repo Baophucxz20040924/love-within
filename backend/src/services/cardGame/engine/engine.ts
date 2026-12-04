@@ -48,6 +48,11 @@ function findMinion(state: MatchState, iid: number): { minion: Minion; side: Sid
   }
   return null;
 }
+function protectedFromCardEffect(state: MatchState, source: Side, target: TargetRef): boolean {
+  if (target.kind !== 'minion') return false;
+  const found = findMinion(state, target.iid);
+  return Boolean(found && found.side !== source && found.minion.stealth && cardDef(found.minion.cardId).cardEffectImmuneWhileStealthed);
+}
 const cardRef = (side: Side, { cardId, iid }: CardInstance) => ({ side, cardId, iid });
 const sourceFor = (side: Side, card: CardInstance, via: LogSource['via']): LogSource => ({ ...cardRef(side, card), via });
 function targetFor(state: MatchState, ref: TargetRef): LogTarget | undefined {
@@ -328,7 +333,7 @@ function dealDamage(state: MatchState, source: Side, target: TargetRef, amount: 
   const found = target.kind === 'minion' ? findMinion(state, target.iid) : null;
   const owner = target.kind === 'hero' ? target.side : found?.side;
   if (!owner) return 0;
-  if (found && found.minion.stealth && cardDef(found.minion.cardId).immuneWhileStealthed) return 0;
+  if (found && found.minion.stealth && cardDef(found.minion.cardId).cardEffectImmuneWhileStealthed) return 0;
   const name = found ? cardDef(found.minion.cardId).name : heroTitle(state, owner);
   const remainingHp = found ? found.minion.health : state[owner].hp;
   const dealt = Math.min(amount, remainingHp);
@@ -446,14 +451,15 @@ function hasPermanentStealth(minion: Minion): boolean {
 }
 
 function resolveTargets(state: MatchState, side: Side, target: Target, ctx: EffectContext): TargetRef[] {
-  const refs = (minions: Minion[]) => minions.filter(m => m.health > 0).map(m => ({ kind: 'minion', iid: m.iid }) as TargetRef);
+  const allow = (targets: TargetRef[]) => targets.filter(targetRef => !protectedFromCardEffect(state, side, targetRef));
+  const refs = (minions: Minion[]) => allow(minions.filter(m => m.health > 0).map(m => ({ kind: 'minion', iid: m.iid }) as TargetRef));
   switch (target) {
-    case 'self': return ctx.self ? refs([ctx.self]) : [];
+    case 'self': return ctx.self ? allow([{ kind: 'minion', iid: ctx.self.iid }]) : [];
     case 'enemyHero': return [{ kind: 'hero', side: other(side) }];
     case 'friendlyHero': return [{ kind: 'hero', side }];
-    case 'chosenMinion': case 'chosenEnemyMinion': case 'chosenFriendlyMinion': case 'chosenAny': return ctx.chosen ? [ctx.chosen] : [];
-    case 'trigger': return ctx.trigger && (ctx.trigger.kind === 'hero' || findMinion(state, ctx.trigger.iid)) ? [ctx.trigger] : [];
-    case 'randomEnemyMinion': { const m = pick(state, state[other(side)].board.filter(x => x.health > 0)); return m ? refs([m]) : []; }
+    case 'chosenMinion': case 'chosenEnemyMinion': case 'chosenFriendlyMinion': case 'chosenAny': return ctx.chosen ? allow([ctx.chosen]) : [];
+    case 'trigger': return ctx.trigger && (ctx.trigger.kind === 'hero' || findMinion(state, ctx.trigger.iid)) ? allow([ctx.trigger]) : [];
+    case 'randomEnemyMinion': { const m = pick(state, state[other(side)].board.filter(x => x.health > 0 && !protectedFromCardEffect(state, side, { kind: 'minion', iid: x.iid }))); return m ? refs([m]) : []; }
     case 'randomFriendlyOther': { const m = pick(state, state[side].board.filter(x => x.health > 0 && x.iid !== ctx.self?.iid)); return m ? refs([m]) : []; }
     case 'allEnemyMinions': return refs([...state[other(side)].board]);
     case 'allFriendlyMinions': return refs([...state[side].board]);
@@ -498,7 +504,7 @@ function runEffects(state: MatchState, side: Side, effects: Effect[] | undefined
         const bolts = Math.max(1, Math.floor(total / STAT_SCALE));
         for (let i = 0; i < bolts; i++) {
           const enemy = other(side);
-          const candidates: TargetRef[] = [{ kind: 'hero', side: enemy }, ...state[enemy].board.filter(m => m.health > 0).map(m => ({ kind: 'minion', iid: m.iid }) as TargetRef)];
+          const candidates: TargetRef[] = [{ kind: 'hero', side: enemy }, ...state[enemy].board.filter(m => m.health > 0 && !protectedFromCardEffect(state, side, { kind: 'minion', iid: m.iid })).map(m => ({ kind: 'minion', iid: m.iid }) as TargetRef)];
           const ref = pick(state, candidates);
           const amount = i === bolts - 1 ? total - STAT_SCALE * (bolts - 1) : STAT_SCALE;
           if (ref) dealDamage(state, side, ref, amount);
@@ -507,7 +513,7 @@ function runEffects(state: MatchState, side: Side, effects: Effect[] | undefined
       }
       case 'splitDamage': {
         const enemy = other(side);
-        const minions = minionsInFormationOrder(state[enemy]);
+        const minions = minionsInFormationOrder(state[enemy]).filter(m => !protectedFromCardEffect(state, side, { kind: 'minion', iid: m.iid }));
         const targets: TargetRef[] = [...minions.map((m): TargetRef => ({ kind: 'minion', iid: m.iid })), { kind: 'hero', side: enemy }];
         const total = effect.n + ctx.bonus + ctx.spellDamage;
         const share = Math.floor(total / targets.length), remainder = total % targets.length;

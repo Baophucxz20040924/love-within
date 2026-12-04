@@ -12,8 +12,9 @@ import type { CardDef, Rarity } from './cards.js';
  * creature that is not broken strikes back at the attacking creature instead of hurting the attacking hero.
  * v12: hands have no size limit and drawn cards are never burned.
  * v13: Vua Hẻm ignores all damage while its stealth is active.
+ * v14: Vua Hẻm ignores hostile card effects while its stealth is active.
  */
-export const RULE_VERSION = 13;
+export const RULE_VERSION = 14;
 /** Every attack/health/damage number is a multiple of this; upgrades add small flat amounts on top. */
 export const STAT_SCALE = 10;
 
