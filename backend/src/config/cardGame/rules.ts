@@ -13,8 +13,9 @@ import type { CardDef, Rarity } from './cards.js';
  * v12: hands have no size limit and drawn cards are never burned.
  * v13: Vua Hẻm ignores all damage while its stealth is active.
  * v14: Vua Hẻm ignores hostile card effects while its stealth is active.
+ * v15: Vua Hẻm cannot be silenced even if its stealth state is unavailable.
  */
-export const RULE_VERSION = 14;
+export const RULE_VERSION = 15;
 /** Every attack/health/damage number is a multiple of this; upgrades add small flat amounts on top. */
 export const STAT_SCALE = 10;
 

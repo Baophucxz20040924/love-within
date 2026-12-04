@@ -266,6 +266,16 @@ test('Vua Hem stays immune while stealthed and hides from selected enemy targets
   end(effects);
   play(effects, 'c110');
   assert.equal(effects.player.board.some(minion => minion.cardId === 'c107'), true, 'mass transform cannot replace Vua Hem');
+
+  const silence = match();
+  const silenceKing = play(silence, 'c107');
+  silenceKing.stealth = false;
+  end(silence);
+  addCard(silence, 'ai', 'c072');
+  const silenceIndex = silence.ai.hand.findIndex(card => card.cardId === 'c072');
+  apply(silence, 'ai', { type: 'play', handIndex: silenceIndex, targetId: `m:${silenceKing.iid}` });
+  assert.equal(silenceKing.silenced, false, 'Sương sớm cannot silence Vua Hem');
+  assert.equal(silenceKing.keywords.includes('stealth'), true, 'Vua Hem keeps its stealth keyword');
 });
 
 test('c048 buffs the other allies on entry and all allies at the end of each owning turn', () => {

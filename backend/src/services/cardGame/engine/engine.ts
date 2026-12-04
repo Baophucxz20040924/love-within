@@ -483,6 +483,7 @@ function grantKeyword(state: MatchState, m: Minion, keyword: Keyword): void {
   log(state, { t: 'grant', iids: [m.iid], keyword, text: `${cardDef(m.cardId).name} được ${KEYWORD_VI[keyword]}.` });
 }
 function silenceMinion(state: MatchState, m: Minion): void {
+  if (cardDef(m.cardId).silenceImmune) return;
   m.keywords = [];
   m.silenced = true;
   m.shield = false;

@@ -310,7 +310,7 @@ test('spell & trap pack: spells and traps from every faction, every rarity reach
 
 test('catalog exposes cards, odds and rules without server-only state', () => {
   const c = eco.catalog();
-  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v7'); assert.equal(c.packVersion, 'packs-v3'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 7); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.length); assert(c.trapTriggers.enemyAttack);
+  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v8'); assert.equal(c.packVersion, 'packs-v3'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 7); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.length); assert(c.trapTriggers.enemyAttack);
   assert.equal(c.upgradeSteps.length, rules.RULES.maxLevel);
   same(c.levelBonus, rules.LEVEL_BONUS);
   same(c.packs.map(pack => [pack.id, pack.price, pack.price10]), [['core', 200, 1950], ['spelltrap', 250, 2400], ['harbor', 230, 2200], ['alley', 230, 2200], ['lantern', 230, 2200], ['ember', 230, 2200], ['mist', 230, 2200]]);

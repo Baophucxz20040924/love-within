@@ -195,7 +195,7 @@ test('PvP expiry separates balance changes from timeouts and only closes older b
   await cardGamePvpRepository.expire([A], now, 0);
   const baselineTimeout = writes.find(({ update }) => Array.isArray(update));
   assert.deepEqual(baselineTimeout.filter.$and, [
-    { setVersion: 'core-v7' },
+    { setVersion: 'core-v8' },
     { $or: [{ balanceVersion: 0 }, { balanceVersion: { $exists: false } }] },
   ]);
   assert.equal(writes.some(({ update }) => update.$set?.['state.endReason'] === 'balanceChanged'), true, 'set mismatch remains fenced even at baseline balance');

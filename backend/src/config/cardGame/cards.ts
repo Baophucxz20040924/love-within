@@ -1,10 +1,10 @@
 /**
- * Ember Duel card set `core-v7`: 122 collectible cards + tokens across five themes.
+ * Ember Duel card set `core-v8`: 122 collectible cards + tokens across five themes.
  * Static, versioned content: never change or remove an `id` once released; compiled card changes bump SET_VERSION so
  * clients refresh their cached catalog. Pack odds use their own version because they must not reset card balance history.
  * `art` is the file name of an icon in frontend/public/card-art (game-icons.net, CC BY 3.0 - see CREDITS.md there).
  */
-export const SET_VERSION = 'core-v7';
+export const SET_VERSION = 'core-v8';
 /** Set in use before balance snapshots were stamped on matches. */
 export const LEGACY_BALANCE_SET_VERSION: string = 'core-v6';
 
@@ -71,6 +71,8 @@ export interface CardDef {
   permanentStealth?: boolean;
   /** This minion ignores hostile card effects while its stealth is active. */
   cardEffectImmuneWhileStealthed?: boolean;
+  /** This minion cannot be silenced. */
+  silenceImmune?: boolean;
   /** Trap cards: the event that fires it. */
   trigger?: TrapTrigger;
   /** Chosen-target cards: restricts the choice. Traps: the triggering minion must pass it or the trap stays set. */
@@ -93,7 +95,7 @@ export const MAX_COPIES_IN_DECK: Record<Rarity, number> = { common: 2, rare: 2, 
 /** Cards of a rarity a deck may hold in total (owner, đợt 6). Matches the strongest Hard AI decks (3 epic + 2 legendary). */
 export const MAX_RARITY_IN_DECK: Partial<Record<Rarity, number>> = { epic: 4, legendary: 2 };
 
-type Extra = Partial<Pick<CardDef, 'keywords' | 'effects' | 'onDeath' | 'onTurnEnd' | 'onTurnStart' | 'permanentStealth' | 'cardEffectImmuneWhileStealthed' | 'targetFilter' | 'token'>>;
+type Extra = Partial<Pick<CardDef, 'keywords' | 'effects' | 'onDeath' | 'onTurnEnd' | 'onTurnStart' | 'permanentStealth' | 'cardEffectImmuneWhileStealthed' | 'silenceImmune' | 'targetFilter' | 'token'>>;
 const trap = (id: string, theme: Theme, name: string, rarity: Rarity, cost: number, art: string, trigger: TrapTrigger, text: string, effects: Effect[], extra: Extra = {}): CardDef =>
   ({ id, set: SET_VERSION, name, theme, type: 'trap', rarity, cost, art, text, trigger, effects, ...extra });
 const minion = (id: string, theme: Theme, name: string, rarity: Rarity, cost: number, attack: number, health: number, art: string, text: string, extra: Extra = {}): CardDef =>
@@ -230,7 +232,7 @@ export const CARDS: CardDef[] = [
   spell('c047', 'lantern', 'Nhịp tim thứ tư', 'legendary', 4, 'heart-beats', 'Gây 36 sát thương lên tướng địch. Hồi 36 máu cho tướng của bạn. Rút 1 lá.', [{ k: 'damage', target: 'enemyHero', n: 36 }, { k: 'heal', target: 'friendlyHero', n: 36 }, { k: 'draw', n: 1 }]),
   minion('c048', 'ember', 'Người giữ lửa', 'legendary', 10, 37, 80, 'fire-bowl', 'Khi vào sân: các sinh vật khác của bạn được +23/+22. Cuối mỗi lượt của bạn: tất cả sinh vật của bạn được +8/+7.', { effects: [{ k: 'buff', target: 'allFriendlyOthers', attack: 23, health: 22 }], onTurnEnd: [{ k: 'buff', target: 'allFriendlyMinions', attack: 8, health: 7 }] }),
   minion('c106', 'harbor', 'Thuyền ma Vô Định', 'legendary', 8, 45, 78, 'ship-wreck', 'Hút máu. Cuối lượt của bạn: hồi 34 máu cho tướng của bạn.', { keywords: ['lifesteal'], onTurnEnd: [{ k: 'heal', target: 'friendlyHero', n: 34 }] }),
-  minion('c107', 'alley', 'Vua Hẻm Không Tên', 'legendary', 8, 35, 1, 'cowled', 'Ẩn thân. Giữ Ẩn thân khi tấn công. Không bị lá bài đối thủ tác động khi đang Ẩn thân.', { keywords: ['stealth'], permanentStealth: true, cardEffectImmuneWhileStealthed: true }),
+  minion('c107', 'alley', 'Vua Hẻm Không Tên', 'legendary', 8, 35, 1, 'cowled', 'Ẩn thân. Giữ Ẩn thân khi tấn công. Không bị lá bài đối thủ tác động khi đang Ẩn thân. Không thể bị Im lặng.', { keywords: ['stealth'], permanentStealth: true, cardEffectImmuneWhileStealthed: true, silenceImmune: true }),
   minion('c108', 'lantern', 'Tổ sư Đèn Lồng', 'legendary', 9, 45, 76, 'lotus-flower', 'Cuối lượt của bạn: các sinh vật khác của bạn được +13/+11.', { keywords: [], onTurnEnd: [{ k: 'buff', target: 'allFriendlyOthers', attack: 13, health: 11 }] }),
   minion('c109', 'ember', 'Hỏa Long Than Hồng', 'legendary', 7, 45, 53, 'dragon-breath', 'Phép mạnh. Cuối lượt của bạn: gây 17 sát thương chia ngẫu nhiên cho kẻ địch.', { keywords: ['spellPower'], onTurnEnd: [{ k: 'randomDamage', n: 17 }] }),
   minion('c110', 'mist', 'Bà Chúa Sương', 'legendary', 10, 52, 55, 'moon', 'Khi vào sân: biến tất cả sinh vật địch thành Cóc 10/10.', { effects: [{ k: 'transform', target: 'allEnemyMinions', cardId: 't005' }] }),
