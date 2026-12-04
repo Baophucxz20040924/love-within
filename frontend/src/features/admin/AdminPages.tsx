@@ -391,13 +391,19 @@ export function AdminCardBalancePage({ request }: { request: AdminRequest }) {
 export function AdminNoticePage({ request }: { request: AdminRequest }) {
   const [data, setData] = useState<AdminNoticeList | null>(null);
   const [packId, setPackId] = useState('core');
+  const [cards, setCards] = useState<CardBalanceRow[]>([]);
+  const [cardSearch, setCardSearch] = useState('');
+  const [cardId, setCardId] = useState('');
+  const [recipientEmail, setRecipientEmail] = useState('');
+  const [cardQuantity, setCardQuantity] = useState('1');
+  const [cardLevel, setCardLevel] = useState('');
   const [packCount, setPackCount] = useState('1');
   const [giftTitle, setGiftTitle] = useState('Quà Ember Duel');
   const [giftBody, setGiftBody] = useState('Bạn được tặng pack từ đội ngũ Ember Duel.');
   const [announcementTitle, setAnnouncementTitle] = useState('Cập nhật Ember Duel');
   const [announcementBody, setAnnouncementBody] = useState('');
   const [banner, setBanner] = useState(true);
-  const [busy, setBusy] = useState<'load' | 'gift' | 'announcement' | 'delete' | null>('load');
+  const [busy, setBusy] = useState<'load' | 'gift' | 'card-gift' | 'announcement' | 'delete' | null>('load');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const capture = usePageLifetime();
@@ -407,6 +413,7 @@ export function AdminNoticePage({ request }: { request: AdminRequest }) {
     try {
       const path = before ? `/cards/notices?before=${encodeURIComponent(before)}` : '/cards/notices';
       const next = await request<AdminNoticeList>(path);
+      if (!before) { try { const balance = await request<CardBalanceResult>('/cards/balance'); if (current()) { setCards(balance.cards); setCardId(selected => selected || balance.cards[0]?.id || ''); } } catch { /* Card list may be unavailable while gifting is disabled. */ } }
       if (!current()) return;
       setData(previous => before && previous ? { ...next, notices: [...previous.notices, ...next.notices] } : next);
       setPackId(selected => next.packs.some(pack => pack.id === selected) ? selected : (next.packs[0]?.id ?? 'core'));
@@ -421,6 +428,19 @@ export function AdminNoticePage({ request }: { request: AdminRequest }) {
     const current = capture(); setBusy('gift'); setError(null); setFeedback(null);
     try { await request('/cards/notices/gift', { packId, packCount: Number(packCount), title: giftTitle, body: giftBody }); if (current()) { setFeedback('Đã tạo quà pack cho toàn server.'); await load(); } }
     catch (cause) { if (current() && !aborted(cause)) setError(adminErrorMessage(cause)); }
+    finally { if (current()) setBusy(null); }
+  }
+
+  async function submitCardGift(event: FormEvent) {
+    event.preventDefault(); if (busy || !recipientEmail.trim() || !cardId) return;
+    const current = capture(); setBusy('card-gift'); setError(null); setFeedback(null);
+    try {
+      const body: { email: string; cardId: string; count: number; level: number; operationId: string } = {
+        email: recipientEmail.trim(), cardId, count: Number(cardQuantity), level: cardLevel.trim() ? Number(cardLevel) : 0, operationId: crypto.randomUUID(),
+      };
+      await request('/cards/gift', body);
+      if (current()) { setFeedback(`Đã tặng ${body.count} lá bài cho ${body.email}.`); setRecipientEmail(''); }
+    } catch (cause) { if (current() && !aborted(cause)) setError(adminErrorMessage(cause)); }
     finally { if (current()) setBusy(null); }
   }
 
@@ -453,6 +473,15 @@ export function AdminNoticePage({ request }: { request: AdminRequest }) {
     }
   }
 
+  function changeCardSearch(value: string) {
+    setCardSearch(value);
+    const normalized = value.toLowerCase();
+    const first = cards.find(card => !card.token && `${card.id} ${card.name}`.toLowerCase().includes(normalized));
+    setCardId(current => first ? (cards.some(card => card.id === current && !card.token && `${card.id} ${card.name}`.toLowerCase().includes(normalized)) ? current : first.id) : '');
+  }
+
+  const giftCards = cards.filter(card => !card.token && `${card.id} ${card.name}`.toLowerCase().includes(cardSearch.toLowerCase()));
+
   return <section className="admin-notices">
     <div className="admin-balance__heading"><div><p className="text-sm text-muted">Ember Duel</p><h2>Tặng quà & thông báo</h2></div><button className="btn btn-outline" type="button" onClick={() => void load()} disabled={!!busy}>Tải lại</button></div>
     <p className="text-muted">Mỗi thông báo áp dụng cho toàn bộ người chơi. Pack chỉ cộng vào kho sau khi người chơi bấm nhận trong chuông.</p>
@@ -466,6 +495,15 @@ export function AdminNoticePage({ request }: { request: AdminRequest }) {
         <label className="field"><span className="field__label">Tiêu đề</span><input className="input" maxLength={120} value={giftTitle} disabled={!!busy} onChange={event => setGiftTitle(event.target.value)} /></label>
         <label className="field"><span className="field__label">Nội dung</span><textarea className="input" maxLength={500} rows={3} value={giftBody} disabled={!!busy} onChange={event => setGiftBody(event.target.value)} /></label>
         <button className="btn btn-primary" disabled={busy !== null}>{busy === 'gift' ? 'Đang tạo…' : 'Tặng pack cho mọi người'}</button>
+      </form>
+      <form className="card admin-card form" onSubmit={submitCardGift}>
+        <h3>Tặng lá bài cho tài khoản</h3>
+        <label className="field"><span className="field__label">Email người nhận</span><input className="input" type="email" required value={recipientEmail} disabled={!!busy} onChange={event => setRecipientEmail(event.target.value)} /></label>
+        <label className="field"><span className="field__label">Tìm lá bài</span><input className="input" type="search" value={cardSearch} disabled={!!busy} onChange={event => changeCardSearch(event.target.value)} /></label>
+        <label className="field"><span className="field__label">Lá bài</span><select className="input" required value={cardId} disabled={!!busy || giftCards.length === 0} onChange={event => setCardId(event.target.value)}>{giftCards.map(card => <option key={card.id} value={card.id}>{card.name} ({card.id})</option>)}</select></label>
+        <label className="field"><span className="field__label">Số lượng</span><input className="input" type="number" min="1" max="100" step="1" required value={cardQuantity} disabled={!!busy} onChange={event => setCardQuantity(event.target.value)} /></label>
+        <label className="field"><span className="field__label">Cấp độ (tùy chọn)</span><input className="input" type="number" min="0" max="10" step="1" value={cardLevel} disabled={!!busy} onChange={event => setCardLevel(event.target.value)} /></label>
+        <button className="btn btn-primary" disabled={busy !== null || !cardId || giftCards.length === 0}>{busy === 'card-gift' ? 'Đang tặng…' : 'Tặng lá bài'}</button>
       </form>
       <form className="card admin-card form" onSubmit={submitAnnouncement}>
         <h3>Thông báo toàn server</h3>

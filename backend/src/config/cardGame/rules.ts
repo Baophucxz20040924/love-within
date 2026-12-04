@@ -14,8 +14,11 @@ import type { CardDef, Rarity } from './cards.js';
  * v13: Vua Hẻm ignores all damage while its stealth is active.
  * v14: Vua Hẻm ignores hostile card effects while its stealth is active.
  * v15: Vua Hẻm cannot be silenced even if its stealth state is unavailable.
+ * v16: legendary minions gain +10/+10 per upgrade level and epic minions gain +5/+5 per level.
+ * v17: cards can be upgraded through +10, with cost reductions at +5 and +10.
+ * v18: cost reductions apply at +5, +8 and +10 for a total of three mana.
  */
-export const RULE_VERSION = 15;
+export const RULE_VERSION = 18;
 /** Every attack/health/damage number is a multiple of this; upgrades add small flat amounts on top. */
 export const STAT_SCALE = 10;
 
@@ -38,7 +41,7 @@ export const RULES = {
   turnsPerSide: 30,
   /** A match with no action for this long ends as `expired` (no reward). */
   idleTimeoutMs: 30 * 60_000,
-  maxLevel: 8,
+  maxLevel: 10,
 } as const;
 
 /** Highest bonus awarded from mana held before the new turn starts. */
@@ -56,25 +59,25 @@ export const DIFFICULTY_INFO: Record<Difficulty, { label: string; description: s
 };
 
 /**
- * Upgrade gains are explicit per-level deltas. Levels +1 through +6 retain the established progression. The two
- * highest-risk attempts, +6 -> +7 and +7 -> +8, grant a larger rarity-scaled delta. Mirrored in
+ * Upgrade gains are explicit per-level deltas. Legendary minions gain +10/+10 per level and epic minions gain
+ * +5/+5 per level. Mirrored in
  * frontend/src/features/cards/presentation.ts (LEVEL_BONUS). The client compares its copy with `catalog.levelBonus`.
  */
 export const LEVEL_BONUS = {
-  /** Minions: attack / health deltas for levels +1 through +8. */
+  /** Minions: attack / health deltas for levels +1 through +10. */
   minion: {
-    common: { attack: [1, 1, 1, 1, 1, 1, 4, 4], health: [2, 2, 2, 2, 2, 2, 6, 6] },
-    rare: { attack: [2, 2, 2, 2, 2, 2, 6, 6], health: [3, 3, 3, 3, 3, 3, 8, 8] },
-    epic: { attack: [3, 3, 3, 3, 3, 3, 8, 8], health: [4, 4, 4, 4, 4, 4, 10, 10] },
-    legendary: { attack: [4, 4, 4, 4, 4, 4, 10, 10], health: [5, 5, 5, 5, 5, 5, 12, 12] },
+    common: { attack: [1, 1, 1, 1, 1, 1, 4, 4, 4, 4], health: [2, 2, 2, 2, 2, 2, 6, 6, 6, 6] },
+    rare: { attack: [2, 2, 2, 2, 2, 2, 6, 6, 6, 6], health: [3, 3, 3, 3, 3, 3, 8, 8, 8, 8] },
+    epic: { attack: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5], health: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5] },
+    legendary: { attack: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10], health: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10] },
   },
   /**
    * Spells and traps with numbers (damage, heal, buff or debuff, random damage): added to every number per level.
-   * These follow the minion health deltas of the same rarity, so removal keeps pace with upgraded bodies.
+   * These remain separate from minion stat gains so card upgrades can be balanced independently.
    */
-  spell: { common: [2, 2, 2, 2, 2, 2, 6, 6], rare: [3, 3, 3, 3, 3, 3, 8, 8], epic: [4, 4, 4, 4, 4, 4, 10, 10], legendary: [5, 5, 5, 5, 5, 5, 12, 12] },
-  /** Spells and traps without numbers (freeze, silence, destroy, transform, summon, draw, shield…): mana -1 at +5, never below 0. */
-  cheaperAt: [5],
+  spell: { common: [2, 2, 2, 2, 2, 2, 6, 6, 6, 6], rare: [3, 3, 3, 3, 3, 3, 8, 8, 8, 8], epic: [4, 4, 4, 4, 4, 4, 10, 10, 10, 10], legendary: [5, 5, 5, 5, 5, 5, 12, 12, 12, 12] },
+  /** Spells and traps without numbers (freeze, silence, destroy, transform, summon, draw, shield…): mana -1 at +5, +8 and +10, never below 0. */
+  cheaperAt: [5, 8, 10],
 } as const satisfies { minion: Record<Rarity, { attack: readonly number[]; health: readonly number[] }>; spell: Record<Rarity, readonly number[]>; cheaperAt: readonly number[] };
 
 const clampLevel = (level: number) => Math.max(0, Math.min(RULES.maxLevel, Math.floor(level)));

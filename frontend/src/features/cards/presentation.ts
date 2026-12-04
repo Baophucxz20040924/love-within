@@ -65,19 +65,19 @@ export function hasNoAbility(def: CardDef): boolean {
 }
 
 /**
- * Mirrors backend config/cardGame/rules.ts. Levels +7 and +8 have larger rarity-scaled gains. Spells and traps with
- * scalable effects follow the health gain table. Other spells and traps get cheaper at +5.
+ * Mirrors backend config/cardGame/rules.ts. Legendary minions gain +10/+10 per level and epic minions gain
+ * +5/+5 per level. Other spells and traps keep their own upgrade tables and get cheaper at +5, +8 and +10 when appropriate.
  */
-export const MAX_LEVEL = 8;
+export const MAX_LEVEL = 10;
 export const LEVEL_BONUS: LevelBonus = {
   minion: {
-    common: { attack: [1, 1, 1, 1, 1, 1, 4, 4], health: [2, 2, 2, 2, 2, 2, 6, 6] },
-    rare: { attack: [2, 2, 2, 2, 2, 2, 6, 6], health: [3, 3, 3, 3, 3, 3, 8, 8] },
-    epic: { attack: [3, 3, 3, 3, 3, 3, 8, 8], health: [4, 4, 4, 4, 4, 4, 10, 10] },
-    legendary: { attack: [4, 4, 4, 4, 4, 4, 10, 10], health: [5, 5, 5, 5, 5, 5, 12, 12] },
+    common: { attack: [1, 1, 1, 1, 1, 1, 4, 4, 4, 4], health: [2, 2, 2, 2, 2, 2, 6, 6, 6, 6] },
+    rare: { attack: [2, 2, 2, 2, 2, 2, 6, 6, 6, 6], health: [3, 3, 3, 3, 3, 3, 8, 8, 8, 8] },
+    epic: { attack: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5], health: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5] },
+    legendary: { attack: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10], health: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10] },
   },
-  spell: { common: [2, 2, 2, 2, 2, 2, 6, 6], rare: [3, 3, 3, 3, 3, 3, 8, 8], epic: [4, 4, 4, 4, 4, 4, 10, 10], legendary: [5, 5, 5, 5, 5, 5, 12, 12] },
-  cheaperAt: [5],
+  spell: { common: [2, 2, 2, 2, 2, 2, 6, 6, 6, 6], rare: [3, 3, 3, 3, 3, 3, 8, 8, 8, 8], epic: [4, 4, 4, 4, 4, 4, 10, 10, 10, 10], legendary: [5, 5, 5, 5, 5, 5, 12, 12, 12, 12] },
+  cheaperAt: [5, 8, 10],
 };
 const clampLevel = (level: number) => Math.max(0, Math.min(MAX_LEVEL, Math.floor(level)));
 function cumulative(level: number, gains: readonly number[]): number {
@@ -123,11 +123,12 @@ export function levelPerk(def: CardDef): string {
     const per = LEVEL_BONUS.minion[def.rarity];
     const early = `+${per.attack[0]} công / +${per.health[0]} máu`;
     const late = `+${per.attack[6]} công / +${per.health[6]} máu`;
-    return `Cấp +1–+6: ${early} mỗi cấp · Cấp +7–+8: ${late} mỗi cấp`;
+    if (early === late) return `Cấp +1–+10: ${early} mỗi cấp`;
+    return `Cấp +1–+6: ${early} mỗi cấp · Cấp +7–+10: ${late} mỗi cấp`;
   }
   if (kind === 'numbers') {
     const per = LEVEL_BONUS.spell[def.rarity];
-    return `Cấp +1–+6: +${per[0]} · Cấp +7–+8: +${per[6]} vào ${boostedNumbers(def)}`;
+    return `Cấp +1–+6: +${per[0]} · Cấp +7–+10: +${per[6]} vào ${boostedNumbers(def)}`;
   }
   return `Rẻ hơn 1 mana ở ${LEVEL_BONUS.cheaperAt.map(plusLevel).join(' và ')}`;
 }

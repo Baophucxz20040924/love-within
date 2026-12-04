@@ -1,6 +1,6 @@
 import { Schema, model, type Types } from 'mongoose';
 
-export type CardLogKind = 'onboard' | 'pack' | 'upgrade' | 'matchEnd' | 'ember';
+export type CardLogKind = 'onboard' | 'pack' | 'upgrade' | 'matchEnd' | 'ember' | 'adminGift';
 /** Append-only audit trail for everything that changes Ember or the collection. Kept 180 days. */
 export interface CardLog {
   userId: Types.ObjectId;

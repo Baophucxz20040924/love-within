@@ -225,16 +225,16 @@ try {
   await page.getByRole('link', { name: 'Rời' }).click();
   await page.goto(`${UI}/friends/cards/upgrade`); await page.locator('.merge-bench').waitFor();
 
-  // Merge bench ("ép thẻ"): main card + one +0 copy of the same card; the ladder lists +0…+8 for that card; no odds anywhere.
+  // Merge bench ("ép thẻ"): main card + one +0 copy of the same card; the ladder lists +0…+10 for that card; no odds anywhere.
   await page.goto(`${UI}/friends/cards/upgrade`);
   await page.locator('.merge-bench').waitFor();
   await page.locator('.upgrade-table tbody tr').first().waitFor();
   const rows = page.locator('.upgrade-table tbody tr');
-  assert.equal(await rows.count(), 9, 'ladder rows +0…+8');
+  assert.equal(await rows.count(), 11, 'ladder rows +0…+10');
   assert.match(await rows.first().innerText(), /\+0[\s\S]*Giữ \+0/);
   assert.match(await rows.nth(1).innerText(), /\+1[\s\S]*Rớt về \+0/);
   assert.match(await rows.nth(7).innerText(), /\+7[\s\S]*Giữ \+7 hoặc rớt về \+0…\+6/);
-  assert.match(await rows.last().innerText(), /\+8[\s\S]*Tối đa/);
+  assert.match(await rows.last().innerText(), /\+10[\s\S]*Tối đa/);
   for (const sel of ['.merge-bench', '.upgrade-table', '.upgrade-picker']) assert.doesNotMatch(await page.locator(sel).innerText(), /\d\s?%/, `no odds in ${sel}`);
   await shot('09-upgrade');
   const go = page.locator('.merge-go');
@@ -243,14 +243,29 @@ try {
   if (await go.count()) {
     const mainLevel = Number((await mainCaption()).match(/\+(\d)/)[1]);
     await go.click();
-    await page.locator('.merge-result-panel').waitFor({ timeout: 15_000 });
-    const text = await page.locator('.merge-result-panel').innerText();
+    await page.locator('.upgrade-ritual').waitFor({ timeout: 15_000 });
+    assert.equal(await page.locator('.ritual-card').count(), 2, 'ritual starts with only the two cards');
+    assert.equal(await page.locator('.ritual-commit').count(), 1, 'ritual exposes the commit action before merging');
+    assert.equal(await page.locator('.ritual-status[role="status"]').count(), 0, 'ritual has no progress status before committing');
+    await page.locator('.ritual-commit').click();
+    await page.locator('.upgrade-ritual.is-merging').waitFor({ timeout: 5_000 });
+    assert.equal(await page.locator('.upgrade-ritual[aria-busy="true"]').count(), 1, 'ritual marks itself busy while merging');
+    assert.equal(await page.locator('.ritual-status[role="status"]').count(), 1, 'ritual exposes merge progress status');
+    assert.match(await page.locator('.ritual-status[role="status"]').innerText(), /Đang cộng hưởng/);
+    assert.equal(await page.locator('.ritual-commit').count(), 0, 'commit action leaves the DOM while merging');
+    assert.equal(await page.locator('.ritual-back[disabled]').count(), 1, 'back navigation is disabled while merging');
+    await page.locator('.upgrade-ritual.is-done').waitFor({ timeout: 15_000 });
+    const text = await page.locator('.upgrade-ritual').innerText();
     assert.doesNotMatch(text, /\d\s?%/, 'the result never reveals the odds');
-    upgraded = /Thành công/.test(text);
-    if (upgraded) assert.match(text, new RegExp(`\\+${mainLevel} → \\+${mainLevel + 1}`)); else assert.match(text, /Hụt/);
+    assert.equal(await page.locator('.ritual-status[role="status"]').count(), 0, 'merge progress status clears after completion');
+    assert.equal(await page.locator('.ritual-reveal-tag').count(), 1, 'completion renders the upgrade celebration tag');
+    assert.equal(await page.locator('.ritual-reveal-tag').innerText(), 'UPGRADE COMPLETE');
+    assert.equal(await page.locator('.ritual-spark').count(), 1, 'completion renders the celebration spark');
+    assert.equal(await page.locator('.ritual-back').count(), 0, 'completion uses the scene itself for return');
+    upgraded = await page.locator('.ritual-card--merged').count() === 1;
     await shot('09b-upgrade-result');
-    await page.getByRole('button', { name: 'Tiếp tục' }).click();
-    await page.locator('.merge-result-panel').waitFor({ state: 'detached' });
+    await page.locator('.upgrade-ritual.is-done').click();
+    await page.locator('.merge-bench').waitFor();
     if (upgraded) assert.match(await mainCaption(), new RegExp(`\\+${mainLevel + 1}`), 'the bench follows the main card to its new level');
     await shot('09c-upgrade-after');
   }

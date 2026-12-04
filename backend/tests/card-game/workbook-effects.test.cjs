@@ -207,7 +207,7 @@ test('c118 is consumed without a grant even if no ally can receive a shield', ()
 });
 
 test('c117 respects the upgraded mana cost and copies the attacker', () => {
-  for (const [level, cost] of [[0, 5], [5, 4], [8, 4]]) {
+  for (const [level, cost] of [[0, 5], [5, 4], [7, 4], [8, 3], [10, 2]]) {
     const state = match();
     addCard(state, 'player', 'c117', level);
     state.player.mana = cost - 1;

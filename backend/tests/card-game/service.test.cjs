@@ -128,7 +128,7 @@ test('packs and upgrades through the service are idempotent and logged', async (
   assert.equal(replay.player.stats.packsOpened, 1);
   await assert.rejects(service.openPack(user, op(), 'ember'), code('CARD_NO_PACK'));
   await service.openPack(user, op(), 'core'); await service.openPack(user, op(), 'core');
-  const one = [1, 0, 0, 0, 0, 0, 0, 0, 0], two = [2, 0, 0, 0, 0, 0, 0, 0, 0];
+  const one = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], two = [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   assert.deepEqual(plain(get().packs), {});  set(p => { p.collection.c001 = { byLevel: [...one] }; }); // packs may have added copies: pin a single copy
   const quote = await service.upgradeQuote(user, 'c001');
   assert.equal(quote.chance, undefined, 'odds never leave the server'); assert.equal(quote.nextLevel, 1); assert.equal(quote.failFloor, 0); assert.equal(quote.materials, 0, 'one copy is the main card, nothing to eat');
@@ -312,8 +312,8 @@ test('v5 collection migration: an old shared level is kept on every copy, decks 
   await service.onboard(user, op());
   set(p => { p.ruleVersion = 4; p.collection.c001 = { copies: 3, level: 2, pity: 0 }; p.collection.c002 = { copies: 2, level: 0, pity: 0 }; });
   const s = await service.state(user);
-  assert.deepEqual(plain(s.collection.c001), { copies: 3, byLevel: [0, 0, 3, 0, 0, 0, 0, 0, 0] });
-  assert.deepEqual(plain(get().collection.c001), { byLevel: [0, 0, 3, 0, 0, 0, 0, 0, 0] }, 'stored in the new shape');
+  assert.deepEqual(plain(s.collection.c001), { copies: 3, byLevel: [0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0] });
+  assert.deepEqual(plain(get().collection.c001), { byLevel: [0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0] }, 'stored in the new shape');
   assert.equal(get().ruleVersion, s.ruleVersion);
   const start = await service.startMatch(user, op(), 'easy');
   const levels = [...start.player.match.player.hand, ...get().match.player.deck].filter(c => c.cardId === 'c001').map(c => c.level);

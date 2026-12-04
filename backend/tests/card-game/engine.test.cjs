@@ -129,15 +129,26 @@ test('level scaling: rarer cards gain more per level; spells with numbers grow e
   same(rules.minionBonus(0, 'common'), { attack: 0, health: 0 });
   same(rules.minionBonus(2, 'common'), { attack: 2, health: 4 });
   same(rules.minionBonus(2, 'rare'), { attack: 4, health: 6 });
-  same(rules.minionBonus(2, 'epic'), { attack: 6, health: 8 });
-  same(rules.minionBonus(2, 'legendary'), { attack: 8, health: 10 });
-  same(rules.minionBonus(9, 'common'), { attack: 14, health: 24 }, 'capped at +8 with the high-level spike');
-  for (const r of ['common', 'rare', 'epic', 'legendary']) same(rules.LEVEL_BONUS.spell[r], rules.LEVEL_BONUS.minion[r].health, `${r}: spell numbers grow like minion health`);
-  same([0, 1, 2, 5, 6, 7, 8].map(l => rules.spellBonus(l, 'rare')), [0, 3, 6, 15, 18, 26, 34]);
+  same(rules.minionBonus(1, 'epic'), { attack: 5, health: 5 });
+  same(rules.minionBonus(2, 'epic'), { attack: 10, health: 10 });
+  same(rules.minionBonus(3, 'epic'), { attack: 15, health: 15 });
+  same(rules.minionBonus(1, 'legendary'), { attack: 10, health: 10 });
+  same(rules.minionBonus(2, 'legendary'), { attack: 20, health: 20 });
+  same(rules.minionBonus(3, 'legendary'), { attack: 30, health: 30 });
+  same(rules.minionBonus(11, 'common'), { attack: 22, health: 36 }, 'capped at +10 with the high-level spike');
+  same(rules.LEVEL_BONUS.spell, {
+    common: [2, 2, 2, 2, 2, 2, 6, 6, 6, 6],
+    rare: [3, 3, 3, 3, 3, 3, 8, 8, 8, 8],
+    epic: [4, 4, 4, 4, 4, 4, 10, 10, 10, 10],
+    legendary: [5, 5, 5, 5, 5, 5, 12, 12, 12, 12],
+  }, 'spell upgrade values stay independent from minion stats');
+  same([0, 1, 2, 5, 6, 7, 8, 9, 10].map(l => rules.spellBonus(l, 'rare')), [0, 3, 6, 15, 18, 26, 34, 42, 50]);
   same(rules.minionBonus(7, 'common'), { attack: 10, health: 18 }, 'common gets +4/+6 at +7');
-  same(rules.minionBonus(8, 'rare'), { attack: 24, health: 34 }, 'rare gets +6/+8 at +7 and +8');
-  same(rules.minionBonus(8, 'epic'), { attack: 34, health: 44 }, 'epic gets +8/+10 at +7 and +8');
-  same(rules.minionBonus(8, 'legendary'), { attack: 44, health: 54 }, 'legendary gets +10/+12 at +7 and +8');
+  same(rules.minionBonus(10, 'rare'), { attack: 36, health: 50 }, 'rare gets +6/+8 from +7 through +10');
+  same(rules.minionBonus(8, 'epic'), { attack: 40, health: 40 }, 'epic gains +5/+5 at every level');
+  same(rules.minionBonus(8, 'legendary'), { attack: 80, health: 80 }, 'legendary gains +10/+10 at every level');
+  same(rules.minionBonus(10, 'epic'), { attack: 50, health: 50 });
+  same(rules.minionBonus(10, 'legendary'), { attack: 100, health: 100 });
   const per = rules.minionBonus(4, def('c013').rarity);
   same(engine.minionStats(def('c013'), 4), { attack: atk('c013') + per.attack, health: hp('c013') + per.health });
   // every collectible card has exactly one way to grow
@@ -146,10 +157,16 @@ test('level scaling: rarer cards gain more per level; spells with numbers grow e
   assert.equal(kinds.stats, cards.COLLECTIBLE_CARDS.filter(c => c.type === 'minion').length);
   assert(kinds.numbers > 0 && kinds.cost > 0);
   assert.equal(rules.upgradeKind(def('c017')), 'numbers'); assert.equal(rules.upgradeKind(def('c022')), 'cost'); assert.equal(rules.upgradeKind(def('c057')), 'numbers', 'a debuff counts as a number');
-  same([0, 4, 5, 7, 8].map(l => rules.cardCost(def('c022'), l)), [3, 3, 2, 2, 2]);
-  assert.equal(rules.cardCost(def('c113'), 8), 0, 'never below 0');
-  assert.equal(rules.cardCost(def('c017'), 8), def('c017').cost, 'number spells keep their cost');
-  assert.equal(rules.cardCost(def('c013'), 8), def('c013').cost, 'minions keep their cost');
+  same([0, 4, 5, 7, 8, 9, 10, 11].map(l => rules.cardCost(def('c022'), l)), [3, 3, 2, 2, 1, 1, 0, 0]);
+  // Upgrade levels are clamped at both ends.  This keeps callers that receive
+  // stale or malformed levels from gaining an extra mana discount or bonus.
+  assert.equal(rules.RULES.maxLevel, 10);
+  same(rules.LEVEL_BONUS.cheaperAt, [5, 8, 10], 'numberless cards get three one-mana discounts');
+  same([rules.cardCost(def('c022'), -3), rules.cardCost(def('c022'), 99)], [3, 0], 'cost reduction clamps levels to 0..maxLevel');
+  same([rules.spellBonus(-1, 'rare'), rules.spellBonus(99, 'rare')], [0, 50], 'spell scaling clamps levels to 0..maxLevel');
+  assert.equal(rules.cardCost(def('c113'), 10), 0, 'never below 0');
+  assert.equal(rules.cardCost(def('c017'), 10), def('c017').cost, 'number spells keep their cost');
+  assert.equal(rules.cardCost(def('c013'), 10), def('c013').cost, 'minions keep their cost');
 });
 test('cheaper spells: legal moves and the mana bill use the level cost; debuffs grow with level', () => {
   const s = position({ hand: ['c022'], aiBoard: ['c001'], mana: 2 });

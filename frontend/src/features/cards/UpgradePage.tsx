@@ -1,17 +1,23 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Icon } from '../../components/Icon';
 import { ErrorState, Page, Skeleton } from '../../components/StatusViews';
 import { cardsApi } from './api';
 import { CardFace } from './CardFace';
 import { EmberPill } from './CardsHubPage';
-import { RARITY_ORDER, defaultMainLevel, levelGroups, levelPerk, levelSummary, missShort, plusLevel, upgradeKind, upgradeQuote } from './presentation';
+import { RARITY_ORDER, defaultMainLevel, levelGroups, levelPerk, levelSummary, missShort, plusLevel, upgradeKind, upgradeQuote, type UpgradeQuote } from './presentation';
 import type { CardDef, Catalog, PlayerView, UpgradeResult } from './types';
 import { useCardOps, useCardState, useCatalog } from './useCardGame';
 import './cards.css';
 
-const MERGE_MS = 1100;
+// Build tension before the merge result lands.
+// Leave enough time for the cards to draw together before the reveal lands.
+const MERGE_MS = 2600;
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+// This image lives in `frontend/public` so Vite copies it without bundling it
+// into the JavaScript chunk. BASE_URL also keeps the scene working when the
+// frontend is mounted below the domain root.
+const RITUAL_ART_URL = `${import.meta.env.BASE_URL}ritual-art/phoenix.avif`;
 
 /**
  * /friends/cards/upgrade: "ép thẻ" as a merge, FIFA-Online style. Every copy has its own level. Pick a main card
@@ -35,14 +41,18 @@ export function UpgradePage() {
 
 interface Tile { def: CardDef; level: number; count: number; ready: boolean }
 interface Outcome { def: CardDef; result: UpgradeResult }
+interface Ritual { def: CardDef; level: number; quote: UpgradeQuote; phase: 'ready' | 'merging' | 'done'; result?: UpgradeResult }
 interface BenchProps { p: PlayerView; catalog: Catalog; picked: { cardId: string; level: number } | null; onPick: (cardId: string, level: number) => void }
 
 function Bench({ p, catalog, picked, onPick }: BenchProps) {
   const { run } = useCardOps();
-  const [merging, setMerging] = useState(false);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [ritual, setRitual] = useState<Ritual | null>(null);
   const [history, setHistory] = useState<Outcome[]>([]);
   const [onlyReady, setOnlyReady] = useState(true);
+  const [cardSearch, setCardSearch] = useState('');
+  const [rarityFilter, setRarityFilter] = useState<'all' | CardDef['rarity']>('all');
+  const [themeFilter, setThemeFilter] = useState<'all' | CardDef['theme']>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | CardDef['type']>('all');
 
   // Every (card, level) stack you own is one tile: "Người gác đền +1" and "Người gác đền +0 ×2" are different cards.
   const tiles: Tile[] = catalog.cards
@@ -50,7 +60,14 @@ function Bench({ p, catalog, picked, onPick }: BenchProps) {
     .flatMap(def => levelGroups(p.collection[def.id]).map(g => ({ def, level: g.level, count: g.count, ready: upgradeQuote(catalog, def, p.collection[def.id], g.level, p.ember).reason === null })))
     .sort((a, b) => Number(b.ready) - Number(a.ready) || b.level - a.level || RARITY_ORDER.indexOf(b.def.rarity) - RARITY_ORDER.indexOf(a.def.rarity) || a.def.cost - b.def.cost || a.def.name.localeCompare(b.def.name, 'vi'));
   const readyCount = tiles.filter(t => t.ready).length;
-  const list = onlyReady && readyCount > 0 ? tiles.filter(t => t.ready) : tiles;
+  const normalizedSearch = cardSearch.trim().toLocaleLowerCase('vi');
+  const filteredTiles = tiles.filter(t => {
+    if (rarityFilter !== 'all' && t.def.rarity !== rarityFilter) return false;
+    if (themeFilter !== 'all' && t.def.theme !== themeFilter) return false;
+    if (typeFilter !== 'all' && t.def.type !== typeFilter) return false;
+    return !normalizedSearch || `${t.def.name} ${t.def.text}`.toLocaleLowerCase('vi').includes(normalizedSearch);
+  });
+  const list = onlyReady && readyCount > 0 ? filteredTiles.filter(t => t.ready) : filteredTiles;
 
   // Main card: the copy in the URL while you still own it, else the best copy of that card, else the first tile.
   const pickedDef = picked ? catalog.cards.find(c => c.id === picked.cardId && !c.token) : undefined;
@@ -60,30 +77,46 @@ function Bench({ p, catalog, picked, onPick }: BenchProps) {
     : tiles[0] ? { def: tiles[0].def, level: tiles[0].level } : null;
   const quote = main ? upgradeQuote(catalog, main.def, p.collection[main.def.id], main.level, p.ember) : null;
   const risky = Boolean(main && quote && quote.nextLevel !== null && quote.failFloor < main.level);
+  const milestoneLevel = Math.max(main?.level ?? 0, quote?.nextLevel ?? 0);
 
-  async function merge() {
-    if (!main || !quote || quote.reason !== null || merging) return;
-    const target = main;
-    onPick(target.def.id, target.level);
-    setMerging(true);
-    try {
-      const [res] = await Promise.all([run(op => cardsApi.upgrade(op, target.def.id, target.level)), delay(MERGE_MS)]);
-      if (res) {
-        const done = { def: target.def, result: res.result };
-        setOutcome(done);
-        setHistory(h => [done, ...h].slice(0, 6));
-        onPick(target.def.id, res.result.level); // follow the main card to wherever it landed
-      }
-    } catch { /* toasted by the hook */ }
-    finally { setMerging(false); }
+  function pickCard(cardId: string, lvl: number) {
+    onPick(cardId, lvl);
+    window.requestAnimationFrame(() => document.getElementById('merge-bench')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
+
+  function beginRitual() {
+    if (!main || !quote || quote.reason !== null || quote.nextLevel === null) return;
+    setRitual({ def: main.def, level: main.level, quote, phase: 'ready' });
+  }
+
+  async function commitRitual() {
+    if (!ritual || ritual.phase !== 'ready') return;
+    setRitual(current => current ? { ...current, phase: 'merging' } : current);
+    try {
+      const [res] = await Promise.all([run(op => cardsApi.upgrade(op, ritual.def.id, ritual.level)), delay(MERGE_MS * 1.5)]);
+      // A failed operation is surfaced by the hook. Leave the dedicated screen
+      // so a transient failure cannot strand the ritual in its merging state.
+      if (!res) {
+        setRitual(null);
+        return;
+      }
+      const done = { def: ritual.def, result: res.result };
+      setHistory(h => [done, ...h].slice(0, 6));
+      onPick(ritual.def.id, res.result.level);
+      setRitual(current => current ? { ...current, phase: 'done', result: res.result } : current);
+    } catch {
+      setRitual(null);
+    }
+  }
+
+  if (ritual) return <RitualScreen ritual={ritual} p={p} onBack={() => setRitual(null)} onCommit={() => { void commitRitual(); }} />;
 
   return (
     <Page title="Ép thẻ" subtitle={`Ghép 2 thẻ cùng tên để lên cấp · tối đa +${catalog.rules.maxLevel}`} back="/friends/cards" bell={false} className="cards-page" actions={<EmberPill ember={p.ember} />}>
       {!main || !quote ? (
         <section className="card"><p className="text-sm text-muted">Bạn chưa có lá nào. <Link to="/friends/cards/packs">Mở pack</Link> để bắt đầu.</p></section>
       ) : (
-        <section className={`card merge-bench${merging ? ' is-merging' : ''}`} aria-labelledby="merge-title" aria-busy={merging}>
+        <section id="merge-bench" className={`card merge-bench${milestoneLevel >= 5 ? ' merge-bench--high-level' : ''}${milestoneLevel >= 8 ? ' merge-bench--elite' : ''}${milestoneLevel >= 4 ? ` merge-bench--milestone-${Math.min(milestoneLevel, 10)}` : ''}`} aria-labelledby="merge-title">
           <header className="merge-bench__head"><p className="cards-eyebrow">Bàn ghép thẻ</p><h2 id="merge-title">{main.def.name}</h2></header>
           <div className="merge-row">
             <figure className="merge-slot">
@@ -114,8 +147,8 @@ function Bench({ p, catalog, picked, onPick }: BenchProps) {
                 <div className="btn-row"><Link to="/friends/cards/packs" className="btn btn-sm btn-primary">Mở pack</Link></div>
               </div>
             ) : (
-              <button type="button" className={`btn btn-lg btn-block merge-go ${risky ? 'btn-danger' : 'btn-primary'}`} disabled={merging} onClick={merge}>
-                {merging ? <><span className="spinner" aria-hidden="true" /> Đang ghép…</> : <><Icon name="zap" size={18} /> Ép thẻ {plusLevel(main.level)} → {plusLevel(quote.nextLevel)}</>}
+              <button type="button" className={`btn btn-lg btn-block merge-go ${risky ? 'btn-danger' : 'btn-primary'}`} onClick={beginRitual}>
+                <Icon name="zap" size={18} /> Ép thẻ {plusLevel(main.level)} → {plusLevel(quote.nextLevel)}
               </button>
             )}
             <p className="text-sm text-muted merge-note">Tỉ lệ không công khai: +1 dễ, càng lên cao càng khó. Bộ bài chỉ cần bạn có 1 thẻ, và mọi lá trong bộ đấu ở cấp cao nhất bạn có, nên ép thẻ không bao giờ làm hỏng bộ bài.</p>
@@ -128,11 +161,18 @@ function Bench({ p, catalog, picked, onPick }: BenchProps) {
           <div><p className="cards-eyebrow">Chọn thẻ chính</p><h2>Thẻ của bạn</h2></div>
           {readyCount > 0 && <label className="upgrade-picker__toggle"><input type="checkbox" checked={onlyReady} onChange={e => setOnlyReady(e.target.checked)} /> Chỉ thẻ ghép được ({readyCount})</label>}
         </header>
+        <div className="upgrade-picker__filters" role="search" aria-label="Tìm và lọc thẻ">
+          <label className="upgrade-picker__search"><span className="sr-only">Tìm thẻ</span><input type="search" value={cardSearch} onChange={e => setCardSearch(e.target.value)} placeholder="Tìm theo tên thẻ…" /></label>
+          <label><span className="sr-only">Lọc độ hiếm</span><select value={rarityFilter} onChange={e => setRarityFilter(e.target.value as typeof rarityFilter)}><option value="all">Mọi độ hiếm</option><option value="common">Thường</option><option value="rare">Hiếm</option><option value="epic">Sử thi</option><option value="legendary">Huyền thoại</option></select></label>
+          <label><span className="sr-only">Lọc phe</span><select value={themeFilter} onChange={e => setThemeFilter(e.target.value as typeof themeFilter)}><option value="all">Mọi phe</option><option value="harbor">Bến tàu</option><option value="alley">Hẻm tối</option><option value="lantern">Đèn lồng</option><option value="ember">Than hồng</option><option value="mist">Sương mù</option></select></label>
+          <label><span className="sr-only">Lọc loại thẻ</span><select value={typeFilter} onChange={e => setTypeFilter(e.target.value as typeof typeFilter)}><option value="all">Mọi loại</option><option value="minion">Sinh vật</option><option value="spell">Phép</option><option value="trap">Bẫy</option></select></label>
+        </div>
         {readyCount === 0 && <p className="text-sm text-muted">Chưa có thẻ nào ghép được. Cần 2 thẻ cùng tên, trong đó có 1 thẻ +0 làm nguyên liệu. <Link to="/friends/cards/packs">Mở pack</Link> để có thêm.</p>}
+        {readyCount > 0 && list.length === 0 && <p className="text-sm text-muted">Không tìm thấy thẻ phù hợp.</p>}
         <ul className="cards-grid" aria-label="Thẻ của bạn theo cấp">
           {list.map(t => (
             <li key={`${t.def.id}:${t.level}`} className={t.ready ? 'is-ready' : ''}>
-              <CardFace def={t.def} level={t.level} copies={t.count} size="sm" selected={main?.def.id === t.def.id && main.level === t.level} onClick={() => onPick(t.def.id, t.level)}
+              <CardFace def={t.def} level={t.level} copies={t.count} size="sm" selected={main?.def.id === t.def.id && main.level === t.level} onClick={() => pickCard(t.def.id, t.level)}
                 ariaLabel={`${t.def.name} ${plusLevel(t.level)}, ${t.count} thẻ${t.ready ? ', ghép được' : ''}`} />
               {t.ready && <span className="cards-grid__ready" aria-hidden="true">Ghép được</span>}
             </li>
@@ -151,26 +191,41 @@ function Bench({ p, catalog, picked, onPick }: BenchProps) {
         </section>
       )}
 
-      {outcome && <MergeResult outcome={outcome} onClose={() => setOutcome(null)} />}
     </Page>
   );
 }
 
-/** The roll result in its own dialog, so the bench underneath can already show the next merge. */
-function MergeResult({ outcome, onClose }: { outcome: Outcome; onClose: () => void }) {
-  const { def, result } = outcome;
-  const dropped = !result.success && result.dropped > 0;
-  const tone = result.success ? 'is-success' : dropped ? 'is-drop' : 'is-fail';
+function RitualScreen({ ritual, p, onBack, onCommit }: { ritual: Ritual; p: PlayerView; onBack: () => void; onCommit: () => void }) {
+  const { def, level, quote, phase, result } = ritual;
+  const targetLevel = result?.level ?? quote.nextLevel ?? level;
+  const milestone = Math.max(level, targetLevel);
+  const milestoneClass = milestone >= 4 ? ` merge-bench--milestone-${Math.min(milestone, 10)}` : '';
+  const tone = result ? (result.success ? 'is-success' : result.dropped > 0 ? 'is-drop' : 'is-fail') : '';
+  const failureKind = result && !result.success ? (result.dropped > 0 ? 'drop' : 'hold') : null;
+  const doneHeading = result?.success ? 'Đã hợp nhất' : result?.dropped ? 'Hụt cấp' : 'Giữ nguyên cấp';
+  const resultTag = result?.success ? 'UPGRADE COMPLETE' : result?.dropped ? 'HỤT CẤP' : 'GIỮ CẤP';
   return (
-    <div className="cards-overlay" role="dialog" aria-modal="true" aria-labelledby="merge-result-title" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
-      <div className={`cards-overlay__panel merge-result-panel ${tone}`}>
-        <CardFace def={def} level={result.level} size="lg" className="merge-result-card" />
-        <h2 id="merge-result-title">{result.success ? `Thành công! ${plusLevel(result.level)}` : dropped ? `Hụt! Rớt về ${plusLevel(result.level)}` : `Hụt · giữ ${plusLevel(result.level)}`}</h2>
-        <p>{def.name} {plusLevel(result.fromLevel)} → {plusLevel(result.level)} · {levelSummary(def, result.level)}</p>
-        <p className="text-sm text-muted">Đã dùng 1 thẻ +0 làm nguyên liệu. Bạn còn {result.copies} thẻ {def.name}.</p>
-        <div className="btn-row cards-overlay__actions"><button type="button" className="btn btn-primary" autoFocus onClick={onClose}>Tiếp tục</button></div>
-      </div>
-    </div>
+    <Page title="Ép thẻ" subtitle={`${def.name} · ${plusLevel(level)} → ${plusLevel(targetLevel)}`} back="/friends/cards/upgrade" bell={false} className="cards-page cards-page--ritual" actions={<EmberPill ember={p.ember} />}>
+      <section className={`upgrade-ritual ritual--${def.theme} ritual--rarity-${def.rarity}${milestoneClass} ${phase === 'merging' ? 'is-merging' : ''} ${phase === 'done' ? 'is-done is-tap-to-return' : ''}${result?.success ? ' is-success' : failureKind ? ` is-failure is-${failureKind}` : ''}`} aria-busy={phase === 'merging'} role={phase === 'done' ? 'button' : undefined} tabIndex={phase === 'done' ? 0 : undefined} aria-label={phase === 'done' ? 'Quay lại bàn ép thẻ' : undefined} onClick={event => { if (phase === 'done' && !(event.target as HTMLElement).closest('button')) onBack(); }} onKeyDown={event => { if (phase === 'done' && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onBack(); } }}>
+        {phase !== 'done' && <button type="button" className="btn btn-sm ritual-back" onClick={onBack} disabled={phase === 'merging'}>← Chọn lại</button>}
+        <div className="ritual-heading"><span className="cards-eyebrow">Màn ép thẻ</span><h1>{phase === 'done' ? doneHeading : 'Hai lá · Một sức mạnh'}</h1><p>{phase === 'done' ? `${def.name} ${plusLevel(result?.level ?? level)} · ${levelSummary(def, result?.level ?? level)}` : 'Hai lá sẽ cộng hưởng trước khi bạn xác nhận ép.'}</p></div>
+        <div className={`ritual-stage${tone ? ` ${tone}` : ''}`}>
+          {def.id === 'c101' ? <img className="ritual-stage__art ritual-stage__art--phoenix" src={RITUAL_ART_URL} alt="" aria-hidden="true" draggable={false} /> : <span className={`ritual-stage__art ritual-stage__art--icon ritual-stage__art--${def.theme}`} style={{ '--ritual-icon': `url(/card-art/${encodeURIComponent(def.art)}.svg)` } as CSSProperties} aria-hidden="true" />}
+          <span className="ritual-stage__spotlight" aria-hidden="true" />
+          {phase === 'done' ? (
+            <div className="ritual-merged-wrap"><span className="ritual-reveal-tag" aria-hidden="true">{resultTag}</span><span className="ritual-spark" aria-hidden="true">✦</span>{result?.success && <><span className="ritual-smoke" aria-hidden="true" /><span className="ritual-success-fx" aria-hidden="true"><i className="ritual-success-fx__burst" /><i className="ritual-success-fx__ring ritual-success-fx__ring--one" /><i className="ritual-success-fx__ring ritual-success-fx__ring--two" />{Array.from({ length: 16 }, (_, i) => <i className="ritual-success-fx__star" key={i} />)}</span></>}{result && !result.success && <span className={`ritual-failure-fx ritual-failure-fx--${failureKind}`} aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <i className="ritual-failure-fx__bolt" key={i} />)}</span>}<CardFace def={def} level={result?.level ?? level} size="lg" className="ritual-card ritual-card--merged" /><strong>{plusLevel(result?.level ?? level)}</strong>{result?.success && <span className="ritual-confetti" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} />)}</span>}</div>
+          ) : (
+            <>
+              <CardFace def={def} level={level} size="lg" className="ritual-card ritual-card--main" />
+              <span className="ritual-plus" aria-hidden="true">＋</span>
+              <CardFace def={def} level={0} size="lg" className="ritual-card ritual-card--material" />
+            </>
+          )}
+        </div>
+        {phase === 'ready' && <button type="button" className="btn btn-lg btn-block ritual-commit" onClick={onCommit}><Icon name="zap" size={20} /> Ép thẻ {plusLevel(level)} → {plusLevel(quote.nextLevel!)}</button>}
+        {phase === 'merging' && <p className="ritual-status" role="status"><span className="spinner" aria-hidden="true" /> Đang cộng hưởng…</p>}
+      </section>
+    </Page>
   );
 }
 

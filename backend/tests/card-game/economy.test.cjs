@@ -91,8 +91,8 @@ test('packs: buying stores unopened packs, theme packs only roll their faction, 
   for (const pack of packs.PACKS) assert(eco.packPool(pack).length >= 18, `${pack.id} pool`);
   assert.equal(eco.packPool(packs.PACK_BY_ID.get('core')).length, cards.COLLECTIBLE_CARDS.length);
 });
-test('upgrade table: 8 FIFA-style steps, every step can miss, a miss can drop to any lower level, +1 misses fall to base, odds stay server-side', () => {
-  const expected = [[1, 95], [2, 85], [3, 70], [4, 55], [5, 45], [6, 35], [7, 25], [8, 15]];
+test('upgrade table: 10 FIFA-style steps, every step can miss, a miss can drop to any lower level, +1 misses fall to base, odds stay server-side', () => {
+  const expected = [[1, 95], [2, 85], [3, 70], [4, 55], [5, 45], [6, 35], [7, 25], [8, 15], [9, 10], [10, 5]];
   assert.equal(cfg.UPGRADE_STEPS.length, rules.RULES.maxLevel);
   cfg.UPGRADE_STEPS.forEach((step, i) => {
     assert.equal(step.to, expected[i][0]); assert.equal(step.chance, expected[i][1]); assert.equal(step.ember, 0);
@@ -147,17 +147,17 @@ test('upgrade table: 8 FIFA-style steps, every step can miss, a miss can drop to
   // not owned, token, max level
   assert.equal(eco.upgradeQuote(p, 'c002').canAfford, false);
   assert.throws(() => eco.upgradeQuote(p, 't001'), e => e.code === 'NOT_FOUND');
-  p.collection.c013 = at([8, 1], [0, 49]);
-  assert.equal(eco.upgradeQuote(p, 'c013', 8).nextLevel, null);
+  p.collection.c013 = at([10, 1], [0, 49]);
+  assert.equal(eco.upgradeQuote(p, 'c013', 10).nextLevel, null);
   assert.equal(eco.upgradeQuote(p, 'c013').level, 0, 'the default skips a maxed copy');
-  assert.throws(() => eco.upgradeCard(p, 'c013', 8, crypto), e => e.code === 'CARD_UPGRADE_BLOCKED');
+  assert.throws(() => eco.upgradeCard(p, 'c013', 10, crypto), e => e.code === 'CARD_UPGRADE_BLOCKED');
   // older stored shapes: pre-v5 shared one level across all copies (kept on every copy); the draft per-copy list
   same(eco.normalizeEntry({ copies: 3, level: 2, pity: 0 }).byLevel.slice(0, 3), [0, 0, 3]);
   same(eco.normalizeEntry({ levels: [2, 0, 0] }).byLevel.slice(0, 3), [2, 0, 1]);
   assert.equal(eco.collectionNeedsMigration({ c001: { copies: 1, level: 0 } }), true);
   assert.equal(eco.collectionNeedsMigration({ c001: at([0, 1]) }), false);
   same(Object.keys(eco.migrateCollection({ c001: { copies: 0, level: 0 }, c002: { copies: 1, level: 1 } })), ['c002'], 'empty entries are dropped');
-  // the real rng: one +0 burns per attempt, only the main copy moves, levels stay in 0..8
+  // The real rng: one +0 burns per attempt, only the main copy moves, levels stay in 0..10.
   const grind = player({ ember: 0, collection: { c001: at([0, 5000]) } });
   let reached8 = false;
   for (let i = 0; i < 4000; i++) {
@@ -171,6 +171,9 @@ test('upgrade table: 8 FIFA-style steps, every step can miss, a miss can drop to
     if (best(grind, 'c001') === 8) { reached8 = true; break; }
   }
   assert(reached8, '4000 identical cards are plenty to reach +8 at least once');
+  const maxed = player({ ember: 0, collection: { c001: at([0, 11]) } });
+  for (let from = 0; from < 10; from++) eco.upgradeCard(maxed, 'c001', from, sequenceRng([0]));
+  assert.equal(best(maxed, 'c001'), 10, 'successful upgrades can reach +10');
 });
 test('merging never breaks a deck: one owned copy is enough, every +0 but the main copy is material, decks play your best level; the quest counts attempts', () => {
   const p = player({ collection: { c001: at([0, 2]) }, decks: [{ id: 'd', name: 'x', cardIds: ['c001', 'c001'], updatedAt: '' }] });

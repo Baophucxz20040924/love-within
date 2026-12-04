@@ -5,6 +5,7 @@ import { newPasswordSchema } from './auth.controller.js';
 import { ok } from '../utils/response.js';
 import { emberDuelBalanceService } from '../services/emberDuelBalance.service.js';
 import { emberDuelNoticeService } from '../services/emberDuelNotice.service.js';
+import { adminCardGiftService } from '../services/adminCardGift.service.js';
 
 export const adminLookupSchema = z.object({ email: z.string().trim().email('Email không hợp lệ').max(254) });
 export const adminTargetSchema = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'Tài khoản không hợp lệ') });
@@ -28,6 +29,13 @@ export const adminGiftNoticeSchema = z.object({
 export const adminAnnouncementSchema = z.object({
   title: noticeTitle, body: noticeBody, banner: z.boolean().default(true), expiresAt: noticeExpiry,
 });
+export const adminCardGiftSchema = z.strictObject({
+  email: z.string().trim().email().max(254),
+  cardId: z.string().trim().min(1).max(64),
+  count: z.number().int().min(1).max(100).default(1),
+  level: z.number().int().min(0).max(10).default(0),
+  operationId: z.string().trim().min(8).max(100),
+});
 const noticeId = z.string().regex(/^[a-f\d]{24}$/i, 'Mã thông báo không hợp lệ.');
 export const adminNoticeParams = z.object({ id: noticeId });
 export const adminNoticeQuery = z.object({ before: noticeId.optional() });
@@ -42,6 +50,7 @@ export const adminController = {
   async updateBalance(req: Request, res: Response): Promise<void> { ok(res, await emberDuelBalanceService.update(actor(req), req.body)); },
   async listNotices(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.list(actor(req), req.query.before as string | undefined)); },
   async giftPacks(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.createGift(actor(req), req.body), 201); },
+  async giftCard(req: Request, res: Response): Promise<void> { ok(res, await adminCardGiftService.gift(actor(req), req.body), 201); },
   async announce(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.createAnnouncement(actor(req), req.body), 201); },
   async deleteNotice(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.remove(actor(req), req.params.id)); },
 };

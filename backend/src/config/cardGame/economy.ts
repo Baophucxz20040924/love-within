@@ -26,7 +26,7 @@ const ONE: Record<Rarity, number> = { common: 1, rare: 1, epic: 1, legendary: 1 
  * failing at +1 always drops to base. The player always keeps the copies a deck needs.
  */
 export const UPGRADE_STEPS: readonly UpgradeStep[] = [
-  //                        landing level on failure:  +0   +1   +2   +3   +4   +5   +6   +7
+  //                        landing level on failure:  +0   +1   +2   +3   +4   +5   +6   +7   +8   +9
   { to: 1, chance: 95, ember: 0, copies: ONE, drop: [100] },
   { to: 2, chance: 85, ember: 0, copies: ONE, drop: [100, 0] },
   { to: 3, chance: 70, ember: 0, copies: ONE, drop: [20, 40, 40] },
@@ -35,6 +35,8 @@ export const UPGRADE_STEPS: readonly UpgradeStep[] = [
   { to: 6, chance: 35, ember: 0, copies: ONE, drop: [3, 5, 8, 14, 30, 40] },
   { to: 7, chance: 25, ember: 0, copies: ONE, drop: [2, 3, 5, 8, 12, 30, 40] },
   { to: 8, chance: 15, ember: 0, copies: ONE, drop: [1, 2, 3, 5, 8, 11, 30, 40] },
+  { to: 9, chance: 10, ember: 0, copies: ONE, drop: [1, 1, 2, 3, 5, 8, 12, 18, 50] },
+  { to: 10, chance: 5, ember: 0, copies: ONE, drop: [1, 1, 1, 2, 3, 5, 8, 12, 17, 50] },
 ];
 /** Picks the landing level after a failed attempt from the step's weights. */
 export function failLanding(step: UpgradeStep, roll: number): number {
