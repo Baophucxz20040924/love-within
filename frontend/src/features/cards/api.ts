@@ -1,5 +1,5 @@
 import { apiRequest } from '../../lib/apiClient';
-import type { Action, Board, BuyResult, Catalog, Difficulty, EmberDuelInbox, MatchResult, OpenResult, PlayerView, PvpChallengeList, PvpMatchView, UpgradeResult, WriteResult } from './types';
+import type { Action, Board, BuyResult, Catalog, Difficulty, EmberDuelInbox, MatchResult, OpenResult, PlayerView, PvpChallengeList, PvpMatchView, RandomPackResult, UpgradeResult, WriteResult } from './types';
 
 const base = '/friends/cards';
 export const cardsKey = (userId: string) => ['friends', 'cards', userId] as const;
@@ -20,6 +20,7 @@ export const cardsApi = {
   claimQuest: (op: Operation, questId: string) => post<{ ember: number; questId: string }>('daily/claim-quest', { ...op, questId }),
   purchaseAndOpen: (op: Operation, packId: string, count: 1 | 10) => post<OpenResult & { emberSpent: number }>('packs/purchase-open', { ...op, packId, count }),
   buyPacks: (op: Operation, packId: string, count: 1 | 10) => post<BuyResult>('packs/buy', { ...op, packId, count }),
+  spinRandom: (op: Operation) => post<RandomPackResult>('packs/spin-random', op),
   openPack: (op: Operation, packId: string, count = 1) => post<OpenResult>('packs/open', { ...op, packId, count }),
   /** Merge: the copy at `level` eats one +0 copy of the same card. */
   upgrade: (op: Operation, cardId: string, level: number) => post<UpgradeResult>('cards/upgrade', { ...op, cardId, level }),

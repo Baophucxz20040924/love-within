@@ -4,21 +4,11 @@ import { ErrorState, Page, Skeleton } from '../../components/StatusViews';
 import { cardsApi } from './api';
 import { EmberPill } from './CardsHubPage';
 import { PackReveal } from './PackReveal';
+import { displayPack, PackWrapper } from './PackWrapper';
 import { EMBER, RARITY_LABEL, RARITY_ORDER, THEME_LABEL } from './presentation';
 import type { PackCard, PackDef } from './types';
 import { useCardOps, useCardState, useCatalog } from './useCardGame';
 import './cards.css';
-
-/** A sealed pack: coloured wrapper per pack kind, badge with the owned count. */
-export function PackWrapper({ pack, count, size = 'md' }: { pack: PackDef; count?: number; size?: 'sm' | 'md' }) {
-  return (
-    <span className={`pack-wrapper pack-wrapper--${size}`} style={{ '--pack-a': pack.colors[0], '--pack-b': pack.colors[1], '--pack-icon': `url(/card-art/${pack.art}.svg)` } as React.CSSProperties} aria-hidden="true">
-      <i className="pack-wrapper__icon" />
-      <b className="pack-wrapper__name">{pack.name.replace(/^Pack /, '')}</b>
-      {count !== undefined && count > 0 && <em className="pack-wrapper__count">×{count}</em>}
-    </span>
-  );
-}
 
 const POOL_TYPE_LABEL = { minion: 'sinh vật', spell: 'phép', trap: 'bẫy' } as const;
 /** What a pack draws from: one faction, a few card types from every faction, or everything. */
@@ -43,7 +33,12 @@ export function PacksPage() {
   const ownedTotal = owned.reduce((sum, [, n]) => sum + n, 0);
   async function open(pack: PackDef, count: number) {
     setBusy(`open:${pack.id}:${count}`);
-    try { const r = await run(op => cardsApi.openPack(op, pack.id, count)); if (r) setReveal({ pack, cards: r.result.cards, remaining: r.result.remaining, count: r.result.count }); }
+    try {
+      const r = await run(op => cardsApi.openPack(op, pack.id, count));
+      if (r) {
+        setReveal({ pack, cards: r.result.cards, remaining: r.result.remaining, count: r.result.count });
+      }
+    }
     catch { /* toasted */ } finally { setBusy(null); }
   }
   async function buyAndOpen(pack: PackDef, count: 1 | 10) {
@@ -64,15 +59,16 @@ export function PacksPage() {
         {owned.length === 0 ? <p className="text-sm text-muted">Mua pack bên dưới để mở ngay. Pack tân thủ chưa mở vẫn nằm trong kho.</p> : (
           <ul className="pack-inventory__list">
             {owned.map(([id, n]) => {
-              const pack = catalog.packs.find(x => x.id === id);
+              const pack = displayPack(catalog.packs, id, catalog.randomPack);
               if (!pack) return null;
+              const cardsPerPack = pack.slots.length;
               const openCount = Math.min(10, n);
               const inventoryCounts = openCount > 1 ? [1, openCount] : [1];
               return (
                 <li key={id}>
                   <PackWrapper pack={pack} count={n} size="sm" />
-                  <div className="pack-inventory__body"><strong>{pack.name}</strong><span className="text-sm text-muted">{n} pack · {n * 5} lá có thể mở · {poolLabel(pack)}</span></div>
-                  <div className="pack-inventory__actions">{inventoryCounts.map((batch, index) => <button key={batch} type="button" className={`btn ${index === 0 ? 'btn-primary' : 'btn-secondary'}`} disabled={busy !== null} onClick={() => void open(pack, batch)}>{busy === `open:${id}:${batch}` && <span className="spinner" aria-hidden="true" />}Mở {batch} pack · {batch * 5} lá</button>)}</div>
+                  <div className="pack-inventory__body"><strong>{pack.name}</strong><span className="text-sm text-muted">{n} pack · {n * cardsPerPack} lá có thể mở · {poolLabel(pack)}</span></div>
+                  <div className="pack-inventory__actions">{inventoryCounts.map((batch, index) => <button key={batch} type="button" className={`btn ${index === 0 ? 'btn-primary' : 'btn-secondary'}`} disabled={busy !== null} onClick={() => void open(pack, batch)}>{busy === `open:${id}:${batch}` && <span className="spinner" aria-hidden="true" />}Mở {batch} pack · {batch * cardsPerPack} lá</button>)}</div>
                 </li>
               );
             })}

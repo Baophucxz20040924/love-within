@@ -62,6 +62,8 @@ cardGameRouter.post('/packs/purchase-open', cardWriteLimiter, validate({ body: b
   asyncHandler(async (req, res) => ok(res, await cardGameService.purchaseAndOpen(me(req), req.body, req.body.packId, req.body.count))));
 cardGameRouter.post('/packs/buy', cardWriteLimiter, validate({ body: base.extend({ packId, count: z.union([z.literal(1), z.literal(10)]) }) }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.buyPacks(me(req), req.body, req.body.packId, req.body.count))));
+cardGameRouter.post('/packs/spin-random', cardWriteLimiter, validate({ body: base }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.spinRandomPack(me(req), req.body))));
 cardGameRouter.post('/packs/open', cardWriteLimiter, validate({ body: base.extend({ packId, count: z.number().int().min(1).max(10).default(1) }) }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.openPack(me(req), req.body, req.body.packId, req.body.count))));
 /** Merge: level is the main copy (default: the best copy that can merge). The material is always a +0 copy. */

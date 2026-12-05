@@ -10,7 +10,7 @@ export function freshPlayer(userId: Types.ObjectId, dayKey: string): CardPlayer 
   return {
     _id: userId, revision: 0, ruleVersion: RULE_VERSION, onboardedAt: null, ember: 0, collection: {}, packs: {}, claimedNoticeIds: [], seenNoticeIds: [], decks: [], activeDeckId: null, packsSinceLegendary: 0,
     stats: { wins: 0, losses: 0, draws: 0, conceded: 0, packsOpened: 0, packsBought: 0, upgradesOk: 0, upgradesFail: 0, firstWin: { easy: false, normal: false, hard: false } },
-    daily: { dayKey, loginClaimed: false, quests: [] },
+    daily: { dayKey, loginClaimed: false, freeSpinUsed: false, quests: [] },
     match: null, receipts: [],
   };
 }

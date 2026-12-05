@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Avatar } from '../../components/Avatar';
@@ -9,10 +9,15 @@ import { useAuth } from '../auth/AuthContext';
 import { cardsApi } from './api';
 import { FORMATION_PRESETS, formationPresetFor } from './formation';
 import { DIFFICULTY_ICON, EMBER, canMerge, formatCountdown } from './presentation';
-import type { Catalog, Difficulty, FormationSnapshot, PlayerView, PvpChallenge } from './types';
+import { PackReveal } from './PackReveal';
+import { PackSpinAudio } from './pack-spin-audio';
+import { RandomPackSpin } from './RandomPackSpin';
+import { PackWrapper } from './PackWrapper';
+import type { CardDef, Catalog, Difficulty, FormationSnapshot, PackCard, PackDef, PlayerView, PvpChallenge } from './types';
 import { useCardOps, useCardState, useCatalog } from './useCardGame';
 import { CardsInboxBell, EmberDuelTicker } from './CardsInboxPage';
 import { useCardInbox } from './useCardGame';
+import { useModal } from '../../hooks/useModal';
 import './cards.css';
 import './formation.css';
 
@@ -23,7 +28,7 @@ export function EmberPill({ ember, big = false }: { ember: number; big?: boolean
 /** /friends/cards: the game's home. Onboarding, daily rewards, start/continue a match and links to the other screens. */
 export function CardsHubPage() {
   const state = useCardState();
-  const { catalog, isLoading: catalogLoading, refetch: refetchCatalog } = useCatalog(state.data);
+  const { catalog, byId, isLoading: catalogLoading, refetch: refetchCatalog } = useCatalog(state.data);
   const inbox = useCardInbox();
   const navigate = useNavigate();
   if (state.isLoading || (catalogLoading && !catalog)) return <Page title="Ember Duel" subtitle="Đấu bài · Dark Within" back="/friends/me" bell={false}><Skeleton height={140} count={3} /></Page>;
@@ -64,6 +69,7 @@ export function CardsHubPage() {
               <span className="cards-tile__desc">{unopened > 0 ? `${unopened} pack chưa mở` : `${Math.floor(p.ember / (catalog.packs[0]?.price ?? 100))} pack mua được`} · từ {Math.min(...catalog.packs.map(x => x.price))} {EMBER}</span>
             </Link>
           </nav>
+          <RandomPackLobby p={p} catalog={catalog} byId={byId} />
           <PvpLobby p={p} catalog={catalog} />
           <DailyCard p={p} catalog={catalog} />
         </div>
@@ -72,6 +78,123 @@ export function CardsHubPage() {
       </>}
     </Page>
   );
+}
+
+interface RandomPackOutcome {
+  pack: PackDef;
+  owned: number;
+  emberSpent: number;
+}
+
+/** Entry point for the random pack draw. The tile only opens the preview, while the modal CTA starts the server draw. */
+function RandomPackLobby({ p, catalog, byId }: { p: PlayerView; catalog: Catalog; byId: Map<string, CardDef> }) {
+  const { run } = useCardOps();
+  const [lobbyOpen, setLobbyOpen] = useState(false);
+  const [spinOpen, setSpinOpen] = useState(false);
+  const [outcome, setOutcome] = useState<RandomPackOutcome | null>(null);
+  const [busy, setBusy] = useState<'spin' | 'open' | null>(null);
+  const [reveal, setReveal] = useState<{ pack: PackDef; cards: PackCard[]; remaining: number; count: number } | null>(null);
+  const audioRef = useRef<PackSpinAudio | null>(null);
+  const spinCost = p.daily.freeSpinUsed ? catalog.randomPackPrice : 0;
+  const possiblePacks = useMemo(() => [...catalog.packs, ...(catalog.randomPack ? [catalog.randomPack] : [])]
+    .filter((pack, index, packs) => packs.findIndex(item => item.id === pack.id) === index), [catalog.packs, catalog.randomPack]);
+  const { dialogRef, overlayRef, requestClose } = useModal({ open: lobbyOpen, onClose: () => setLobbyOpen(false), busy: busy !== null });
+
+  useEffect(() => {
+    const audio = new PackSpinAudio();
+    audioRef.current = audio;
+    audio.preload();
+    const onVisibility = () => { if (document.hidden) audio.pause(); else audio.recover(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { document.removeEventListener('visibilitychange', onVisibility); audio.dispose(); audioRef.current = null; };
+  }, []);
+
+  async function spin() {
+    if (busy !== null) return;
+    audioRef.current?.unlock();
+    setLobbyOpen(false);
+    setSpinOpen(true);
+    setOutcome(null);
+    setBusy('spin');
+    try {
+      const result = await run(op => cardsApi.spinRandom(op));
+      if (!result) {
+        setSpinOpen(false);
+        return;
+      }
+      const pack = possiblePacks.find(item => item.id === result.result.packId);
+      if (!pack) throw new Error('Không tìm thấy loại pack vừa nhận.');
+      setOutcome({ pack, owned: result.result.owned, emberSpent: result.result.emberSpent });
+    } catch {
+      setSpinOpen(false);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function openPack(pack: PackDef, count = 1, restoreSpinOnError = false) {
+    if (busy !== null) return;
+    setBusy('open');
+    try {
+      const result = await run(op => cardsApi.openPack(op, pack.id, count));
+      if (result) setReveal({ pack, cards: result.result.cards, remaining: result.result.remaining, count: result.result.count });
+      setSpinOpen(false);
+      if (restoreSpinOnError) setOutcome(null);
+    } catch {
+      // Keep the result reel available when opening fails so the player can retry.
+      if (restoreSpinOnError && outcome) setSpinOpen(true);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const freeSpin = spinCost === 0;
+  return <>
+    <a href="#random-pack" className="cards-random-entry cards-tile--random" aria-haspopup="dialog" onClick={event => { event.preventDefault(); setLobbyOpen(true); }}>
+      <span className="cards-tile__icon" aria-hidden="true">🎲</span>
+      <strong>Quay pack</strong>
+      <span className="cards-tile__desc">{freeSpin ? '1 lượt miễn phí hôm nay' : `Quay tiếp · ${catalog.randomPackPrice} ${EMBER}`}</span>
+    </a>
+    {lobbyOpen && <div ref={overlayRef} className="cards-overlay cards-random-lobby" onClick={event => { if (event.target === event.currentTarget) requestClose(); }}>
+      <div ref={dialogRef} className="cards-overlay__panel cards-random-lobby__panel" role="dialog" aria-modal="true" aria-label="Quay pack ngẫu nhiên" tabIndex={-1}>
+        <header className="cards-overlay__head">
+          <div><p className="cards-eyebrow">Vòng quay may mắn</p><h2 id="cards-random-lobby-title">Chọn một pack bất ngờ</h2></div>
+          <button type="button" className="btn btn-outline btn-sm" onClick={requestClose}>Đóng</button>
+        </header>
+        <p className="text-sm text-muted cards-random-lobby__intro">Máy chủ sẽ chọn một trong các loại pack dưới đây cho lượt quay của bạn.</p>
+        <ul className="cards-random-lobby__packs" aria-label="Các loại pack có thể nhận">
+          {possiblePacks.map(pack => <li key={pack.id}><PackWrapper pack={pack} size="sm" /><span><strong>{pack.name}</strong><small>{pack.tagline}</small></span></li>)}
+        </ul>
+        <div className="cards-random-lobby__footer">
+          <span className="text-sm text-muted">{freeSpin ? 'Lượt đầu mỗi ngày miễn phí.' : `Lượt này giá ${catalog.randomPackPrice} Ember.`}</span>
+          <button type="button" className="btn btn-primary btn-lg" disabled={p.ember < spinCost || busy !== null} onClick={() => void spin()}>
+            {busy === 'spin' && <span className="spinner" aria-hidden="true" />}{freeSpin ? 'Quay miễn phí' : `Quay 1 pack · ${catalog.randomPackPrice} ${EMBER}`}
+          </button>
+        </div>
+        {p.ember < spinCost && <p className="form-feedback">Bạn cần thêm Ember để quay pack này.</p>}
+      </div>
+    </div>}
+    {spinOpen && <RandomPackSpin
+      packs={possiblePacks}
+      winner={outcome?.pack ?? null}
+      owned={outcome?.owned ?? null}
+      emberSpent={outcome?.emberSpent ?? null}
+      audio={audioRef.current}
+      opening={busy === 'open'}
+      onOpenPack={() => { if (outcome) void openPack(outcome.pack, 1, true); }}
+      onClose={() => { if (busy === null) { setSpinOpen(false); setOutcome(null); } }}
+    />}
+    <PackReveal
+      pack={reveal?.pack ?? null}
+      cards={reveal?.cards ?? null}
+      byId={byId}
+      remaining={reveal?.remaining ?? 0}
+      count={reveal?.count ?? 1}
+      busy={busy !== null}
+      onOpenNext={() => { if (reveal) void openPack(reveal.pack, Math.min(10, reveal.remaining)); }}
+      onClose={() => setReveal(null)}
+    />
+  </>;
 }
 
 function PvpLobby({ p, catalog }: { p: PlayerView; catalog: Catalog }) {

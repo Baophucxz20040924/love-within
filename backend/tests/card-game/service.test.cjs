@@ -49,7 +49,8 @@ test('state creates the player lazily and hides nothing it should show', async (
   const s = await service.state(user);
   assert.equal(s.onboarded, false); assert.equal(s.ember, 0); assert.equal(s.revision, 0);
   assert.equal(get().revision, 0);
-  assert.equal(s.setVersion, 'core-v8'); assert.equal(s.packVersion, 'packs-v3');
+  assert.equal(s.setVersion, 'core-v8'); assert.equal(s.packVersion, 'packs-v5');
+  assert.equal(s.daily.freeSpinUsed, false, 'a legacy daily row exposes the default');
 });
 
 test('global gifts appear in the Ember Duel inbox and claiming is idempotent', async () => {
@@ -144,6 +145,49 @@ test('packs and upgrades through the service are idempotent and logged', async (
   assert.equal(logs.find(l => l.kind === 'upgrade').payload.fromLevel, 0);
   assert.equal(logs.filter(l => l.kind === 'pack').length, 4); assert.equal(logs.filter(l => l.kind === 'upgrade').length, 1);
   assert.equal(get().receipts.length, 6);
+});
+
+test('daily free pack spin is revision-fenced, idempotent and resets at midnight in Vietnam', async () => {
+  let now = Date.UTC(2026, 0, 10, 16, 59, 59, 999);
+  const { service, op, get, set, logs } = fixture(() => now);
+  const packs = loader()('config/cardGame/packs.ts');
+  await service.onboard(user, op());
+  set(p => { p.ember = packs.RANDOM_PACK_PRICE; });
+  const spin = op();
+  const competingSpin = op();
+  const [first, rejected] = await Promise.allSettled([service.spinRandomPack(user, spin), service.spinRandomPack(user, competingSpin)]);
+  assert.equal(first.status, 'fulfilled');
+  assert.equal(rejected.status, 'rejected');
+  assert.equal(rejected.reason.code, 'CARD_STATE_CHANGED');
+  const result = first.value;
+  assert.equal(result.result.count, 1);
+  assert.equal(result.result.emberSpent, 0);
+  assert.equal(result.player.ember, packs.RANDOM_PACK_PRICE);
+  assert.equal(result.player.daily.freeSpinUsed, true);
+  assert.equal(Object.values(result.player.packs).reduce((sum, count) => sum + count, 0), 3);
+  assert.equal(get().stats.packsBought, 3, 'onboarding packs plus the random spin');
+  const replay = await service.spinRandomPack(user, spin);
+  assert.deepEqual(plain(replay.result), plain(result.result));
+  assert.equal(get().revision, result.player.revision);
+  assert.equal(logs.filter(l => l.kind === 'pack' && l.payload.action === 'spinRandomPack').length, 1);
+  set(p => { p.daily.quests = []; });
+  const repaired = await service.state(user);
+  assert.equal(repaired.daily.quests.length, 3);
+  assert.equal(repaired.daily.freeSpinUsed, true, 'same-day quest repair preserves the consumed spin');
+  const paid = await service.spinRandomPack(user, op());
+  assert.equal(paid.result.emberSpent, packs.RANDOM_PACK_PRICE);
+  assert.equal(paid.player.ember, 0);
+  await assert.rejects(service.spinRandomPack(user, op()), code('CARD_INSUFFICIENT_EMBER'));
+  now += 1;
+  const reset = await service.state(user);
+  assert.equal(reset.daily.dayKey, '2026-01-11');
+  assert.equal(reset.daily.freeSpinUsed, false);
+  const priorDayReplay = await service.spinRandomPack(user, spin);
+  assert.deepEqual(plain(priorDayReplay.result), plain(result.result));
+  assert.equal(priorDayReplay.player.daily.freeSpinUsed, false);
+  const nextDay = await service.spinRandomPack(user, op());
+  assert.equal(nextDay.result.emberSpent, 0);
+  assert.equal(nextDay.player.daily.freeSpinUsed, true);
 });
 
 test('decks: save drafts, reject unowned cards, limit five, activate and delete', async () => {

@@ -9,13 +9,13 @@ import type { CardDef, Catalog, EmberDuelInbox, PlayerView, WriteResult } from '
 
 const CATALOG_STORAGE = 'lw.cards.catalog';
 /** Bump when the catalog shape changes so an older cached copy is never used as placeholder. */
-const CATALOG_SHAPE = 10;
+const CATALOG_SHAPE = 11;
 function storedCatalog(): Catalog | undefined {
   try {
     const raw = localStorage.getItem(CATALOG_STORAGE);
     if (!raw) return undefined;
     const parsed = JSON.parse(raw) as { shape?: number; data?: Catalog };
-    return parsed.shape === CATALOG_SHAPE && parsed.data && Array.isArray(parsed.data.cards) && Array.isArray(parsed.data.packs) && parsed.data.trapTriggers && parsed.data.levelBonus && parsed.data.maxRarityInDeck ? parsed.data : undefined;
+    return parsed.shape === CATALOG_SHAPE && parsed.data && Array.isArray(parsed.data.cards) && Array.isArray(parsed.data.packs) && Number.isSafeInteger(parsed.data.randomPackPrice) && parsed.data.randomPackPrice > 0 && parsed.data.trapTriggers && parsed.data.levelBonus && parsed.data.maxRarityInDeck ? parsed.data : undefined;
   } catch { return undefined; }
 }
 

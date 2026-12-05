@@ -2,8 +2,10 @@
 // Spawns backend (port 4000) and the Vite dev server (port 5173), registers a throwaway account, then plays through
 // onboarding → daily claim → collection → decks → packs → a whole match. Screenshots land in %TEMP%\lw_cards_screens.
 // Usage (from repo root):  node frontend/tests/cards/browser.mjs --local-mock-runtime
+// Add --spin-only to run the random pack smoke test with a separate local database and a 699 Ember starter balance.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -11,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 if (process.argv[2] !== '--local-mock-runtime') throw new Error('Explicit --local-mock-runtime opt-in required');
+const spinOnly = process.argv.includes('--spin-only');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');
 const require = createRequire(import.meta.url);
@@ -23,8 +26,14 @@ const shots = path.join(os.tmpdir(), 'lw_cards_screens');
 await mkdir(shots, { recursive: true });
 
 const children = [];
+const spinRuntime = spinOnly ? {
+  PORT: '4000', MONGODB_URI: `mongodb://127.0.0.1:27017/lw_spin_browser_${Date.now()}`,
+  AI_PROVIDER: 'mock', AI_CHAT_PROVIDER: 'mock', STORAGE_PROVIDER: 'memory',
+  PUSH_PROVIDER: 'mock', BANK_PROVIDER: 'mock', SCHEDULER_ENABLED: 'false', CORS_ORIGIN: UI,
+  CARD_GAME_BROWSER_TEST_STARTER_EMBER: '699',
+} : {};
 function run(cmd, args, cwd) {
-  const child = spawn(cmd, args, { cwd, env: { ...process.env, BROWSER: 'none', NODE_ENV: 'test', CARD_GAME_BROWSER_TEST_STARTER_EMBER: '1200' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(cmd, args, { cwd, env: { ...process.env, BROWSER: 'none', NODE_ENV: 'test', CARD_GAME_BROWSER_TEST_STARTER_EMBER: '1200', ...spinRuntime }, stdio: ['ignore', 'pipe', 'pipe'] });
   child.logs = '';
   child.stdout.on('data', d => { child.logs += d; });
   child.stderr.on('data', d => { child.logs += d; });
@@ -43,6 +52,113 @@ async function waitFor(url, label, ms = 90_000) {
     if (Date.now() > deadline) throw new Error(`${label} did not start`);
     await new Promise(r => setTimeout(r, 500));
   }
+}
+
+async function testRandomPackSpin(page, tokens) {
+  const cards = '/friends/cards';
+  const api = async (route, body) => {
+    const response = await fetch(`${API}${cards}${route}`, {
+      method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${tokens.accessToken}`, 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const json = await response.json();
+    assert(response.ok, `${route}: ${response.status} ${JSON.stringify(json.error)}`);
+    return json.data;
+  };
+  const initial = await api('/state');
+  const { player: onboarded } = await api('/onboard', { operationId: randomUUID(), expectedRevision: initial.revision });
+  const catalog = await api('/catalog');
+  assert.equal(onboarded.ember, 699);
+  assert.equal(onboarded.daily.freeSpinUsed, false);
+  assert.equal(catalog.randomPackPrice, 350);
+
+  let spinRequests = 0;
+  let releaseResponse;
+  const spinRoute = '**/packs/spin-random';
+  await page.route(spinRoute, async route => {
+    spinRequests++;
+    if (releaseResponse) await releaseResponse.promise;
+    await route.continue();
+  });
+  await page.goto(`${UI}${cards}`);
+  const entry = page.getByRole('link', { name: /Quay pack/ });
+  const dialog = page.getByRole('dialog', { name: 'Quay pack ngẫu nhiên' });
+  const free = dialog.getByRole('button', { name: /Quay miễn phí/ });
+  const paid = dialog.getByRole('button', { name: /Quay.*350/ });
+  const close = dialog.getByRole('button', { name: 'Đóng', exact: true });
+  const preview = async () => {
+    await entry.click();
+    await dialog.waitFor();
+    assert.doesNotMatch(await dialog.innerText(), /\d+(?:[.,]\d+)?%/, 'the random pack preview hides selection rates');
+  };
+  await preview();
+  const previewText = await dialog.innerText();
+  for (const pack of [...catalog.packs, catalog.randomPack]) {
+    assert(previewText.includes(pack.name), `preview lists ${pack.name}`);
+  }
+  assert(await free.isEnabled());
+  await close.click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal(spinRequests, 0, 'visiting and closing the preview do not request a spin');
+  assert.equal((await api('/state')).ember, 699);
+
+  const spin = async (button, price, resultText) => {
+    const responsePromise = page.waitForResponse(response => response.url().endsWith('/packs/spin-random') && response.request().method() === 'POST');
+    await button.click();
+    const response = await responsePromise;
+    assert.equal(response.status(), 200);
+    const { data } = await response.json();
+    const pack = [...catalog.packs, catalog.randomPack].find(item => item.id === data.result.packId);
+    assert.equal(data.result.emberSpent, price);
+    const result = dialog.locator('.pack-spin__result');
+    await result.waitFor({ timeout: 15_000 });
+    assert((await result.innerText()).includes(pack.name));
+    assert.match(await result.innerText(), resultText);
+    assert.equal((await api('/state')).packs[pack.id], data.result.owned);
+    return data;
+  };
+
+  await preview();
+  let unblock;
+  const hold = new Promise(resolve => { unblock = resolve; });
+  releaseResponse = { promise: hold };
+  const freeSpin = spin(free, 0, /Đã dùng lượt quay miễn phí hôm nay/);
+  try {
+    const track = dialog.locator('.pack-spin__track');
+    await track.waitFor();
+    const start = await track.evaluate(el => getComputedStyle(el).transform);
+    await track.evaluate(async (el, previous) => {
+      for (let frame = 0; frame < 60; frame++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        if (getComputedStyle(el).transform !== previous) return;
+      }
+      throw new Error('The reel did not move while the spin request was held');
+    }, start);
+    assert.equal(await dialog.locator('.pack-spin__result').count(), 0);
+    assert.equal((await api('/state')).daily.freeSpinUsed, false);
+  } finally {
+    unblock();
+    releaseResponse = undefined;
+    await freeSpin;
+  }
+  assert.equal((await freeSpin).player.ember, 699);
+  await close.click();
+  await page.reload();
+  await preview();
+  assert(await paid.isEnabled());
+  const paidSpin = await spin(paid, 350, /Đã trừ 350 Ember/);
+  assert.equal(paidSpin.player.ember, 349);
+  assert.equal(spinRequests, 2);
+  const openPromise = page.waitForResponse(response => response.url().endsWith('/packs/open') && response.request().method() === 'POST');
+  await dialog.getByRole('button', { name: 'Mở pack vừa nhận' }).click();
+  const opened = await openPromise;
+  assert.equal(opened.status(), 200);
+  assert.equal((await opened.json()).data.result.remaining, paidSpin.result.owned - 1);
+  await page.goto(`${UI}${cards}`);
+  await preview();
+  assert(await paid.isDisabled(), 'a paid spin is disabled at 349 Ember');
+  assert.equal(await free.count(), 0);
+  assert.equal((await api('/state')).ember, 349);
 }
 
 let browser;
@@ -88,6 +204,15 @@ try {
     localStorage.setItem('lw.refreshToken', t.refreshToken);
     localStorage.setItem('lw.space', 'friends');
   }, tokens);
+  if (spinOnly) {
+    await testRandomPackSpin(page, tokens);
+    assert.deepEqual(errors, []);
+    console.log('Random pack browser smoke passed');
+  } else {
+    await testCardGame();
+  }
+
+  async function testCardGame() {
   await page.goto(`${UI}/friends/cards`);
   await page.getByRole('button', { name: 'Nhận bộ khởi đầu' }).waitFor({ timeout: 30_000 });
   await shot('01-onboarding');
@@ -359,6 +484,7 @@ try {
   const fatal = errors.filter(e => !/favicon|sw\.js|manifest|ERR_CONNECTION|Failed to load resource/.test(e));
   console.log(JSON.stringify({ ok: true, outcome, ember, turns, upgraded, enemyRead: enemyReadSeen, screenshots: shots, consoleErrors: fatal }));
   assert.equal(fatal.length, 0, `console errors: ${fatal.join(' | ')}`);
+  }
 } finally {
   await browser?.close().catch(() => undefined);
   stopAll();

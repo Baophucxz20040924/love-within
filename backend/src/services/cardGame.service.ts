@@ -11,7 +11,7 @@ import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { friendBlockRepository } from '../repositories/friendSafety.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
-import { addCopy, buyPacks, catalog, claimQuest, collectionNeedsMigration, collectionView, deckCards, deckProblems, migrateCollection, newDaily, openPack, questsNeedRefill, refillQuests, settleMatch, upgradeCard, upgradeQuote, type EconomyRng, type MatchReward } from './cardGame/economy.js';
+import { addCopy, buyPacks, catalog, claimQuest, collectionNeedsMigration, collectionView, deckCards, deckProblems, migrateCollection, newDaily, openPack, questsNeedRefill, refillQuests, settleMatch, spinRandomPack, upgradeCard, upgradeQuote, type EconomyRng, type MatchReward } from './cardGame/economy.js';
 import { runAiTurn } from './cardGame/engine/ai.js';
 import { cloneFormation, DEFAULT_FORMATION, type FormationSnapshot } from './cardGame/engine/formation.js';
 import { apply, createMatch } from './cardGame/engine/engine.js';
@@ -44,7 +44,7 @@ export function view(p: CardPlayer) {
     onboarded: p.onboardedAt !== null, ember: p.ember, collection: collectionView(p.collection),
     decks: p.decks.map(deck => ({ ...deck, problems: deckProblems(p, deck.cardIds) })), activeDeckId: p.activeDeckId,
     packs: p.packs, packsSinceLegendary: p.packsSinceLegendary, legendaryPityIn: Math.max(0, (PACK_BY_ID.get(ONBOARDING_PACK_ID)?.legendaryPity ?? 100) - p.packsSinceLegendary),
-    stats: p.stats, daily: { ...p.daily, resetsAt: nextDayStart() },
+    stats: p.stats, daily: { ...p.daily, freeSpinUsed: p.daily.freeSpinUsed === true, resetsAt: nextDayStart() },
     match: p.match ? matchView(p.match) : null,
     recentOperations: p.receipts.map(r => r.operationId),
   };
@@ -68,12 +68,13 @@ function requireOnboarded(p: CardPlayer): void {
 
 /** Loads the player and applies time-based transitions (idle match expiry, daily reset, rule upgrades) before any read or write. */
 async function settledWithBalance(userId: Types.ObjectId): Promise<{ player: CardPlayer; balance: CardBalanceSnapshot }> {
-  const today = dayKey();
   for (let attempt = 0; attempt < 3; attempt++) {
-    const p = await cardGameRepository.get(userId, today);
+    const p = await cardGameRepository.get(userId, dayKey());
     const balance = await getBalanceSnapshot();
+    const today = dayKey();
     const expired = p.match !== null && matchExpired(p.match);
-    const stale = p.daily.dayKey !== today || (p.daily.quests.length === 0 && p.onboardedAt !== null);
+    const dayChanged = p.daily.dayKey !== today;
+    const stale = dayChanged || (p.daily.quests.length === 0 && p.onboardedAt !== null);
     // Boards from before quests refilled may hold claimed rows; give them new quests instead of waiting for tomorrow.
     const refill = !stale && questsNeedRefill(p.daily);
     // A rule change cannot resume a match built under the old rules: close it without reward, keep everything else.
@@ -102,8 +103,10 @@ async function settledWithBalance(userId: Types.ObjectId): Promise<{ player: Car
     if (balanceChanged) next.balanceVersion = balance.version;
     // v5: one level per copy. Old shared levels stay on every copy, so nobody loses anything.
     if (reshape) next.collection = migrateCollection(next.collection);
-    if (stale) next.daily = newDaily(today, rng);
-    else if (refill) refillQuests(next.daily, rng);
+    if (stale) {
+      next.daily = newDaily(today, rng);
+      if (!dayChanged) next.daily.freeSpinUsed = p.daily.freeSpinUsed === true;
+    } else if (refill) refillQuests(next.daily, rng);
     if (await cardGameRepository.cas(p, next)) { next.revision = p.revision + 1; return { player: next, balance }; }
   }
   throw conflict();
@@ -256,6 +259,15 @@ export const cardGameService = {
     const result = buyPacks(next, packId, count);
     receipt(next, op, hash, result);
     return commit(p, next, result, { kind: 'pack', operationId: op.operationId, payload: { action: 'buy', packId, count, emberSpent: result.emberSpent } });
+  },
+  async spinRandomPack(userId: Types.ObjectId, op: CardOperation) {
+    const p = await settled(userId), hash = fingerprint('spinRandomPack', op, null);
+    const done = replay(p, op, hash); if (done) return done;
+    check(p, op); requireOnboarded(p);
+    const next = copy(p);
+    const result = spinRandomPack(next, rng);
+    receipt(next, op, hash, result);
+    return commit(p, next, result, { kind: 'pack', operationId: op.operationId, payload: { action: 'spinRandomPack', ...result } });
   },
   /** An owned batch is consumed in one revision-fenced operation. */
   async openPack(userId: Types.ObjectId, op: CardOperation, packId: string, count = 1) {

@@ -91,6 +91,45 @@ test('packs: buying stores unopened packs, theme packs only roll their faction, 
   for (const pack of packs.PACKS) assert(eco.packPool(pack).length >= 18, `${pack.id} pool`);
   assert.equal(eco.packPool(packs.PACK_BY_ID.get('core')).length, cards.COLLECTIBLE_CARDS.length);
 });
+test('random pack spins award unopened packs and charge 350 Ember after the daily free spin', () => {
+  const p = player({ ember: 0 });
+  const packId = packs.PACKS.at(-1).id;
+  const free = eco.spinRandomPack(p, sequenceRng([999, packs.PACKS.length - 1]));
+  assert.deepEqual(plain(free), { packId, count: 1, emberSpent: 0, owned: 1 });
+  assert.equal(p.daily.freeSpinUsed, true);
+  assert.equal(p.ember, 0, 'a legacy day without the flag grants a free spin at zero balance');
+  p.ember = 349;
+  assert.throws(() => eco.spinRandomPack(p, sequenceRng([0])), e => e.code === 'CARD_INSUFFICIENT_EMBER');
+  assert.equal(p.ember, 349);
+  assert.equal(p.packs[packId], 1);
+  p.ember = 350;
+  const paid = eco.spinRandomPack(p, sequenceRng([999, packs.PACKS.length - 1]));
+  assert.deepEqual(plain(paid), { packId, count: 1, emberSpent: 350, owned: 2 });
+  assert.equal(p.ember, 0);
+  assert.deepEqual(plain(p.packs), { [packId]: 2 });
+  assert.equal(p.stats.packsBought, 2);
+});
+test('golden pack is a one-card legendary reward from the three-percent spin roll', () => {
+  const p = player({ ember: packs.RANDOM_PACK_PRICE });
+  const result = eco.spinRandomPack(p, sequenceRng([29]));
+  assert.equal(result.packId, packs.GOLDEN_PACK_ID);
+  assert.deepEqual(plain(p.packs), { [packs.GOLDEN_PACK_ID]: 1 });
+  const opened = eco.openPack(p, packs.GOLDEN_PACK_ID, sequenceRng([0, 0]));
+  assert.equal(opened.cards.length, 1);
+  assert.equal(opened.cards[0].rarity, 'legendary');
+  assert.equal(opened.remaining, 0);
+  assert.throws(() => eco.buyPacks(player({ ember: 10_000 }), packs.GOLDEN_PACK_ID, 1), e => e.code === 'CARD_RANDOM_ONLY_PACK');
+  p.packs[packs.GOLDEN_PACK_ID] = 3;
+  const batch = eco.openPack(p, packs.GOLDEN_PACK_ID, sequenceRng([0, 0]), 2);
+  assert.equal(batch.count, 2);
+  assert.equal(batch.cards.length, 2);
+  assert(batch.cards.every(card => card.rarity === 'legendary'));
+  assert.equal(batch.remaining, 1);
+  assert.equal(p.packs[packs.GOLDEN_PACK_ID], 1);
+  const boundary = player({ ember: packs.RANDOM_PACK_PRICE });
+  const regular = eco.spinRandomPack(boundary, sequenceRng([30, 0]));
+  assert.notEqual(regular.packId, packs.GOLDEN_PACK_ID, 'roll 30 is outside the 3% reward');
+});
 test('upgrade table: 10 FIFA-style steps, every step can miss, a miss can drop to any lower level, +1 misses fall to base, odds stay server-side', () => {
   const expected = [[1, 95], [2, 85], [3, 70], [4, 55], [5, 45], [6, 35], [7, 25], [8, 15], [9, 10], [10, 5]];
   assert.equal(cfg.UPGRADE_STEPS.length, rules.RULES.maxLevel);
@@ -219,7 +258,8 @@ test('daily: three distinct quests; a claimed quest is replaced by a new one, so
   assert.equal(daily.quests.length, 3);
   assert.equal(new Set(daily.quests.map(q => q.id)).size, 3);
   for (const q of daily.quests) assert(cfg.QUEST_BY_ID.get(q.id) && q.target === cfg.QUEST_BY_ID.get(q.id).target);
-  same(Object.keys(daily).sort(), ['dayKey', 'loginClaimed', 'quests'], 'no daily income counters');
+  assert.equal(daily.freeSpinUsed, false);
+  same(Object.keys(daily).sort(), ['dayKey', 'freeSpinUsed', 'loginClaimed', 'quests'], 'no daily income counters');
   const p = player();
   p.daily.quests = [{ id: 'q-spells-3', progress: 0, target: 3, claimed: false }, { id: 'q-win-1', progress: 0, target: 1, claimed: false }];
   eco.bumpQuest(p.daily, 'spellsPlayed', 2); eco.bumpQuest(p.daily, 'spellsPlayed', 5);
@@ -313,11 +353,16 @@ test('spell & trap pack: spells and traps from every faction, every rarity reach
 
 test('catalog exposes cards, odds and rules without server-only state', () => {
   const c = eco.catalog();
-  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v8'); assert.equal(c.packVersion, 'packs-v3'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 7); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.length); assert(c.trapTriggers.enemyAttack);
+  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v8'); assert.equal(c.packVersion, 'packs-v5'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 7); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.length); assert(c.trapTriggers.enemyAttack);
   assert.equal(c.upgradeSteps.length, rules.RULES.maxLevel);
   same(c.levelBonus, rules.LEVEL_BONUS);
   same(c.packs.map(pack => [pack.id, pack.price, pack.price10]), [['core', 200, 1950], ['spelltrap', 250, 2400], ['harbor', 230, 2200], ['alley', 230, 2200], ['lantern', 230, 2200], ['ember', 230, 2200], ['mist', 230, 2200]]);
   assert.equal(c.packs[1].poolSize, cards.COLLECTIBLE_CARDS.filter(card => card.type !== 'minion').length);
   assert.equal(c.quests.length, 11);
   assert.equal(c.difficulties.hard.rewardMultiplier, 3);
+  assert.equal(c.randomPackPrice, packs.RANDOM_PACK_PRICE);
+  assert.equal(c.randomPack.id, packs.GOLDEN_PACK_ID);
+  assert.equal(c.randomPack.randomOnly, true);
+  assert.equal(c.randomPack.goldenOddsPerMille, undefined);
+  assert.equal(c.randomPack.poolSize, cards.COLLECTIBLE_CARDS.filter(card => card.rarity === 'legendary').length);
 });

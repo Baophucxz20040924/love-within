@@ -12,8 +12,8 @@ import type { MatchState } from '../services/cardGame/engine/types.js';
 export interface CollectionEntry { byLevel: number[] }
 export interface Deck { id: string; name: string; cardIds: string[]; updatedAt: string; formation?: FormationSnapshot }
 export interface QuestState { id: string; progress: number; target: number; claimed: boolean }
-/** Ember income has no daily counters. Boards stored before that may still carry `fullRewardWins`/`lossRewards`; nothing reads them. */
-export interface Daily { dayKey: string; loginClaimed: boolean; quests: QuestState[] }
+/** Older boards may omit the free spin flag. Ember income has no daily counters. */
+export interface Daily { dayKey: string; loginClaimed: boolean; freeSpinUsed?: boolean; quests: QuestState[] }
 export interface PlayerStats {
   wins: number; losses: number; draws: number; conceded: number; packsOpened: number; packsBought: number; upgradesOk: number; upgradesFail: number;
   firstWin: Record<Difficulty, boolean>;

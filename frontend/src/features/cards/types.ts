@@ -34,7 +34,8 @@ export interface CardDef {
 /** No odds here: like FIFA Online, the server keeps the numbers. ailFloor = lowest level a miss can land on. */
 export interface UpgradeStep { to: number; ember: number; copies: Record<Rarity, number>; failFloor: number; canStay: boolean }
 export interface QuestDef { id: string; kind: string; target: number; text: string }
-export interface PackDef { id: string; name: string; tagline: string; colors: [string, string]; art: string; price: number; price10: number; theme: Theme | null; cardTypes?: CardDef['type'][] | null; slots: Partial<Record<Rarity, number>>[]; legendaryPity: number; set: string; poolSize: number }
+export interface PackDef { id: string; name: string; tagline: string; colors: [string, string]; art: string; price: number; price10: number; theme: Theme | null; cardTypes?: CardDef['type'][] | null; slots: Partial<Record<Rarity, number>>[]; legendaryPity: number; set: string; poolSize: number; randomOnly?: boolean }
+export type RandomPackDef = PackDef;
 export interface Catalog {
   setVersion: string;
   packVersion: string;
@@ -42,6 +43,9 @@ export interface Catalog {
   cards: CardDef[];
   themes: Record<Theme, { label: string; blurb: string }>;
   packs: PackDef[];
+  randomPackPrice: number;
+  /** Server-only random reward metadata, intentionally omitted from packs/shop. */
+  randomPack?: RandomPackDef;
   trapTriggers: Record<TrapTrigger, { label: string; help: string }>;
   aiDecks: Record<Difficulty, { name: string; theme: string }[]>;
   upgradeSteps: UpgradeStep[];
@@ -86,7 +90,7 @@ export interface PlayerView {
   collection: Record<string, CollectionEntry>; packs: Record<string, number>; decks: Deck[]; activeDeckId: string | null;
   packsSinceLegendary: number; legendaryPityIn: number;
   stats: { wins: number; losses: number; draws: number; conceded: number; packsOpened: number; packsBought: number; upgradesOk: number; upgradesFail: number; firstWin: Record<Difficulty, boolean> };
-  daily: { dayKey: string; loginClaimed: boolean; quests: QuestState[]; resetsAt: number };
+  daily: { dayKey: string; loginClaimed: boolean; freeSpinUsed: boolean; quests: QuestState[]; resetsAt: number };
   match: MatchView | null;
   recentOperations: string[];
 }
@@ -100,6 +104,9 @@ export interface LogEvent {
 }
 export interface PackCard { cardId: string; rarity: Rarity; wasDuplicate: boolean; copies: number }
 export interface BuyResult { packId: string; count: number; emberSpent: number; owned: number }
+/** Result of the random sealed-pack spin. The server chooses the concrete pack. */
+export interface RandomPackResult { packId: string; count: 1; emberSpent: number; owned: number }
+export type RandomSpinResult = RandomPackResult;
 export interface OpenResult { packId: string; count: number; cards: PackCard[]; packsSinceLegendary: number; remaining: number }
 export interface UpgradeResult { cardId: string; success: boolean; fromLevel: number; level: number; dropped: number; copiesSpent: number; emberSpent: number; copies: number; byLevel: number[]; invalidDeckIds: string[] }
 export interface MatchReward { ember: number; firstWinBonus: number; outcome: MatchStatus }

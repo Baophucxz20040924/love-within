@@ -1,5 +1,5 @@
 import { CARD_BY_ID, COLLECTIBLE_CARDS, MAX_COPIES_IN_DECK, MAX_RARITY_IN_DECK, RARITIES, SET_VERSION, THEME_INFO, TRAP_TRIGGER_INFO, cardDef, effectiveCardDef, type CardBalanceSnapshot, type CardDef, type Rarity } from '../../config/cardGame/cards.js';
-import { PACKS, PACKS_VERSION, PACK_BY_ID, type PackDef, type SlotOdds } from '../../config/cardGame/packs.js';
+import { GOLDEN_PACK, GOLDEN_PACK_ODDS_PER_MILLE, PACKS, PACKS_VERSION, PACK_BY_ID, RANDOM_ONLY_PACK_BY_ID, RANDOM_PACK_PRICE, type PackDef, type SlotOdds } from '../../config/cardGame/packs.js';
 import { AI_DECKS } from '../../config/cardGame/decks.js';
 import { QUEST_BY_ID, QUEST_POOL, REWARDS, UPGRADE_STEPS, dropWeightTotal, failLanding, publicUpgradeStep, winReward, type QuestKind } from '../../config/cardGame/economy.js';
 import { DIFFICULTIES, DIFFICULTY_INFO, LEVEL_BONUS, RULES, type Difficulty } from '../../config/cardGame/rules.js';
@@ -58,6 +58,7 @@ export function addCopy(player: CardPlayer, cardId: string): CollectionEntry {
 export interface PackCard { cardId: string; rarity: Rarity; wasDuplicate: boolean; copies: number }
 export interface BuyResult { packId: string; count: number; emberSpent: number; owned: number }
 export interface OpenResult { packId: string; count: number; cards: PackCard[]; packsSinceLegendary: number; remaining: number }
+export interface RandomPackResult { packId: string; count: 1; emberSpent: number; owned: number }
 
 function rollSlot(rng: EconomyRng, odds: SlotOdds, pool: readonly CardDef[]): Rarity {
   const entries = RARITIES.filter(r => (odds[r] ?? 0) > 0 && pool.some(card => card.rarity === r));
@@ -72,15 +73,33 @@ function rollSlot(rng: EconomyRng, odds: SlotOdds, pool: readonly CardDef[]): Ra
 export function packPool(pack: PackDef): readonly CardDef[] {
   return COLLECTIBLE_CARDS.filter(card => card.set === pack.set && (pack.theme === null || card.theme === pack.theme) && (pack.cardTypes === null || pack.cardTypes.includes(card.type)));
 }
+function openablePack(packId: string): PackDef | undefined {
+  return PACK_BY_ID.get(packId) ?? RANDOM_ONLY_PACK_BY_ID.get(packId);
+}
 export function packPrice(pack: PackDef, count: number): number {
   if (count === 1) return pack.price;
   if (count === 10) return pack.price10;
   throw new AppError(400, 'BAD_REQUEST', 'Chỉ mua 1 hoặc 10 pack mỗi lần.');
 }
+/** Uses the daily free spin before charging Ember and stores the selected pack unopened. */
+export function spinRandomPack(player: CardPlayer, rng: EconomyRng): RandomPackResult {
+  const emberSpent = player.daily.freeSpinUsed === true ? RANDOM_PACK_PRICE : 0;
+  if (player.ember < emberSpent) throw new AppError(422, 'CARD_INSUFFICIENT_EMBER', `Cần ${emberSpent} Ember, bạn còn ${player.ember}.`);
+  if (!PACKS.length) throw new AppError(500, 'INTERNAL', 'Không có pack nào khả dụng.');
+  const goldenRoll = rng.int(1000);
+  const pack = goldenRoll < GOLDEN_PACK_ODDS_PER_MILLE ? GOLDEN_PACK : PACKS[rng.int(PACKS.length)];
+  if (!pack) throw new AppError(500, 'INTERNAL', 'Không thể chọn pack.');
+  player.daily.freeSpinUsed = true;
+  player.ember -= emberSpent;
+  player.packs[pack.id] = (player.packs[pack.id] ?? 0) + 1;
+  player.stats.packsBought += 1;
+  return { packId: pack.id, count: 1, emberSpent, owned: player.packs[pack.id]! };
+}
 /** Buying only moves Ember into unopened packs; nothing is rolled yet. */
 export function buyPacks(player: CardPlayer, packId: string, count: number, free = false): BuyResult {
-  const pack = PACK_BY_ID.get(packId);
+  const pack = PACK_BY_ID.get(packId) ?? RANDOM_ONLY_PACK_BY_ID.get(packId);
   if (!pack) throw new AppError(404, 'NOT_FOUND', 'Không có loại pack này.');
+  if (pack.randomOnly) throw new AppError(400, 'CARD_RANDOM_ONLY_PACK', 'Pack này chỉ nhận được từ vòng quay.');
   const price = free ? 0 : packPrice(pack, count);
   if (player.ember < price) throw new AppError(422, 'CARD_INSUFFICIENT_EMBER', `Cần ${price} Ember, bạn còn ${player.ember}.`);
   player.ember -= price;
@@ -88,9 +107,9 @@ export function buyPacks(player: CardPlayer, packId: string, count: number, free
   player.stats.packsBought += count;
   return { packId, count, emberSpent: price, owned: player.packs[packId]! };
 }
-/** Opens exactly one owned pack: rolls every slot from its own table, adds copies, advances legendary pity. */
+/** Opens owned packs, rolling each slot, adding copies and advancing Legendary pity. */
 export function openPack(player: CardPlayer, packId: string, rng: EconomyRng, count = 1): OpenResult {
-  const pack = PACK_BY_ID.get(packId);
+  const pack = openablePack(packId);
   if (!pack) throw new AppError(404, 'NOT_FOUND', 'Không có loại pack này.');
   if (!Number.isInteger(count) || count < 1 || count > 10) throw new AppError(400, 'BAD_REQUEST', 'Chỉ mở từ 1 đến 10 pack mỗi lần.');
   if ((player.packs[packId] ?? 0) < count) throw new AppError(422, 'CARD_NO_PACK', `Bạn cần ${count} pack ${pack.name}, hiện chỉ còn ${player.packs[packId] ?? 0}.`);
@@ -261,7 +280,7 @@ export function newDaily(dayKey: string, rng: EconomyRng): Daily {
     if (!quest) break;
     quests.push(quest);
   }
-  return { dayKey, loginClaimed: false, quests };
+  return { dayKey, loginClaimed: false, freeSpinUsed: false, quests };
 }
 /**
  * True when a claimed quest is still on the board and a new one can take its place. Boards stored before quests
@@ -354,6 +373,8 @@ export function catalog(snapshot?: CardBalanceSnapshot) {
     maxRarityInDeck: MAX_RARITY_IN_DECK,
     levelBonus: LEVEL_BONUS,
     packs: PACKS.map(pack => ({ ...pack, poolSize: packPool(pack).length })),
+    randomPackPrice: RANDOM_PACK_PRICE,
+    randomPack: { ...GOLDEN_PACK, poolSize: packPool(GOLDEN_PACK).filter(card => card.rarity === 'legendary').length },
     trapTriggers: TRAP_TRIGGER_INFO,
     rewards: REWARDS,
     rules: RULES,

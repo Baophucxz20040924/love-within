@@ -3,7 +3,12 @@ import { SET_VERSION, type CardType, type Rarity, type Theme } from './cards.js'
 /** Per-mille weights for one slot. Slots without a key never roll that rarity. */
 export type SlotOdds = Partial<Record<Rarity, number>>;
 /** Bumped when packs, prices, odds or pity rules change so clients refresh the catalog without resetting card balances. */
-export const PACKS_VERSION = 'packs-v3';
+export const PACKS_VERSION = 'packs-v5';
+/** Ember charged for a random-pack spin after using the daily free spin. */
+export const RANDOM_PACK_PRICE = 350;
+/** The golden pack is a random-spin reward only. Thirty per mille = 3%. */
+export const GOLDEN_PACK_ODDS_PER_MILLE = 30;
+export const GOLDEN_PACK_ID = 'golden-legendary';
 export interface PackDef {
   id: string;
   name: string;
@@ -24,6 +29,8 @@ export interface PackDef {
   legendaryPity: number;
   /** Cards from `set` only (future expansions get their own packs). */
   set: string;
+  /** Special packs are awarded by a dedicated random operation and cannot be bought directly. */
+  randomOnly?: boolean;
 }
 
 /**
@@ -51,6 +58,24 @@ export const PACKS: PackDef[] = [
   { id: 'mist', name: 'Pack Sương mù', tagline: 'Lạnh và khó lường. Chỉ lá phe Sương mù.', colors: ['#1e2f4a', '#5b8fb9'], art: 'fog', price: 230, price10: 2200, theme: 'mist', cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION },
 ];
 export const PACK_BY_ID: ReadonlyMap<string, PackDef> = new Map(PACKS.map(pack => [pack.id, pack]));
+/** One-card golden pack. It is deliberately outside PACKS/PACK_BY_ID so shop and admin gift flows cannot buy it. */
+export const GOLDEN_PACK: PackDef = {
+  id: GOLDEN_PACK_ID,
+  name: 'Pack Hoàng Kim Huyền Thoại',
+  tagline: 'Một lá duy nhất. Một huyền thoại duy nhất.',
+  colors: ['#8a5a00', '#f6c453'],
+  art: 'sparkles',
+  price: 0,
+  price10: 0,
+  theme: null,
+  cardTypes: null,
+  slots: [{ legendary: 1000 }],
+  legendaryPity: 1,
+  set: SET_VERSION,
+  randomOnly: true,
+};
+export const RANDOM_ONLY_PACKS: readonly PackDef[] = [GOLDEN_PACK];
+export const RANDOM_ONLY_PACK_BY_ID: ReadonlyMap<string, PackDef> = new Map(RANDOM_ONLY_PACKS.map(pack => [pack.id, pack]));
 /** Pack granted at onboarding. */
 export const ONBOARDING_PACK_ID = 'core';
 export function packDef(id: string): PackDef {
