@@ -85,7 +85,7 @@ test('summons fill regular frontline slots left to right regardless of saved slo
   assert.equal(temp.id, state.player.board[3].slotId);
 });
 
-test('dragon deals its board damage at entry and again at the start of the owning turn', () => {
+test('Rồng lửa than only damages on entry and Hỏa Long Than Hồng damages on entry and each owning turn', () => {
   const state = match();
   end(state);
   const victim = play(state, 'c023');
@@ -94,9 +94,21 @@ test('dragon deals its board damage at entry and again at the start of the ownin
   play(state, 'c045');
   assert.equal(victim.health, before - 17);
   end(state);
-  assert.equal(victim.health, before - 17);
+  assert.equal(victim.health, before - 17, 'Rồng lửa than no longer repeats at turn start');
   end(state);
-  assert.equal(victim.health, before - 34);
+  assert.equal(victim.health, before - 17, 'Rồng lửa than stays entry-only on later turns');
+
+  const empowered = match();
+  end(empowered);
+  const empoweredVictim = play(empowered, 'c023');
+  end(empowered);
+  const empoweredBefore = empoweredVictim.health;
+  play(empowered, 'c109');
+  assert.equal(empoweredVictim.health, empoweredBefore - 30);
+  end(empowered);
+  assert.equal(empoweredVictim.health, empoweredBefore - 30);
+  end(empowered);
+  assert.equal(empoweredVictim.health, empoweredBefore - 60, 'Hỏa Long Than Hồng repeats at the next owning turn');
 });
 
 test('Dao lam ticks at the target side’s turn start, logs its duration and expires', () => {
@@ -254,8 +266,10 @@ test('Vua Hem stays immune while stealthed and hides from selected enemy targets
   end(state);
   end(state);
   play(state, 'c109');
+  assert.equal(king.health, 1, 'Hỏa Long Than Hồng cannot hurt Vua Hẻm while stealthed on entry');
   end(state);
-  assert.equal(king.health, 1, 'random dragon damage cannot hurt Vua Hem while stealthed');
+  end(state);
+  assert.equal(king.health, 1, 'Hỏa Long Than Hồng cannot hurt Vua Hẻm while stealthed at turn start');
 
   const effects = match();
   const protectedKing = play(effects, 'c107');
@@ -397,9 +411,10 @@ test('minion-only spells restrict sides and use actual current HP for Thuoc chuo
 });
 
 test('catalog encodes the workbook damage, healing, buffs, grants and tokens', () => {
-  const read = (id, key = 'effects') => JSON.parse(JSON.stringify(cardDef(id)[key]));
+  const read = (id, key = 'effects') => cardDef(id)[key] === undefined ? undefined : JSON.parse(JSON.stringify(cardDef(id)[key]));
   const byCard = {
     c024: [{ k: 'damage', target: 'allEnemyMinions', n: 8 }],
+    c045: [{ k: 'damage', target: 'allEnemyMinions', n: 17 }],
     c034: [{ k: 'damage', target: 'chosenMinion', n: 46 }],
     c037: [{ k: 'heal', target: 'friendlyHero', n: 30 }, { k: 'heal', target: 'allFriendlyMinions', n: 8 }],
     c057: [{ k: 'buff', target: 'chosenEnemyMinion', attack: -20, health: 0 }],
@@ -411,6 +426,7 @@ test('catalog encodes the workbook damage, healing, buffs, grants and tokens', (
     c092: [{ k: 'damage', target: 'chosenEnemyMinion', n: 22 }],
     c093: [{ k: 'transform', target: 'chosenMinion', cardId: 't005' }],
     c098: [{ k: 'grant', target: 'chosenFriendlyMinion', keyword: 'poison' }],
+    c109: [{ k: 'damage', target: 'allEnemyMinions', n: 30 }],
     c110: [{ k: 'transform', target: 'allEnemyMinions', cardId: 't005' }],
   };
   for (const [id, effects] of Object.entries(byCard)) assert.deepEqual(read(id), effects, id);
@@ -422,6 +438,8 @@ test('catalog encodes the workbook damage, healing, buffs, grants and tokens', (
   }
   assert.deepEqual(read('c063', 'onTurnEnd'), [{ k: 'heal', target: 'friendlyHero', n: 17 }]);
   assert.deepEqual(read('c083', 'onTurnEnd'), [{ k: 'damage', target: 'enemyHero', n: 8 }]);
+  assert.deepEqual(read('c045', 'onTurnStart'), undefined);
+  assert.deepEqual(read('c109', 'onTurnStart'), [{ k: 'damage', target: 'allEnemyMinions', n: 30 }]);
   assert.deepEqual([cardDef('t005').attack, cardDef('t005').health], [10, 10]);
   assert.deepEqual([cardDef('t001').attack, cardDef('t001').health], [34, 36]);
   assert.deepEqual([cardDef('t006').attack, cardDef('t006').health], [26, 24]);

@@ -1,10 +1,10 @@
 /**
- * Ember Duel card set `core-v8`: 122 collectible cards + tokens across five themes.
+ * Ember Duel card set `core-v9`: 122 collectible cards + tokens across five themes.
  * Static, versioned content: never change or remove an `id` once released; compiled card changes bump SET_VERSION so
  * clients refresh their cached catalog. Pack odds use their own version because they must not reset card balance history.
  * `art` is the file name of an icon in frontend/public/card-art (game-icons.net, CC BY 3.0 - see CREDITS.md there).
  */
-export const SET_VERSION = 'core-v8';
+export const SET_VERSION = 'core-v9';
 /** Set in use before balance snapshots were stamped on matches. */
 export const LEGACY_BALANCE_SET_VERSION: string = 'core-v6';
 
@@ -209,7 +209,7 @@ export const CARDS: CardDef[] = [
   minion('c042', 'mist', 'Kẻ mộng du', 'epic', 6, 58, 55, 'night-sleep', 'Ẩn thân.', { keywords: ['stealth'] }),
   minion('c043', 'harbor', 'Lão thuyền trưởng', 'epic', 7, 48, 34, 'ship-wheel', 'Khi vào sân: triệu hồi hai Thủy thủ 12/12 vào hàng thủ. Mở ô thủ tạm thời nếu hàng thủ đầy.', { effects: [{ k: 'summon', cardId: 't002', count: 2, lane: 'frontline', allowTemporarySlot: true }] }),
   spell('c044', 'alley', 'Lời nguyền hẻm tối', 'epic', 5, 'candle-skull', 'Tiêu diệt một sinh vật địch. Tướng của bạn mất 18 máu.', [{ k: 'destroy', target: 'chosenEnemyMinion' }, { k: 'damage', target: 'friendlyHero', n: 18 }]),
-  minion('c045', 'ember', 'Rồng lửa than', 'epic', 8, 65, 65, 'dragon-head', 'Khi vào sân và đầu lượt của bạn: gây 17 sát thương lên tất cả sinh vật địch.', { effects: [{ k: 'damage', target: 'allEnemyMinions', n: 17 }], onTurnStart: [{ k: 'damage', target: 'allEnemyMinions', n: 17 }] }),
+  minion('c045', 'ember', 'Rồng lửa than', 'epic', 8, 65, 65, 'dragon-head', 'Khi vào sân: gây 17 sát thương lên tất cả sinh vật địch.', { effects: [{ k: 'damage', target: 'allEnemyMinions', n: 17 }] }),
   // ---- harbor
   minion('c095', 'harbor', 'Thuyền trưởng Sóng Bạc', 'epic', 6, 36, 32, 'captain-hat-profile', 'Cuối lượt của bạn: triệu hồi một Thủy thủ 12/12 vào hàng thủ. Mở ô thủ tạm thời nếu hàng thủ đầy.', { onTurnEnd: [{ k: 'summon', cardId: 't002', count: 1, lane: 'frontline', allowTemporarySlot: true }] }),
   spell('c096', 'harbor', 'Hải triều', 'epic', 5, 'wave-strike', 'Các sinh vật của bạn được +11 công. Đóng băng hàng công của địch.', [{ k: 'buff', target: 'allFriendlyMinions', attack: 11, health: 0 }, { k: 'freeze', target: 'allEnemyBackline' }]),
@@ -234,7 +234,7 @@ export const CARDS: CardDef[] = [
   minion('c106', 'harbor', 'Thuyền ma Vô Định', 'legendary', 8, 45, 78, 'ship-wreck', 'Hút máu. Cuối lượt của bạn: hồi 34 máu cho tướng của bạn.', { keywords: ['lifesteal'], onTurnEnd: [{ k: 'heal', target: 'friendlyHero', n: 34 }] }),
   minion('c107', 'alley', 'Vua Hẻm Không Tên', 'legendary', 8, 35, 1, 'cowled', 'Ẩn thân. Giữ Ẩn thân khi tấn công. Không bị lá bài đối thủ tác động khi đang Ẩn thân. Không thể bị Im lặng.', { keywords: ['stealth'], permanentStealth: true, cardEffectImmuneWhileStealthed: true, silenceImmune: true }),
   minion('c108', 'lantern', 'Tổ sư Đèn Lồng', 'legendary', 9, 45, 76, 'lotus-flower', 'Cuối lượt của bạn: các sinh vật khác của bạn được +13/+11.', { keywords: [], onTurnEnd: [{ k: 'buff', target: 'allFriendlyOthers', attack: 13, health: 11 }] }),
-  minion('c109', 'ember', 'Hỏa Long Than Hồng', 'legendary', 7, 45, 53, 'dragon-breath', 'Phép mạnh. Cuối lượt của bạn: gây 17 sát thương chia ngẫu nhiên cho kẻ địch.', { keywords: ['spellPower'], onTurnEnd: [{ k: 'randomDamage', n: 17 }] }),
+  minion('c109', 'ember', 'Hỏa Long Than Hồng', 'legendary', 7, 45, 53, 'dragon-breath', 'Phép mạnh. Khi vào sân và đầu mỗi lượt của bạn: gây 30 sát thương lên tất cả sinh vật địch.', { keywords: ['spellPower'], effects: [{ k: 'damage', target: 'allEnemyMinions', n: 30 }], onTurnStart: [{ k: 'damage', target: 'allEnemyMinions', n: 30 }] }),
   minion('c110', 'mist', 'Bà Chúa Sương', 'legendary', 10, 52, 55, 'moon', 'Khi vào sân: biến tất cả sinh vật địch thành Cóc 10/10.', { effects: [{ k: 'transform', target: 'allEnemyMinions', cardId: 't005' }] }),
 
 
