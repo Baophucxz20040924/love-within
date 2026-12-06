@@ -35,5 +35,7 @@ const schema = new Schema<EmberDuelBalanceDocument>({
   createdAt: { type: Date, default: Date.now },
 }, { versionKey: false, minimize: false, writeConcern: { w: 1, j: true } });
 schema.index({ set: 1, version: -1 });
+// Used when a new card-set version has not published its first balance revision yet.
+schema.index({ createdAt: -1, version: -1 });
 
 export const EmberDuelBalance = model<EmberDuelBalanceDocument>('EmberDuelBalance', schema);

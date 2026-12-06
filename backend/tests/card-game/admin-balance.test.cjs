@@ -15,10 +15,18 @@ function fixture() {
       if (userId !== actor.userId || credentialVersion !== actor.credentialVersion) throw Object.assign(new Error('Denied'), { status: 401 });
     } } },
     'models/EmberDuelBalance.ts': { EmberDuelBalance: {
-      findOne: ({ set }) => ({ read: (preference) => ({ sort: (sort) => ({ lean: () => ({ exec: async () => {
+      findOne: (filter) => ({ read: (preference) => ({ sort: (sort) => ({ lean: () => ({ exec: async () => {
         assert.equal(preference, 'primary');
-        assert.deepEqual(plain(sort), { version: -1 });
-        return published.filter(row => row.set === set).sort((a, b) => b.version - a.version)[0] ?? null;
+        const set = filter?.set;
+        if (typeof set === 'string') {
+          assert.deepEqual(plain(sort), { version: -1 });
+          return published.filter(row => row.set === set).sort((a, b) => b.version - a.version)[0] ?? null;
+        }
+        assert.deepEqual(plain(sort), { createdAt: -1, version: -1 });
+        const excluded = set?.$ne;
+        const pattern = set?.$regex;
+        return published.filter(row => (!excluded || row.set !== excluded) && (!pattern || pattern.test(row.set)))
+          .sort((a, b) => (b.createdAt?.valueOf?.() ?? 0) - (a.createdAt?.valueOf?.() ?? 0) || b.version - a.version)[0] ?? null;
       } }) }) }) }),
       async create(row) {
         if (published.some(other => other._id === row._id)) throw Object.assign(new Error('Duplicate revision'), { code: 11000 });
@@ -121,4 +129,22 @@ test('base values are normalized away and no-op writes require the current versi
   assert.equal(reset.version, 2);
   assert.equal(reset.lastChange.action, 'reset');
   assert.equal(reset.cards.find(card => card.id === 'c001').override, null);
+});
+
+test('balance overrides carry across a card-set deploy before the first new-set edit', async () => {
+  const { emberDuelBalanceService: balance, published } = fixture();
+  published[0] = {
+    _id: 'core-v7:19', set: 'core-v7', version: 19,
+    overrides: [{ cardId: 'c001', cost: 9 }], actorId: { toString: () => actor.userId },
+    cardId: 'c001', action: 'save', createdAt: new Date('2026-01-01T00:00:00Z'),
+  };
+  const carried = await balance.get(actor);
+  assert.equal(carried.version, 19);
+  assert.deepEqual(plain(carried.cards.find(card => card.id === 'c001').override), { cost: 9 });
+
+  const updated = await balance.update(actor, { cardId: 'c004', expectedVersion: 19, override: { cost: 5 } });
+  assert.equal(updated.version, 20);
+  assert.deepEqual(plain(updated.cards.find(card => card.id === 'c001').override), { cost: 9 });
+  assert.deepEqual(plain(updated.cards.find(card => card.id === 'c004').override), { cost: 5 });
+  assert.equal(published.at(-1).set, 'core-v8');
 });
