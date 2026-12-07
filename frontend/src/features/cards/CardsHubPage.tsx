@@ -150,7 +150,7 @@ function RandomPackLobby({ p, catalog, byId }: { p: PlayerView; catalog: Catalog
       audio={audioRef.current}
       spinId={spinId}
       spinCost={spinCost}
-      canSpin={p.ember >= spinCost}
+      balance={p.ember}
       busy={busy}
       onSpin={() => void spin()}
       onOpenPack={() => { if (outcome) void openPack(outcome.pack); }}
