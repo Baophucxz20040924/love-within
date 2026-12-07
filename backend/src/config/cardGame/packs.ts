@@ -3,7 +3,7 @@ import { SET_VERSION, SHAPE_PACK_SET_VERSION, type CardType, type Rarity, type T
 /** Per-mille weights for one slot. Slots without a key never roll that rarity. */
 export type SlotOdds = Partial<Record<Rarity, number>>;
 /** Bumped when packs, prices, odds or pity rules change so clients refresh the catalog without resetting card balances. */
-export const PACKS_VERSION = 'packs-v7';
+export const PACKS_VERSION = 'packs-v8';
 /** Ember charged for a random-pack spin after using the daily free spin. */
 export const RANDOM_PACK_PRICE = 300;
 /** The golden pack is a random-spin reward only. Forty per mille = 4%. */
@@ -61,18 +61,24 @@ export const PACKS: PackDef[] = [
   { id: 'shape', name: 'Pack Update', tagline: 'Bảy lá mới từ bản cập nhật Ember Duel.', colors: ['#26324a', '#c6a15b'], art: 'mask-pack-wrapper', price: 350, price10: 3000, theme: null, cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SHAPE_PACK_SET_VERSION },
 ];
 export const PACK_BY_ID: ReadonlyMap<string, PackDef> = new Map(PACKS.map(pack => [pack.id, pack]));
-/** One-card golden pack. It is deliberately outside PACKS/PACK_BY_ID so shop and admin gift flows cannot buy it. */
+/** Five-card golden pack. It is deliberately outside PACKS/PACK_BY_ID so shop and admin gift flows cannot buy it. */
 export const GOLDEN_PACK: PackDef = {
   id: GOLDEN_PACK_ID,
   name: 'Pack Hoàng Kim Huyền Thoại',
-  tagline: 'Một lá duy nhất. Một huyền thoại duy nhất.',
+  tagline: 'Năm lá đặc biệt với ba lá Huyền thoại chắc chắn.',
   colors: ['#8a5a00', '#f6c453'],
   art: 'sparkles',
   price: 0,
   price10: 0,
   theme: null,
   cardTypes: null,
-  slots: [{ legendary: 1000 }],
+  slots: [
+    { epic: 700, legendary: 300 },
+    { epic: 700, legendary: 300 },
+    { legendary: 1000 },
+    { legendary: 1000 },
+    { legendary: 1000 },
+  ],
   legendaryPity: 1,
   set: SET_VERSION,
   sets: [SET_VERSION, SHAPE_PACK_SET_VERSION],

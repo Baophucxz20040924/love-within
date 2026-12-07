@@ -142,7 +142,7 @@ export function RandomPackSpin({ packs, winner, owned, emberSpent, audio, openin
             </div>
             <div>
               <strong>{winner?.name}</strong>
-              <p>{winner?.id === 'golden-legendary' ? 'Đúng 1 lá Huyền thoại trong pack này. ' : ''}{emberSpent === 0 ? 'Đã dùng lượt quay miễn phí hôm nay' : `Đã trừ ${emberSpent} Ember`} · Bạn đang có {owned} pack này trong kho.</p>
+              <p>{winner?.id === 'golden-legendary' ? 'Pack này có 3 lá Huyền thoại chắc chắn. ' : ''}{emberSpent === 0 ? 'Đã dùng lượt quay miễn phí hôm nay' : `Đã trừ ${emberSpent} Ember`} · Bạn đang có {owned} pack này trong kho.</p>
             </div>
             <button type="button" className="btn btn-primary" disabled={opening} onClick={onOpenPack}>{opening && <span className="spinner" aria-hidden="true" />}Mở pack vừa nhận</button>
           </section>

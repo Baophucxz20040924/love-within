@@ -375,7 +375,7 @@ export function catalog(snapshot?: CardBalanceSnapshot) {
     levelBonus: LEVEL_BONUS,
     packs: PACKS.map(pack => ({ ...pack, poolSize: packPool(pack).length })),
     randomPackPrice: RANDOM_PACK_PRICE,
-    randomPack: { ...GOLDEN_PACK, poolSize: packPool(GOLDEN_PACK).filter(card => card.rarity === 'legendary').length },
+    randomPack: { ...GOLDEN_PACK, poolSize: packPool(GOLDEN_PACK).filter(card => card.rarity === 'epic' || card.rarity === 'legendary').length },
     trapTriggers: TRAP_TRIGGER_INFO,
     rewards: REWARDS,
     rules: RULES,

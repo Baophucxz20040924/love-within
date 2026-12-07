@@ -139,21 +139,22 @@ test('shape pack is isolated to seven expansion cards and golden pool spans both
   assert(legendaries.some(card => card.id === 'c129'));
 });
 
-test('golden pack is a one-card legendary reward from the four-percent spin roll', () => {
+test('golden pack is a five-card reward with three guaranteed legendaries', () => {
   const p = player({ ember: packs.RANDOM_PACK_PRICE });
   const result = eco.spinRandomPack(p, sequenceRng([39]));
   assert.equal(result.packId, packs.GOLDEN_PACK_ID);
   assert.deepEqual(plain(p.packs), { [packs.GOLDEN_PACK_ID]: 1 });
   const opened = eco.openPack(p, packs.GOLDEN_PACK_ID, sequenceRng([0, 0]));
-  assert.equal(opened.cards.length, 1);
-  assert.equal(opened.cards[0].rarity, 'legendary');
+  assert.equal(opened.cards.length, 5);
+  assert(opened.cards.slice(0, 2).every(card => card.rarity === 'epic'));
+  assert(opened.cards.slice(2).every(card => card.rarity === 'legendary'));
   assert.equal(opened.remaining, 0);
   assert.throws(() => eco.buyPacks(player({ ember: 10_000 }), packs.GOLDEN_PACK_ID, 1), e => e.code === 'CARD_RANDOM_ONLY_PACK');
   p.packs[packs.GOLDEN_PACK_ID] = 3;
   const batch = eco.openPack(p, packs.GOLDEN_PACK_ID, sequenceRng([0, 0]), 2);
   assert.equal(batch.count, 2);
-  assert.equal(batch.cards.length, 2);
-  assert(batch.cards.every(card => card.rarity === 'legendary'));
+  assert.equal(batch.cards.length, 10);
+  assert(batch.cards.every((card, index) => index % 5 < 2 ? card.rarity === 'epic' : card.rarity === 'legendary'));
   assert.equal(batch.remaining, 1);
   assert.equal(p.packs[packs.GOLDEN_PACK_ID], 1);
   const boundary = player({ ember: packs.RANDOM_PACK_PRICE });
@@ -383,7 +384,7 @@ test('spell & trap pack: spells and traps from every faction, every rarity reach
 
 test('catalog exposes cards, odds and rules without server-only state', () => {
   const c = eco.catalog();
-  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v10'); assert.equal(c.packVersion, 'packs-v7'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 8); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.filter(card => card.set === cards.SET_VERSION).length); assert(c.trapTriggers.enemyAttack);
+  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v10'); assert.equal(c.packVersion, 'packs-v8'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 8); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.filter(card => card.set === cards.SET_VERSION).length); assert(c.trapTriggers.enemyAttack);
   assert.equal(c.upgradeSteps.length, rules.RULES.maxLevel);
   same(c.levelBonus, rules.LEVEL_BONUS);
   same(c.packs.map(pack => [pack.id, pack.price, pack.price10]), [['core', 200, 1950], ['spelltrap', 250, 2400], ['harbor', 230, 2200], ['alley', 230, 2200], ['lantern', 230, 2200], ['ember', 230, 2200], ['mist', 230, 2200], ['shape', 350, 3000]]);
@@ -394,6 +395,6 @@ test('catalog exposes cards, odds and rules without server-only state', () => {
   assert.equal(c.randomPack.id, packs.GOLDEN_PACK_ID);
   assert.equal(c.randomPack.randomOnly, true);
   assert.equal(c.randomPack.goldenOddsPerMille, undefined);
-  assert.equal(c.randomPack.poolSize, cards.COLLECTIBLE_CARDS.filter(card => card.rarity === 'legendary').length);
+  assert.equal(c.randomPack.poolSize, cards.COLLECTIBLE_CARDS.filter(card => card.rarity === 'epic' || card.rarity === 'legendary').length);
   assert.equal(c.packs.at(-1).poolSize, 7);
 });
