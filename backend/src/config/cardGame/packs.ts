@@ -3,7 +3,7 @@ import { SET_VERSION, SHAPE_PACK_SET_VERSION, type CardType, type Rarity, type T
 /** Per-mille weights for one slot. Slots without a key never roll that rarity. */
 export type SlotOdds = Partial<Record<Rarity, number>>;
 /** Bumped when packs, prices, odds or pity rules change so clients refresh the catalog without resetting card balances. */
-export const PACKS_VERSION = 'packs-v6';
+export const PACKS_VERSION = 'packs-v7';
 /** Ember charged for a random-pack spin after using the daily free spin. */
 export const RANDOM_PACK_PRICE = 300;
 /** The golden pack is a random-spin reward only. Forty per mille = 4%. */
@@ -29,7 +29,7 @@ export interface PackDef {
   legendaryPity: number;
   /** Cards from `set` only (future expansions get their own packs). */
   set: string;
-  /** Optional additional sets, used by the golden pool across expansions. */
+  /** Eligible sets for packs that span multiple sets. */
   sets?: readonly string[];
   /** Special packs are awarded by a dedicated random operation and cannot be bought directly. */
   randomOnly?: boolean;
@@ -53,12 +53,12 @@ export const STANDARD_SLOTS: SlotOdds[] = [EARLY, EARLY, EARLY, FOURTH, FIFTH];
 export const PACKS: PackDef[] = [
   { id: 'core', name: 'Pack Đêm Dark Within', tagline: 'Mọi phe, mọi lá. Nơi bắt đầu của mọi bộ sưu tập.', colors: ['#1f2a44', '#3b5bdb'], art: 'moon', price: 200, price10: 1950, theme: null, cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION },
   { id: 'spelltrap', name: 'Pack Phép & Bẫy', tagline: 'Phép và bẫy của cả năm phe, không có sinh vật nào.', colors: ['#3a0f33', '#c2367f'], art: 'open-book', price: 250, price10: 2400, theme: null, cardTypes: ['spell', 'trap'], slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION },
-  { id: 'harbor', name: 'Pack Bến tàu', tagline: 'Thủy thủ, sóng và bẫy nước. Chỉ lá phe Bến tàu.', colors: ['#0b3b5c', '#1f7a8c'], art: 'anchor', price: 230, price10: 2200, theme: 'harbor', cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION },
-  { id: 'alley', name: 'Pack Hẻm tối', tagline: 'Chuột, dao và mưu mẹo. Chỉ lá phe Hẻm tối.', colors: ['#241a36', '#6d4fb3'], art: 'rat', price: 230, price10: 2200, theme: 'alley', cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION },
-  { id: 'lantern', name: 'Pack Đèn lồng', tagline: 'Người gác và lời cầu an. Chỉ lá phe Đèn lồng.', colors: ['#7a3e0b', '#e0a53a'], art: 'paper-lantern', price: 230, price10: 2200, theme: 'lantern', cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION },
-  { id: 'ember', name: 'Pack Than hồng', tagline: 'Lửa và sát thương diện rộng. Chỉ lá phe Than hồng.', colors: ['#5a0f0f', '#d9480f'], art: 'fire-bowl', price: 230, price10: 2200, theme: 'ember', cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION },
-  { id: 'mist', name: 'Pack Sương mù', tagline: 'Lạnh và khó lường. Chỉ lá phe Sương mù.', colors: ['#1e2f4a', '#5b8fb9'], art: 'fog', price: 230, price10: 2200, theme: 'mist', cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION },
-  { id: 'shape', name: 'Pack Khuôn Nguyên Hình', tagline: 'Giữ hình dạng, phá biến hình và sao chép sinh vật.', colors: ['#26324a', '#c6a15b'], art: 'mirror-mirror', price: 350, price10: 3000, theme: null, cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SHAPE_PACK_SET_VERSION },
+  { id: 'harbor', name: 'Pack Bến tàu', tagline: 'Thủy thủ, sóng và bẫy nước. Chỉ lá phe Bến tàu.', colors: ['#0b3b5c', '#1f7a8c'], art: 'anchor', price: 230, price10: 2200, theme: 'harbor', cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION, sets: [SET_VERSION, SHAPE_PACK_SET_VERSION] },
+  { id: 'alley', name: 'Pack Hẻm tối', tagline: 'Chuột, dao và mưu mẹo. Chỉ lá phe Hẻm tối.', colors: ['#241a36', '#6d4fb3'], art: 'rat', price: 230, price10: 2200, theme: 'alley', cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION, sets: [SET_VERSION, SHAPE_PACK_SET_VERSION] },
+  { id: 'lantern', name: 'Pack Đèn lồng', tagline: 'Người gác và lời cầu an. Chỉ lá phe Đèn lồng.', colors: ['#7a3e0b', '#e0a53a'], art: 'paper-lantern', price: 230, price10: 2200, theme: 'lantern', cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION, sets: [SET_VERSION, SHAPE_PACK_SET_VERSION] },
+  { id: 'ember', name: 'Pack Than hồng', tagline: 'Lửa và sát thương diện rộng. Chỉ lá phe Than hồng.', colors: ['#5a0f0f', '#d9480f'], art: 'fire-bowl', price: 230, price10: 2200, theme: 'ember', cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION, sets: [SET_VERSION, SHAPE_PACK_SET_VERSION] },
+  { id: 'mist', name: 'Pack Sương mù', tagline: 'Lạnh và khó lường. Chỉ lá phe Sương mù.', colors: ['#1e2f4a', '#5b8fb9'], art: 'fog', price: 230, price10: 2200, theme: 'mist', cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SET_VERSION, sets: [SET_VERSION, SHAPE_PACK_SET_VERSION] },
+  { id: 'shape', name: 'Pack Khuôn Nguyên Hình', tagline: 'Giữ hình dạng, phá biến hình và sao chép sinh vật.', colors: ['#26324a', '#c6a15b'], art: 'mask-pack-wrapper', price: 350, price10: 3000, theme: null, cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SHAPE_PACK_SET_VERSION },
 ];
 export const PACK_BY_ID: ReadonlyMap<string, PackDef> = new Map(PACKS.map(pack => [pack.id, pack]));
 /** One-card golden pack. It is deliberately outside PACKS/PACK_BY_ID so shop and admin gift flows cannot buy it. */

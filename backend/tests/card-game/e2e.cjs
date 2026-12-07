@@ -45,7 +45,7 @@ async function main() {
     r = await api('POST', '/friends/join', {});
     assert(r.status < 300, `join ${r.status}`);
     const catalog = await api('GET', '/friends/cards/catalog');
-    assert.equal(catalog.data.cards.length, 135); assert.equal(catalog.data.setVersion, 'core-v10'); assert.equal(catalog.data.packVersion, 'packs-v6'); assert.equal(catalog.data.packs.length, 8); assert.equal(catalog.data.upgradeSteps.length, 10); assert.deepEqual(catalog.data.levelBonus.minion.legendary, { attack: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10], health: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10] }); assert.equal(catalog.data.upgradeSteps[0].chance, undefined, 'catalog carries no odds'); assert.equal(catalog.data.rules.heroHp, 250);
+    assert.equal(catalog.data.cards.length, 135); assert.equal(catalog.data.setVersion, 'core-v10'); assert.equal(catalog.data.packVersion, 'packs-v7'); assert.equal(catalog.data.packs.length, 8); assert.equal(catalog.data.upgradeSteps.length, 10); assert.deepEqual(catalog.data.levelBonus.minion.legendary, { attack: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10], health: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10] }); assert.equal(catalog.data.upgradeSteps[0].chance, undefined, 'catalog carries no odds'); assert.equal(catalog.data.rules.heroHp, 250);
     assert.equal(catalog.data.rules.poisonDamagePerStack, 5);
     r = await api('GET', '/friends/cards/state');
     assert.equal(r.data.onboarded, false); rev = r.data.revision;

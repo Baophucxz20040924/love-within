@@ -117,8 +117,15 @@ test('random pack spins award unopened packs and charge 300 Ember after the dail
 test('shape pack is isolated to seven expansion cards and golden pool spans both sets', () => {
   const shape = packs.PACK_BY_ID.get('shape');
   const expansionIds = ['c123', 'c124', 'c125', 'c126', 'c127', 'c128', 'c129'];
+  const shapeByTheme = { harbor: [], alley: [], lantern: ['c124', 'c125', 'c127'], ember: ['c123'], mist: ['c126', 'c128', 'c129'] };
   same(eco.packPool(shape).map(card => card.id), expansionIds);
-  for (const pack of packs.PACKS.filter(pack => pack.id !== 'shape')) assert(eco.packPool(pack).every(card => card.set === cards.SET_VERSION), `${pack.id} stays core-only`);
+  for (const pack of packs.PACKS.filter(pack => pack.id !== 'shape')) {
+    const pool = eco.packPool(pack);
+    if (pack.theme) {
+      same(pool.filter(card => card.set === cards.SHAPE_PACK_SET_VERSION).map(card => card.id), shapeByTheme[pack.theme], `${pack.id} includes only its matching shape-v1 cards`);
+      assert(pool.every(card => card.set === cards.SET_VERSION || (card.set === cards.SHAPE_PACK_SET_VERSION && card.theme === pack.theme)), `${pack.id} keeps faction shape cards only`);
+    } else assert(pool.every(card => card.set === cards.SET_VERSION), `${pack.id} stays core-only`);
+  }
   const p = player({ ember: 3350, packs: { shape: 0 } });
   assert.equal(eco.buyPacks(p, 'shape', 1).emberSpent, 350);
   assert.equal(eco.buyPacks(p, 'shape', 10).emberSpent, 3000);
@@ -376,7 +383,7 @@ test('spell & trap pack: spells and traps from every faction, every rarity reach
 
 test('catalog exposes cards, odds and rules without server-only state', () => {
   const c = eco.catalog();
-  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v10'); assert.equal(c.packVersion, 'packs-v6'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 8); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.filter(card => card.set === cards.SET_VERSION).length); assert(c.trapTriggers.enemyAttack);
+  assert.equal(c.cards.length, cards.CARDS.length); assert.equal(c.setVersion, 'core-v10'); assert.equal(c.packVersion, 'packs-v7'); assert.equal(Object.keys(c.themes).length, 5); assert.equal(c.aiDecks.hard.length, 3); assert.equal(c.packs.length, 8); assert.equal(c.packs[0].poolSize, cards.COLLECTIBLE_CARDS.filter(card => card.set === cards.SET_VERSION).length); assert(c.trapTriggers.enemyAttack);
   assert.equal(c.upgradeSteps.length, rules.RULES.maxLevel);
   same(c.levelBonus, rules.LEVEL_BONUS);
   same(c.packs.map(pack => [pack.id, pack.price, pack.price10]), [['core', 200, 1950], ['spelltrap', 250, 2400], ['harbor', 230, 2200], ['alley', 230, 2200], ['lantern', 230, 2200], ['ember', 230, 2200], ['mist', 230, 2200], ['shape', 350, 3000]]);

@@ -1,6 +1,6 @@
 # Card art credits
 
-Every `*.svg` in this folder is an icon from [game-icons.net](https://game-icons.net), used as the artwork of an Ember Duel card or pack wrapper.
+Most icons in this folder come from [game-icons.net](https://game-icons.net), used as the artwork of an Ember Duel card or pack wrapper. The `mask-*.svg` silhouettes are original project artwork for the Khuôn Nguyên Hình expansion.
 License: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The frames, colours and layout around the icons are our own.
 
 | Icon | Author |
