@@ -877,9 +877,12 @@ button.cardface { cursor: pointer; }
   line-height: 1.2; text-wrap: balance;
 }
 .pack-spin__item[data-winner] .pack-wrapper { outline: 2px solid var(--pack-gold); outline-offset: 2px; }
-.pack-spin__selector { position: absolute; z-index: 1; inset: 0 auto 0 50%; width: 0; pointer-events: none; }
+.pack-spin__selector {
+  position: absolute; z-index: 1; inset: 0 auto 0 50%; width: 2px; margin-left: -1px; pointer-events: none;
+  background: rgba(255, 220, 133, .78); box-shadow: 0 0 4px rgba(255, 210, 107, .4);
+}
 .pack-spin__selector::before, .pack-spin__selector::after {
-  content: ''; position: absolute; left: -8px; width: 16px; height: 12px;
+  content: ''; position: absolute; left: 50%; margin-left: -8px; width: 16px; height: 12px;
   background: var(--pack-gold); clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 .pack-spin__selector::before { top: 0; }

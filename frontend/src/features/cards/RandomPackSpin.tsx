@@ -85,7 +85,7 @@ export function RandomPackSpin({ packs, outcome, audio, spinId, spinCost, balanc
     const profile = createPackSpinProfile();
     const speed = profile.tiles * profile.friction / profile.durationMs;
     let lastTime = performance.now();
-    let landing: { from: number; to: number; time: number; duration: number; index: number; count: number } | undefined;
+    let landing: { from: number; to: number; time: number; friction: number; index: number; count: number } | undefined;
     let frame = 0;
 
     const move = (to: number) => {
@@ -115,17 +115,17 @@ export function RandomPackSpin({ packs, outcome, audio, spinId, spinCost, balanc
         const ideal = from + profile.tiles;
         let to = index + Math.round((ideal - index) / count) * count;
         if (to <= from) to += count;
-        // Match the starting velocity of the easing curve to the rolling speed.
-        const duration = (to - from) * profile.friction / speed;
-        landing = { from, to, time: now, duration, index, count };
+        // Keep the spin duration consistent across prizes and enter the slowdown at rolling speed.
+        const friction = Math.max(1.5, speed * profile.durationMs / (to - from));
+        landing = { from, to, time: now, friction, index, count };
       }
       if (landing) {
-        const progress = (now - landing.time) / landing.duration;
+        const progress = (now - landing.time) / profile.durationMs;
         if (progress >= 1) {
           landing = undefined;
           if (index >= 0) { finish(); return; }
         } else {
-          move(landing.from + (landing.to - landing.from) * spinProgress(progress, profile.friction));
+          move(landing.from + (landing.to - landing.from) * spinProgress(progress, landing.friction));
         }
       } else if (!reducedMotion) {
         move(previous + speed * (now - lastTime));
