@@ -146,5 +146,5 @@ test('balance overrides carry across a card-set deploy before the first new-set 
   assert.equal(updated.version, 20);
   assert.deepEqual(plain(updated.cards.find(card => card.id === 'c001').override), { cost: 9 });
   assert.deepEqual(plain(updated.cards.find(card => card.id === 'c004').override), { cost: 5 });
-  assert.equal(published.at(-1).set, 'core-v9');
+  assert.equal(published.at(-1).set, 'core-v10');
 });

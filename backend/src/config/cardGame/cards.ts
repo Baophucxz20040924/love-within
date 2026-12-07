@@ -1,10 +1,11 @@
 /**
- * Ember Duel card set `core-v9`: 122 collectible cards + tokens across five themes.
+ * Ember Duel card set `core-v10` plus the Khuôn Nguyên Hình expansion.
  * Static, versioned content: never change or remove an `id` once released; compiled card changes bump SET_VERSION so
  * clients refresh their cached catalog. Pack odds use their own version because they must not reset card balance history.
  * `art` is the file name of an icon in frontend/public/card-art (game-icons.net, CC BY 3.0 - see CREDITS.md there).
  */
-export const SET_VERSION = 'core-v9';
+export const SET_VERSION = 'core-v10';
+export const SHAPE_PACK_SET_VERSION = 'shape-v1';
 /** Set in use before balance snapshots were stamped on matches. */
 export const LEGACY_BALANCE_SET_VERSION: string = 'core-v6';
 
@@ -14,7 +15,7 @@ export type CardType = 'minion' | 'spell' | 'trap';
 export type TrapTrigger = 'enemyAttack' | 'enemySummon' | 'enemySpell' | 'allyDestroyed';
 /** Five factions. Decks are not restricted by theme; it drives art, flavour and the AI deck lists. */
 export type Theme = 'harbor' | 'alley' | 'lantern' | 'ember' | 'mist';
-export type Keyword = 'taunt' | 'rush' | 'charge' | 'lifesteal' | 'shield' | 'poison' | 'stealth' | 'windfury' | 'spellPower';
+export type Keyword = 'taunt' | 'rush' | 'charge' | 'lifesteal' | 'shield' | 'poison' | 'stealth' | 'windfury' | 'spellPower' | 'shapeGuard';
 export type Target =
   | 'self' | 'enemyHero' | 'friendlyHero'
   | 'chosenMinion' | 'chosenEnemyMinion' | 'chosenFriendlyMinion' | 'chosenAny'
@@ -37,20 +38,22 @@ type EffectBody =
   | { k: 'silence'; target: Target }
   | { k: 'summon'; cardId: string; count: number; lane?: 'frontline'; allowTemporarySlot?: boolean }
   | { k: 'summonCopy'; target: Target }
+  | { k: 'copyToHand'; target: Target }
   | { k: 'transform'; target: Target; cardId: string }
+  | { k: 'markForRemoval'; target: Target; turns: number }
   | { k: 'swapStats'; target: Target; drain?: number }
   | { k: 'destroy'; target: Target }
   | { k: 'freeze'; target: Target }
   | { k: 'shield'; target: Target }
   | { k: 'gainMana'; n: number };
 export type Effect = EffectBody & { if?: Condition };
-export const EFFECT_KINDS: readonly Effect['k'][] = ['damage', 'randomDamage', 'splitDamage', 'timedDamage', 'heal', 'draw', 'discard', 'buff', 'grant', 'silence', 'summon', 'summonCopy', 'transform', 'swapStats', 'destroy', 'freeze', 'shield', 'gainMana'];
+export const EFFECT_KINDS: readonly Effect['k'][] = ['damage', 'randomDamage', 'splitDamage', 'timedDamage', 'heal', 'draw', 'discard', 'buff', 'grant', 'silence', 'summon', 'summonCopy', 'copyToHand', 'transform', 'markForRemoval', 'swapStats', 'destroy', 'freeze', 'shield', 'gainMana'];
 /** Restricts the chosen target of a card. Heroes are never valid when a filter is present. */
 export interface TargetFilter { minAttack?: number; maxAttack?: number; maxHealth?: number; damaged?: boolean }
 
 export interface CardDef {
   id: string;
-  set: typeof SET_VERSION;
+  set: string;
   name: string;
   theme: Theme;
   type: CardType;
@@ -95,7 +98,7 @@ export const MAX_COPIES_IN_DECK: Record<Rarity, number> = { common: 2, rare: 2, 
 /** Cards of a rarity a deck may hold in total (owner, đợt 6). Matches the strongest Hard AI decks (3 epic + 2 legendary). */
 export const MAX_RARITY_IN_DECK: Partial<Record<Rarity, number>> = { epic: 4, legendary: 2 };
 
-type Extra = Partial<Pick<CardDef, 'keywords' | 'effects' | 'onDeath' | 'onTurnEnd' | 'onTurnStart' | 'permanentStealth' | 'cardEffectImmuneWhileStealthed' | 'silenceImmune' | 'targetFilter' | 'token'>>;
+type Extra = Partial<Pick<CardDef, 'keywords' | 'effects' | 'onDeath' | 'onTurnEnd' | 'onTurnStart' | 'permanentStealth' | 'cardEffectImmuneWhileStealthed' | 'silenceImmune' | 'targetFilter' | 'token'>> & { set?: string };
 const trap = (id: string, theme: Theme, name: string, rarity: Rarity, cost: number, art: string, trigger: TrapTrigger, text: string, effects: Effect[], extra: Extra = {}): CardDef =>
   ({ id, set: SET_VERSION, name, theme, type: 'trap', rarity, cost, art, text, trigger, effects, ...extra });
 const minion = (id: string, theme: Theme, name: string, rarity: Rarity, cost: number, attack: number, health: number, art: string, text: string, extra: Extra = {}): CardDef =>
@@ -251,6 +254,14 @@ export const CARDS: CardDef[] = [
   trap('c120', 'ember', 'Hỏa ngục mở', 'epic', 4, 'fire-shrine', 'enemyAttack', 'Bẫy. Khi sinh vật địch tấn công: tiêu diệt nó và gây 19 sát thương lên tướng địch.', [{ k: 'destroy', target: 'trigger' }, { k: 'damage', target: 'enemyHero', n: 19 }]),
   trap('c121', 'mist', 'Bóng ma trả thù', 'epic', 3, 'haunting', 'allyDestroyed', 'Bẫy. Khi sinh vật của bạn bị tiêu diệt trong lượt địch: triệu hồi một Hồn ma 26/24 có Ẩn thân.', [{ k: 'summon', cardId: 't006', count: 1 }]),
   trap('c122', 'harbor', 'Hải Long nổi giận', 'legendary', 8, 'sea-dragon', 'enemyAttack', 'Bẫy. Khi sinh vật địch tấn công: biến tất cả sinh vật địch thành Cóc 10/10.', [{ k: 'transform', target: 'allEnemyMinions', cardId: 't005' }]),
+  // ============================================================ khuôn nguyên hình
+  spell('c123', 'ember', 'Mưa tro', 'common', 3, 'burning-embers', 'Gây 10 sát thương lên tất cả sinh vật địch.', [{ k: 'damage', target: 'allEnemyMinions', n: 10 }], { set: SHAPE_PACK_SET_VERSION }),
+  minion('c124', 'lantern', 'Đèn soi nguyên mẫu', 'common', 2, 10, 22, 'crystal-ball', 'Khi vào sân: rút 1 lá Phép.', { effects: [{ k: 'draw', n: 1, cardType: 'spell' }], set: SHAPE_PACK_SET_VERSION }),
+  spell('c125', 'lantern', 'Bùa Giữ Hình', 'rare', 2, 'tied-scroll', 'Một sinh vật đồng minh nhận Giữ Hình. Lần biến hình kế tiếp lên nó bị chặn rồi mất Giữ Hình.', [{ k: 'grant', target: 'chosenFriendlyMinion', keyword: 'shapeGuard' }], { set: SHAPE_PACK_SET_VERSION }),
+  trap('c126', 'mist', 'Bẫy Phá Khuôn', 'rare', 3, 'shinto-shrine-mirror', 'enemySummon', 'Bẫy. Khi địch triệu hồi sinh vật: đóng băng nó và gây 12 sát thương lên nó.', [{ k: 'freeze', target: 'trigger' }, { k: 'damage', target: 'trigger', n: 12 }], { set: SHAPE_PACK_SET_VERSION }),
+  minion('c127', 'lantern', 'Người Khắc Ấn', 'epic', 4, 26, 36, 'incense', 'Khi vào sân: một sinh vật đồng minh nhận Giữ Hình.', { effects: [{ k: 'grant', target: 'chosenFriendlyMinion', keyword: 'shapeGuard' }], set: SHAPE_PACK_SET_VERSION }),
+  minion('c128', 'mist', 'Thợ Đúc Người', 'epic', 3, 13, 6, 'clockwise-rotation', 'Lượt vào sân tính là lượt đầu tiên. Cứ sau 3 lượt của bạn: đánh dấu một sinh vật địch trong 3 lượt. Khi hết dấu, nếu Thợ Đúc Người còn sống, tiêu diệt mục tiêu rồi tiếp tục đánh dấu. Không bị Đóng băng hoặc Im lặng làm chậm chức năng.', { onTurnStart: [{ k: 'markForRemoval', target: 'randomEnemyMinion', turns: 3 }], set: SHAPE_PACK_SET_VERSION }),
+  spell('c129', 'mist', 'Bản Sao Dự Phòng', 'legendary', 3, 'mirror-mirror', 'Chọn một sinh vật trên bàn. Tạo bản sao của nó trên tay bạn. Khi triệu hồi bản sao, phải trả đủ mana theo chi phí của lá gốc.', [{ k: 'copyToHand', target: 'chosenMinion' }], { set: SHAPE_PACK_SET_VERSION }),
   // ============================================================ tokens
   minion('t001', 'mist', 'Bóng phản chiếu', 'epic', 4, 34, 36, 'mirror-mirror', 'Một hình bóng không có chủ.', { token: true }),
   minion('t002', 'harbor', 'Thủy thủ', 'common', 1, 12, 12, 'anchor', 'Nghe lệnh thuyền trưởng.', { token: true }),

@@ -2,7 +2,7 @@
 // Spawns backend (port 4000) and the Vite dev server (port 5173), registers a throwaway account, then plays through
 // onboarding → daily claim → collection → decks → packs → a whole match. Screenshots land in %TEMP%\lw_cards_screens.
 // Usage (from repo root):  node frontend/tests/cards/browser.mjs --local-mock-runtime
-// Add --spin-only to run the random pack smoke test with a separate local database and a 699 Ember starter balance.
+// Add --spin-only to run the random pack smoke test with a separate local database and a 599 Ember starter balance.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -30,7 +30,7 @@ const spinRuntime = spinOnly ? {
   PORT: '4000', MONGODB_URI: `mongodb://127.0.0.1:27017/lw_spin_browser_${Date.now()}`,
   AI_PROVIDER: 'mock', AI_CHAT_PROVIDER: 'mock', STORAGE_PROVIDER: 'memory',
   PUSH_PROVIDER: 'mock', BANK_PROVIDER: 'mock', SCHEDULER_ENABLED: 'false', CORS_ORIGIN: UI,
-  CARD_GAME_BROWSER_TEST_STARTER_EMBER: '699',
+  CARD_GAME_BROWSER_TEST_STARTER_EMBER: '599',
 } : {};
 function run(cmd, args, cwd) {
   const child = spawn(cmd, args, { cwd, env: { ...process.env, BROWSER: 'none', NODE_ENV: 'test', CARD_GAME_BROWSER_TEST_STARTER_EMBER: '1200', ...spinRuntime }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -68,9 +68,9 @@ async function testRandomPackSpin(page, tokens) {
   const initial = await api('/state');
   const { player: onboarded } = await api('/onboard', { operationId: randomUUID(), expectedRevision: initial.revision });
   const catalog = await api('/catalog');
-  assert.equal(onboarded.ember, 699);
+  assert.equal(onboarded.ember, 599);
   assert.equal(onboarded.daily.freeSpinUsed, false);
-  assert.equal(catalog.randomPackPrice, 350);
+  assert.equal(catalog.randomPackPrice, 300);
 
   let spinRequests = 0;
   let releaseResponse;
@@ -84,7 +84,7 @@ async function testRandomPackSpin(page, tokens) {
   const entry = page.getByRole('link', { name: /Quay pack/ });
   const dialog = page.getByRole('dialog', { name: 'Quay pack ngẫu nhiên' });
   const free = dialog.getByRole('button', { name: /Quay miễn phí/ });
-  const paid = dialog.getByRole('button', { name: /Quay.*350/ });
+  const paid = dialog.getByRole('button', { name: /Quay.*300/ });
   const close = dialog.getByRole('button', { name: 'Đóng', exact: true });
   const preview = async () => {
     await entry.click();
@@ -100,7 +100,7 @@ async function testRandomPackSpin(page, tokens) {
   await close.click();
   await dialog.waitFor({ state: 'detached' });
   assert.equal(spinRequests, 0, 'visiting and closing the preview do not request a spin');
-  assert.equal((await api('/state')).ember, 699);
+  assert.equal((await api('/state')).ember, 599);
 
   const spin = async (button, price, resultText) => {
     const responsePromise = page.waitForResponse(response => response.url().endsWith('/packs/spin-random') && response.request().method() === 'POST');
@@ -141,13 +141,13 @@ async function testRandomPackSpin(page, tokens) {
     releaseResponse = undefined;
     await freeSpin;
   }
-  assert.equal((await freeSpin).player.ember, 699);
+  assert.equal((await freeSpin).player.ember, 599);
   await close.click();
   await page.reload();
   await preview();
   assert(await paid.isEnabled());
-  const paidSpin = await spin(paid, 350, /Đã trừ 350 Ember/);
-  assert.equal(paidSpin.player.ember, 349);
+  const paidSpin = await spin(paid, 300, /Đã trừ 300 Ember/);
+  assert.equal(paidSpin.player.ember, 299);
   assert.equal(spinRequests, 2);
   const openPromise = page.waitForResponse(response => response.url().endsWith('/packs/open') && response.request().method() === 'POST');
   await dialog.getByRole('button', { name: 'Mở pack vừa nhận' }).click();
@@ -156,9 +156,9 @@ async function testRandomPackSpin(page, tokens) {
   assert.equal((await opened.json()).data.result.remaining, paidSpin.result.owned - 1);
   await page.goto(`${UI}${cards}`);
   await preview();
-  assert(await paid.isDisabled(), 'a paid spin is disabled at 349 Ember');
+  assert(await paid.isDisabled(), 'a paid spin is disabled at 299 Ember');
   assert.equal(await free.count(), 0);
-  assert.equal((await api('/state')).ember, 349);
+  assert.equal((await api('/state')).ember, 299);
 }
 
 let browser;
@@ -259,7 +259,7 @@ try {
 
   await page.goto(`${UI}/friends/cards/collection`);
   await page.locator('.cards-grid li').first().waitFor();
-  assert.equal(await page.locator('.cards-grid li').count(), 122);
+  assert.equal(await page.locator('.cards-grid li').count(), 129);
   // Artwork actually resolves: every visible glyph has its SVG mask URL and the file is served.
   const artUrl = await page.locator('.cards-grid .card-art').first().evaluate(el => getComputedStyle(el).getPropertyValue('--card-icon'));
   assert.match(artUrl, /card-art\/[a-z0-9-]+\.svg/);

@@ -209,6 +209,16 @@ function planEffect(state: MatchState, effect: Effect, options: string[] | undef
       const target = pool.sort(byValueDesc)[0];
       return target && (value(target) >= 4 * U || def.type === 'minion') ? { targetId: ref(target) } : null;
     }
+    case 'copyToHand': {
+      if (!options) return {};
+      const target = [...enemyMinions(state, options), ...ownMinions(state, options)].sort(byValueDesc)[0];
+      return target ? { targetId: ref(target) } : null;
+    }
+    case 'markForRemoval': {
+      if (!options) return {};
+      const target = enemyMinions(state, options).sort(byValueDesc)[0];
+      return target ? { targetId: ref(target) } : null;
+    }
     case 'summon': case 'gainMana': return {};
     default: return def.type === 'minion' ? {} : null;
   }

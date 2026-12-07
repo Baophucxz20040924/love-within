@@ -1,5 +1,5 @@
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
-export type Keyword = 'taunt' | 'rush' | 'charge' | 'lifesteal' | 'shield' | 'poison' | 'stealth' | 'windfury' | 'spellPower';
+export type Keyword = 'taunt' | 'rush' | 'charge' | 'lifesteal' | 'shield' | 'poison' | 'stealth' | 'windfury' | 'spellPower' | 'shapeGuard';
 export type Theme = 'harbor' | 'alley' | 'lantern' | 'ember' | 'mist';
 export type Condition = 'combo' | 'heroBelowHalf' | 'enemyBoardEmpty' | 'friendlyTaunt' | 'enemyHas3' | 'handEmpty';
 export type Difficulty = 'easy' | 'normal' | 'hard';
@@ -19,7 +19,9 @@ export type Effect = (
   | { k: 'silence'; target: string }
   | { k: 'summon'; cardId: string; count: number; lane?: 'frontline'; allowTemporarySlot?: boolean }
   | { k: 'summonCopy'; target: string }
+  | { k: 'copyToHand'; target: string }
   | { k: 'transform'; target: string; cardId: string }
+  | { k: 'markForRemoval'; target: string; turns: number }
   | { k: 'swapStats'; target: string; drain?: number }
   | { k: 'destroy'; target: string }
   | { k: 'freeze'; target: string }
@@ -34,7 +36,7 @@ export interface CardDef {
 /** No odds here: like FIFA Online, the server keeps the numbers. ailFloor = lowest level a miss can land on. */
 export interface UpgradeStep { to: number; ember: number; copies: Record<Rarity, number>; failFloor: number; canStay: boolean }
 export interface QuestDef { id: string; kind: string; target: number; text: string }
-export interface PackDef { id: string; name: string; tagline: string; colors: [string, string]; art: string; price: number; price10: number; theme: Theme | null; cardTypes?: CardDef['type'][] | null; slots: Partial<Record<Rarity, number>>[]; legendaryPity: number; set: string; poolSize: number; randomOnly?: boolean }
+export interface PackDef { id: string; name: string; tagline: string; colors: [string, string]; art: string; price: number; price10: number; theme: Theme | null; cardTypes?: CardDef['type'][] | null; slots: Partial<Record<Rarity, number>>[]; legendaryPity: number; set: string; sets?: string[]; poolSize: number; randomOnly?: boolean }
 export type RandomPackDef = PackDef;
 export interface Catalog {
   setVersion: string;
@@ -70,7 +72,7 @@ export interface Deck { id: string; name: string; cardIds: string[]; updatedAt: 
 export type BattlePhase = 'start' | 'formation' | 'main' | 'end';
 export interface QuestState { id: string; progress: number; target: number; claimed: boolean }
 export interface CardInstance { iid: number; cardId: string; level: number }
-export interface Minion extends CardInstance { attack: number; health: number; maxHealth: number; slotId?: string; keywords: Keyword[]; silenced: boolean; shield: boolean; frozen: boolean; stealth: boolean; attacksLeft: number; summonedTurn: number; position: Position; canSwitch: boolean; poisonStacks: number }
+export interface Minion extends CardInstance { attack: number; health: number; maxHealth: number; slotId?: string; keywords: Keyword[]; silenced: boolean; shield: boolean; frozen: boolean; stealth: boolean; attacksLeft: number; summonedTurn: number; position: Position; canSwitch: boolean; poisonStacks: number; shapeMarkRounds?: number }
 export interface FormationLegal { slots: string[] }
 export interface TrapInstance extends CardInstance { setTurn: number }
 export interface LegalMoves extends FormationLegal { playable: number[]; targets: Record<number, string[]>; attackers: Record<number, string[]>; positions: number[]; sellable: number[] }
@@ -100,7 +102,7 @@ export interface LogEvent {
   target?: { kind: 'hero'; side: Side } | { kind: 'minion'; side: Side; cardId: string; iid: number };
   attack?: number; health?: number; maxHealth?: number; position?: Position; slotId?: string; level?: number;
   keyword?: Keyword; keywords?: Keyword[]; shield?: boolean; stealth?: boolean; silenced?: boolean;
-  cause?: 'poison' | 'timedDamage'; poisonStacks?: number;
+  cause?: 'poison' | 'timedDamage' | 'copy'; poisonStacks?: number; shapeMarkRounds?: number; removed?: boolean;
 }
 export interface PackCard { cardId: string; rarity: Rarity; wasDuplicate: boolean; copies: number }
 export interface BuyResult { packId: string; count: number; emberSpent: number; owned: number }

@@ -68,16 +68,16 @@ const hit = (s, attackerIid, targetId) => engine.apply(s, 'player', { type: 'att
 const flip = (s, iid) => engine.apply(s, 'player', { type: 'position', iid });
 const end = (s, side = 'player') => engine.apply(s, side, { type: 'endTurn' });
 
-test('card set integrity: 122 collectible cards (incl. 12 traps), themes, effects, tokens, art files, packs', () => {
+test('card set integrity: 129 collectible cards (incl. 13 traps), themes, effects, tokens, art files, packs', () => {
   const collectible = cards.COLLECTIBLE_CARDS;
-  assert.equal(collectible.length, 122);
+  assert.equal(collectible.length, 129);
   assert(cards.CARDS.every(card => card.cost >= 1 && card.cost <= 10), 'every released card uses a 1-10 mana cost');
   same(cards.CARDS.filter(card => card.type === 'minion' && card.rarity === 'legendary' && card.cost === 10).map(card => card.id), ['c048', 'c110'], 'only the two top legendary minions cost 10');
   assert.equal(cards.CARDS.some(card => card.text.includes('Chắn')), false, 'card text no longer exposes the retired Chắn label');
   assert.equal(cards.CARDS.some(card => card.keywords?.includes('taunt')), false, 'new cards no longer carry the retired taunt keyword');
   const byRarity = r => collectible.filter(c => c.rarity === r).length;
-  same([byRarity('common'), byRarity('rare'), byRarity('epic'), byRarity('legendary')], [57, 36, 20, 9]);
-  assert.equal(collectible.filter(c => c.type === 'trap').length, 12);
+  same([byRarity('common'), byRarity('rare'), byRarity('epic'), byRarity('legendary')], [59, 38, 22, 10]);
+  assert.equal(collectible.filter(c => c.type === 'trap').length, 13);
   for (const theme of cards.THEMES) assert(collectible.filter(c => c.theme === theme).length >= 18, `${theme} has a real pool`);
   assert.equal(new Set(cards.CARDS.map(c => c.id)).size, cards.CARDS.length, 'unique ids');
   const artDir = path.resolve(__dirname, '../../../frontend/public/card-art');

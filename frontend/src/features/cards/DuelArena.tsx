@@ -460,7 +460,7 @@ function RulesText({ def, text, keywords, notes = [] }: { def?: CardDef; text: s
 
 function MinionDetails({ minion, def, poisonDamage }: { minion: Minion; def?: CardDef; poisonDamage: number }) {
   const keywords = liveKeywords(minion);
-  const statuses = [...keywords.map(k => KEYWORD_LABEL[k]), minion.frozen ? 'Đóng băng' : '', minion.silenced ? 'Im lặng' : '', minion.poisonStacks > 0 ? poisonLabel(minion.poisonStacks, poisonDamage) : ''].filter(Boolean);
+  const statuses = [...keywords.map(k => KEYWORD_LABEL[k]), minion.frozen ? 'Đóng băng' : '', minion.silenced ? 'Im lặng' : '', minion.shapeMarkRounds ? `Bị đánh dấu còn ${minion.shapeMarkRounds} lượt` : '', minion.poisonStacks > 0 ? poisonLabel(minion.poisonStacks, poisonDamage) : ''].filter(Boolean);
   const notes = [...(minion.frozen ? [FROZEN_NOTE] : []), ...(minion.silenced ? [SILENCED_NOTE] : [])];
   return <>
     {statuses.length > 0 && <span>{statuses.join(' · ')}</span>}
@@ -557,13 +557,14 @@ function LaneSlot({ slot, side, minion: m, def, flashes, attackMotion, targetabl
     targetable(`m:${m.iid}`) ? 'is-targetable' : '', selectedIid === m.iid || inspectIid === m.iid ? 'is-selected' : '', canAttack?.(m.iid) ? 'can-attack' : '',
     m.frozen ? 'is-frozen' : '', m.stealth ? 'is-stealth' : '', m.shield ? 'has-shield' : '', hit ? `is-flash is-flash--${hit.kind}` : '', motion].filter(Boolean).join(' ');
   const label = [d?.name ?? 'Sinh vật', `${m.attack} công`, `${m.health} máu`, positionLabel(m), slot.temporary ? 'ô tạm' : '', poison,
-    m.frozen ? 'Đóng băng' : '', m.silenced ? 'Im lặng' : '', keywordHelpText(keywords), !m.silenced && d ? minionEffectText(d) : ''].filter(Boolean).join(', ');
+    m.frozen ? 'Đóng băng' : '', m.silenced ? 'Im lặng' : '', m.shapeMarkRounds ? `bị đánh dấu còn ${m.shapeMarkRounds} lượt` : '', keywordHelpText(keywords), !m.silenced && d ? minionEffectText(d) : ''].filter(Boolean).join(', ');
   return <button type="button" className={classes} data-duel-fx-anchor={`m:${m.iid}`} data-duel-fx-slot={slotAnchor} onClick={() => onTap(m)} aria-label={label}>
     <span className="minion__inner">
       {d && <CardArt def={d} size="xs" className="minion__art" />}
       <span className="minion__name">{d?.name}</span>
       <span className="minion__badges" aria-hidden="true">
         {keywords.map(k => <i key={k} className={k === 'shield' ? 'minion__shield' : undefined} title={KEYWORD_LABEL[k]}>{KEYWORD_BADGE[k]}</i>)}
+        {m.shapeMarkRounds ? <b className="battle__poison" title={`Bị đánh dấu còn ${m.shapeMarkRounds} lượt`}>⌛{m.shapeMarkRounds}</b> : null}
         {poison && <b className="battle__poison" title={poison}>Độc ×{m.poisonStacks}</b>}
       </span>
       <span className={`minion__pos minion__pos--${m.position}`}>{slot.temporary ? 'Thủ tạm' : m.position === 'attack' ? 'Công' : 'Thủ'}</span>
@@ -586,7 +587,7 @@ function applyEvent(v: MatchView, e: LogEvent, def: (id: string) => CardDef | un
     const keywords = [...(e.keywords ?? d?.keywords ?? [])];
     return { iid, cardId, level, attack: e.attack ?? stats.attack, health, maxHealth: e.maxHealth ?? health, keywords,
       silenced: e.silenced ?? false, shield: e.shield ?? keywords.includes('shield'), frozen: false, stealth: e.stealth ?? keywords.includes('stealth'),
-      attacksLeft: 0, summonedTurn: next.turn, position: e.position ?? 'attack', canSwitch: false, poisonStacks: e.poisonStacks ?? 0, slotId: e.slotId };
+      attacksLeft: 0, summonedTurn: next.turn, position: e.position ?? 'attack', canSwitch: false, poisonStacks: e.poisonStacks ?? 0, shapeMarkRounds: e.shapeMarkRounds, slotId: e.slotId };
   };
   const updatePoison = (stacks: number) => {
     if (e.hero) next[e.hero].poisonStacks = stacks;
@@ -604,7 +605,7 @@ function applyEvent(v: MatchView, e: LogEvent, def: (id: string) => CardDef | un
       if (e.side === 'player' && iid !== undefined && e.cardId) {
         next.player.hand = [...next.player.hand, { iid, cardId: e.cardId, level: e.level ?? 0 }];
       }
-      if (e.side) next[e.side].deckCount = Math.max(0, next[e.side].deckCount - 1);
+      if (e.side && e.cause !== 'copy') next[e.side].deckCount = Math.max(0, next[e.side].deckCount - 1);
       break;
     case 'burn': if (e.side) next[e.side].deckCount = Math.max(0, next[e.side].deckCount - 1); break;
     case 'fatigue': if (e.hero) { next[e.hero].hp = Math.max(0, next[e.hero].hp - (e.amount ?? 0)); next[e.hero].fatigue += 1; } break;
@@ -640,7 +641,8 @@ function applyEvent(v: MatchView, e: LogEvent, def: (id: string) => CardDef | un
       for (const iid of e.iids ?? []) {
         const m = find(iid);
         if (!m) continue;
-        if (!m.keywords.includes(key)) m.keywords = [...m.keywords, key];
+        if (e.removed) m.keywords = m.keywords.filter(item => item !== key);
+        else if (!m.keywords.includes(key)) m.keywords = [...m.keywords, key];
         if (key === 'shield') m.shield = true;
         if (key === 'stealth') m.stealth = true;
       }
@@ -657,6 +659,7 @@ function applyEvent(v: MatchView, e: LogEvent, def: (id: string) => CardDef | un
     case 'death': next.ai.board = next.ai.board.filter(m => !e.iids?.includes(m.iid)); next.player.board = next.player.board.filter(m => !e.iids?.includes(m.iid)); break;
     case 'freeze': for (const iid of e.iids ?? []) { const m = find(iid); if (m) m.frozen = true; } break;
     case 'shield': for (const iid of e.iids ?? []) { const m = find(iid); if (m && e.shield !== undefined) m.shield = e.shield; } break;
+    case 'info': if (e.shapeMarkRounds !== undefined) for (const iid of e.iids ?? []) { const m = find(iid); if (m) m.shapeMarkRounds = e.shapeMarkRounds; } break;
     case 'attack': if (e.iids?.[0] !== undefined) { const m = find(e.iids[0]); if (m) m.stealth = e.stealth ?? false; } break;
     default: break;
   }

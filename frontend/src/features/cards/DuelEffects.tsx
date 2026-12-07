@@ -30,6 +30,7 @@ const LEGENDARY_SIGNATURE: Record<string, string> = {
   c108: 'lotus',
   c109: 'dragon',
   c110: 'moon',
+  c129: 'mirror',
 };
 
 interface Point {

@@ -4,7 +4,7 @@ export const RARITY_LABEL: Record<Rarity, string> = { common: 'Thường', rare:
 export const RARITY_ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
 export const THEME_ORDER: Theme[] = ['harbor', 'alley', 'lantern', 'ember', 'mist'];
 export const THEME_LABEL: Record<Theme, string> = { harbor: 'Bến tàu', alley: 'Hẻm tối', lantern: 'Đèn lồng', ember: 'Than hồng', mist: 'Sương mù' };
-export const KEYWORD_LABEL: Partial<Record<Keyword, string>> = { rush: 'Xông', charge: 'Lao', lifesteal: 'Hút máu', shield: 'Khiên', poison: 'Độc', stealth: 'Ẩn thân', windfury: 'Song kích', spellPower: 'Phép mạnh' };
+export const KEYWORD_LABEL: Partial<Record<Keyword, string>> = { rush: 'Xông', charge: 'Lao', lifesteal: 'Hút máu', shield: 'Khiên', poison: 'Độc', stealth: 'Ẩn thân', windfury: 'Song kích', spellPower: 'Phép mạnh', shapeGuard: 'Giữ Hình' };
 export const KEYWORD_HELP: Partial<Record<Keyword, string>> = {
   rush: 'Có thể đánh ngay lượt vào sân, và riêng lượt đó được chọn tướng dù địch còn hàng thủ. Từ lượt sau, Xông đánh như sinh vật thường: phải hạ hết hàng thủ rồi mới đánh được hàng công hoặc tướng.',
   charge: 'Có thể đánh sinh vật ở cả hai hàng từ lượt sau khi vào sân. Khi hàng thủ trống, có thể đánh thẳng tướng.',
@@ -14,9 +14,10 @@ export const KEYWORD_HELP: Partial<Record<Keyword, string>> = {
   stealth: 'Địch không thể chọn sinh vật này làm mục tiêu tấn công hay mục tiêu phép. Hiệu ứng diện rộng và ngẫu nhiên vẫn trúng, trừ Vua Hẻm Không Tên khi đang Ẩn thân. Vua Hẻm cũng miễn tác động từ lá bài đối thủ khi đang Ẩn thân và không thể bị Im lặng. Thông thường, Ẩn thân mất sau khi tấn công.',
   windfury: 'Có thể tấn công hai lần mỗi lượt.',
   spellPower: 'Mỗi sinh vật có Phép mạnh trên sân của bạn cộng +10 sát thương cho các lá Phép gây sát thương mà bạn dùng. Không áp dụng cho Bẫy và hiệu ứng của sinh vật.',
+  shapeGuard: 'Chặn một lần biến hình do đối thủ gây ra rồi mất Giữ Hình. Im lặng xóa dấu này.',
 };
 /** Short glyphs for the tiny badge row on board minions. */
-export const KEYWORD_BADGE: Partial<Record<Keyword, string>> = { rush: '»', charge: '⚡', lifesteal: '💗', shield: '🔰', poison: '☠', stealth: '👁', windfury: '🌀', spellPower: '✨' };
+export const KEYWORD_BADGE: Partial<Record<Keyword, string>> = { rush: '»', charge: '⚡', lifesteal: '💗', shield: '🔰', poison: '☠', stealth: '👁', windfury: '🌀', spellPower: '✨', shapeGuard: '🪞' };
 export function visibleKeywords(keywords: Keyword[] | undefined): Keyword[] {
   return (keywords ?? []).filter(keyword => keyword !== 'taunt');
 }
@@ -50,7 +51,9 @@ export const RULE_TERMS: { match: RegExp; label: string; help: string }[] = [
   { match: /chia ngẫu nhiên/, label: 'Chia ngẫu nhiên', help: 'Sát thương bắn thành từng phát 10, phát cuối gộp cả phần lẻ. Mỗi phát rơi ngẫu nhiên vào tướng địch hoặc một sinh vật địch còn sống. Khiên chỉ chặn một phát.' },
   { match: /[Đđ]ổi công và máu/, label: 'Đổi công và máu', help: 'Công mới bằng máu hiện tại, máu mới bằng công cũ. Sinh vật 0 công sẽ chết ngay vì máu về 0.' },
   { match: /biến .* thành/i, label: 'Biến hình', help: 'Lá bị biến mất hẳn các chỉ số và hiệu ứng cũ, giữ nguyên vị trí trên sân.' },
-  { match: /bản sao/, label: 'Bản sao', help: 'Bản sao về phe bạn, giữ chỉ số hiện tại và từ khóa. Nó không kích hoạt lại hiệu ứng Khi vào sân, chưa đánh được trong lượt này và cần sân còn ô trống.' },
+  { match: /bản sao/, label: 'Bản sao', help: 'Bản sao được đưa lên tay bạn. Khi triệu hồi vẫn phải trả đủ mana theo lá gốc.' },
+  { match: /Giữ Hình/, label: 'Giữ Hình', help: 'Chặn một lần biến hình do đối thủ gây ra rồi mất dấu. Im lặng xóa dấu này.' },
+  { match: /đánh dấu/, label: 'Đánh dấu', help: 'Bộ đếm hiển thị trên sinh vật. Khi về 0, sinh vật bị loại bỏ nếu Thợ Đúc Người vẫn còn sống.' },
   { match: /(^|[.:]\s*)[Tt]iêu diệt/, label: 'Tiêu diệt', help: 'Hạ ngay sinh vật dù nó còn bao nhiêu máu. Khiên không chặn được.' },
   { match: /ô thủ tạm/, label: 'Ô thủ tạm', help: 'Khi hàng thủ đã đầy, quân được triệu hồi mở thêm một ô ở hàng thủ. Ô này biến mất khi sinh vật trong ô rời sân.' },
   { match: /hàng thủ|hàng công/, label: 'Hàng thủ / hàng công', help: 'Sinh vật ở hàng thủ luôn ở thế thủ: không chủ động tấn công nhưng phải bị đánh trước. Nếu Công bên đánh không lớn hơn Máu của nó, nó chỉ mất nửa Công đó và đánh trả bằng Công của mình. Chỉ sinh vật ở hàng công mới tấn công được.' },

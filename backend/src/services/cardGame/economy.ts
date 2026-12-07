@@ -71,7 +71,8 @@ function rollSlot(rng: EconomyRng, odds: SlotOdds, pool: readonly CardDef[]): Ra
   return entries[entries.length - 1]!;
 }
 export function packPool(pack: PackDef): readonly CardDef[] {
-  return COLLECTIBLE_CARDS.filter(card => card.set === pack.set && (pack.theme === null || card.theme === pack.theme) && (pack.cardTypes === null || pack.cardTypes.includes(card.type)));
+  const sets = pack.sets ?? [pack.set];
+  return COLLECTIBLE_CARDS.filter(card => sets.includes(card.set) && (pack.theme === null || card.theme === pack.theme) && (pack.cardTypes === null || pack.cardTypes.includes(card.type)));
 }
 function openablePack(packId: string): PackDef | undefined {
   return PACK_BY_ID.get(packId) ?? RANDOM_ONLY_PACK_BY_ID.get(packId);

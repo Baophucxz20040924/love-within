@@ -4,7 +4,7 @@ import { RULES } from '../../../config/cardGame/rules.js';
 import { legalMoves, poisonStackCount, type LegalMoves } from './engine.js';
 import type { CardInstance, MatchState, Minion, Side, SideState, TrapInstance } from './types.js';
 
-type BoardMinion = Omit<Minion, 'poisonEffects'> & { poisonStacks: number };
+type BoardMinion = Omit<Minion, 'poisonEffects' | 'shapeForgeRounds' | 'shapeForgeTargetIid' | 'shapeMarkSourceIid'> & { poisonStacks: number };
 interface BattlefieldView {
   hp: number; maxHp: number; mana: number; poisonStacks: number;
   formation: FormationSnapshot; phase: SideState['phase']; formationActionUsed: boolean;
@@ -33,7 +33,7 @@ export interface MatchView {
 }
 
 function battlefield(value: SideState): BattlefieldView {
-  const board = value.board.map(({ poisonEffects, ...m }) => ({ ...m, keywords: [...m.keywords], poisonStacks: poisonStackCount(poisonEffects) }));
+  const board = value.board.map(({ poisonEffects, shapeForgeRounds, shapeForgeTargetIid, shapeMarkSourceIid, ...m }) => ({ ...m, keywords: [...m.keywords], poisonStacks: poisonStackCount(poisonEffects) }));
   return { hp: value.hp, maxHp: value.maxHp, mana: value.mana, poisonStacks: poisonStackCount(value.heroPoisonEffects),
     formation: formationForBoard(value.formation, value.board), phase: value.phase, formationActionUsed: value.formationActionUsed, deckCount: value.deck.length, board,
     fatigue: value.fatigue, turns: value.turns, deckName: value.deckName };

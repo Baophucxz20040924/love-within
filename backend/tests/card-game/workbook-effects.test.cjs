@@ -111,6 +111,55 @@ test('Rồng lửa than only damages on entry and Hỏa Long Than Hồng damages
   assert.equal(empoweredVictim.health, empoweredBefore - 60, 'Hỏa Long Than Hồng repeats at the next owning turn');
 });
 
+test('Khuôn Nguyên Hình copies a board minion into hand and charges its normal mana cost later', () => {
+  const state = match();
+  end(state);
+  const enemy = play(state, 'c023');
+  end(state);
+  addCard(state, 'player', 'c129');
+  apply(state, 'player', { type: 'play', handIndex: state.player.hand.length - 1, targetId: `m:${enemy.iid}` });
+  const copy = state.player.hand.at(-1);
+  assert.deepEqual(copy && { cardId: copy.cardId, level: copy.level }, { cardId: 'c023', level: 0 });
+  assert.notEqual(copy?.iid, enemy.iid);
+  const manaBefore = state.player.mana;
+  apply(state, 'player', { type: 'play', handIndex: state.player.hand.length - 1 });
+  assert.equal(state.player.mana, manaBefore - cardDef('c023').cost);
+  assert.equal(state.player.board.at(-1)?.cardId, 'c023');
+});
+
+test('Giữ Hình blocks one hostile transform and Thợ Đúc Người counts its summon round', () => {
+  const state = match();
+  end(state);
+  play(state, 'c110');
+  end(state);
+  const protectedMinion = play(state, 'c023');
+  play(state, 'c001');
+  addCard(state, 'player', 'c125');
+  apply(state, 'player', { type: 'play', handIndex: state.player.hand.length - 1, targetId: `m:${protectedMinion.iid}` });
+  end(state);
+  addCard(state, 'ai', 'c110');
+  apply(state, 'ai', { type: 'play', handIndex: state.ai.hand.length - 1 });
+  assert.equal(state.player.board.some(minion => minion.iid === protectedMinion.iid && minion.cardId === 'c023'), true);
+  assert.equal(state.player.board.some(minion => minion.cardId === 't005'), true);
+
+  const forgeState = match();
+  end(forgeState);
+  const target = play(forgeState, 'c023');
+  end(forgeState);
+  const forge = play(forgeState, 'c128');
+  forge.silenced = true;
+  end(forgeState); end(forgeState);
+  end(forgeState); end(forgeState);
+  assert.equal(target.shapeMarkRounds, 3, 'the summon turn counts toward the first three-round mark');
+  end(forgeState); end(forgeState);
+  assert.equal(target.shapeMarkRounds, 2);
+  end(forgeState); end(forgeState);
+  assert.equal(target.shapeMarkRounds, 1);
+  end(forgeState); end(forgeState);
+  assert.equal(forgeState.ai.board.some(minion => minion.iid === target.iid), false);
+  assert.equal(forgeState.player.board.some(minion => minion.iid === forge.iid), true);
+});
+
 test('Dao lam ticks at the target side’s turn start, logs its duration and expires', () => {
   const state = match();
   const before = state.ai.hp;

@@ -19,7 +19,7 @@ const sideLower = (state: MatchState, side: Side) => (state.pvp ? `{s:${side}}` 
 const heroName = (state: MatchState, side: Side) => (state.pvp ? `{h:${side}}` : side === 'player' ? 'tướng của bạn' : 'tướng AI');
 const heroTitle = (state: MatchState, side: Side) => (state.pvp ? `{H:${side}}` : cap(heroName(state, side)));
 const ownerName = (state: MatchState, side: Side) => (state.pvp ? `của {s:${side}}` : side === 'player' ? 'của bạn' : 'của AI');
-const KEYWORD_VI: Record<Keyword, string> = { taunt: 'Chắn', rush: 'Xông', charge: 'Lao', lifesteal: 'Hút máu', shield: 'Khiên', poison: 'Độc', stealth: 'Ẩn thân', windfury: 'Song kích', spellPower: 'Phép mạnh' };
+const KEYWORD_VI: Record<Keyword, string> = { taunt: 'Chắn', rush: 'Xông', charge: 'Lao', lifesteal: 'Hút máu', shield: 'Khiên', poison: 'Độc', stealth: 'Ẩn thân', windfury: 'Song kích', spellPower: 'Phép mạnh', shapeGuard: 'Giữ Hình' };
 const POSITION_VI: Record<Position, string> = { attack: 'thế công', defense: 'thế thủ' };
 
 export function targetKey(ref: TargetRef): string {
@@ -55,6 +55,16 @@ function protectedFromCardEffect(state: MatchState, source: Side, target: Target
 }
 const cardRef = (side: Side, { cardId, iid }: CardInstance) => ({ side, cardId, iid });
 const sourceFor = (side: Side, card: CardInstance, via: LogSource['via']): LogSource => ({ ...cardRef(side, card), via });
+function clearShapeMarksForSource(state: MatchState, sourceIid: number): void {
+  for (const side of ['player', 'ai'] as Side[]) {
+    for (const minion of state[side].board) {
+      if (minion.shapeMarkSourceIid !== sourceIid) continue;
+      minion.shapeMarkSourceIid = undefined;
+      minion.shapeMarkRounds = undefined;
+      log(state, { t: 'info', iids: [minion.iid], shapeMarkRounds: 0, text: `${cardDef(minion.cardId).name} không còn bị Thợ Đúc Người đánh dấu.` });
+    }
+  }
+}
 function targetFor(state: MatchState, ref: TargetRef): LogTarget | undefined {
   if (ref.kind === 'hero') return ref;
   const found = findMinion(state, ref.iid);
@@ -401,7 +411,8 @@ function makeMinion(state: MatchState, card: CardInstance, position: Position = 
   const keywords = [...(def.keywords ?? [])];
   const minion: Minion = { iid: card.iid, cardId: card.cardId, level: card.level, attack: stats.attack, health: stats.health, maxHealth: stats.health, keywords, silenced: false,
     shield: keywords.includes('shield'), frozen: false, stealth: keywords.includes('stealth'),
-    poisonEffects: [], attacksLeft: 0, attacksUsed: 0, summonedTurn: state.turn, position, canSwitch: false };
+    poisonEffects: [], attacksLeft: 0, attacksUsed: 0, summonedTurn: state.turn, position, canSwitch: false,
+    ...(card.cardId === 'c128' ? { shapeForgeRounds: 1 } : {}) };
   refreshAttacks(state, minion);
   return minion;
 }
@@ -586,12 +597,30 @@ function runEffects(state: MatchState, side: Side, effects: Effect[] | undefined
           placeMinion(state, side, copy, () => `${sideName(state, side)} tạo bản sao ${cardDef(t.cardId).name} ${copy.attack}/${copy.health}.`);
         }
         break;
+      case 'copyToHand':
+        for (const ref of resolveTargets(state, side, effect.target, ctx)) {
+          if (ref.kind !== 'minion') continue;
+          const found = findMinion(state, ref.iid);
+          if (!found || found.minion.health <= 0) continue;
+          const copy = { iid: state.nextIid++, cardId: found.minion.cardId, level: found.minion.level };
+          state[side].hand.push(copy);
+          log(state, { t: 'draw', side, cardId: copy.cardId, iids: [copy.iid], level: copy.level, cause: 'copy',
+            text: `${sideName(state, side)} nhận bản sao ${cardDef(copy.cardId).name} trên tay.` });
+        }
+        break;
       case 'transform':
         for (const ref of resolveTargets(state, side, effect.target, ctx)) {
           if (ref.kind !== 'minion') continue;
           const found = findMinion(state, ref.iid);
           if (!found) continue;
+          if (found.side !== side && found.minion.keywords.includes('shapeGuard')) {
+            found.minion.keywords = found.minion.keywords.filter(keyword => keyword !== 'shapeGuard');
+            log(state, { t: 'grant', iids: [found.minion.iid], keyword: 'shapeGuard', removed: true,
+              text: `${cardDef(found.minion.cardId).name} giữ nguyên hình dạng nhờ Giữ Hình.` });
+            continue;
+          }
           const board = state[found.side].board, index = board.indexOf(found.minion);
+          clearShapeMarksForSource(state, found.minion.iid);
           const replacement = makeMinion(state, { iid: state.nextIid++, cardId: effect.cardId, level: 0 }, found.minion.position);
           replacement.attacksLeft = 0;
           replacement.slotId = found.minion.slotId;
@@ -602,6 +631,46 @@ function runEffects(state: MatchState, side: Side, effects: Effect[] | undefined
           clearDepartedPoison(state, new Set([found.minion.iid]));
         }
         break;
+      case 'markForRemoval': {
+        const forge = ctx.self;
+        if (!forge || forge.cardId !== 'c128') break;
+        const markNextTarget = (): void => {
+          const target = resolveTargets(state, side, effect.target, ctx)[0];
+          if (target?.kind !== 'minion') return;
+          const found = findMinion(state, target.iid);
+          if (!found) return;
+          found.minion.shapeMarkRounds = effect.turns;
+          found.minion.shapeMarkSourceIid = forge.iid;
+          forge.shapeForgeTargetIid = found.minion.iid;
+          log(state, { t: 'info', iids: [found.minion.iid], shapeMarkRounds: effect.turns,
+            text: `${cardDef(found.minion.cardId).name} bị Thợ Đúc Người đánh dấu trong ${effect.turns} lượt.` });
+        };
+        const markedIid = forge.shapeForgeTargetIid;
+        if (markedIid !== undefined) {
+          const found = findMinion(state, markedIid);
+          if (!found || found.side !== other(side) || found.minion.health <= 0) {
+            forge.shapeForgeTargetIid = undefined;
+            markNextTarget();
+            break;
+          }
+          found.minion.shapeMarkRounds = Math.max(0, (found.minion.shapeMarkRounds ?? effect.turns) - 1);
+          log(state, { t: 'info', iids: [found.minion.iid], shapeMarkRounds: found.minion.shapeMarkRounds,
+            text: `${cardDef(found.minion.cardId).name} còn ${found.minion.shapeMarkRounds} lượt trước khi bị Thợ Đúc Người loại bỏ.` });
+          if (found.minion.shapeMarkRounds <= 0) {
+            found.minion.health = 0;
+            log(state, { t: 'info', iids: [found.minion.iid], text: `${cardDef(found.minion.cardId).name} bị Thợ Đúc Người loại bỏ.` });
+            resolveDeaths(state);
+            forge.shapeForgeTargetIid = undefined;
+            markNextTarget();
+          }
+          break;
+        }
+        forge.shapeForgeRounds = (forge.shapeForgeRounds ?? 1) + 1;
+        if (forge.shapeForgeRounds < 3) break;
+        forge.shapeForgeRounds = 0;
+        markNextTarget();
+        break;
+      }
       case 'swapStats':
         for (const ref of resolveTargets(state, side, effect.target, ctx)) {
           if (ref.kind !== 'minion') continue;
@@ -671,7 +740,7 @@ function resolveStartEffects(state: MatchState): void {
   }
   if (state.status !== 'active') return;
   for (const minion of [...state[side].board]) {
-    if (minion.health <= 0 || minion.silenced || !onBoard(state, minion)) continue;
+    if (minion.health <= 0 || (minion.silenced && minion.cardId !== 'c128') || !onBoard(state, minion)) continue;
     const effects = cardDef(minion.cardId).onTurnStart;
     if (!effects?.length) continue;
     runEffects(state, side, effects, { source: sourceFor(side, minion, 'turnStart'), self: minion, chosen: null, trigger: null, bonus: 0, spellDamage: 0, combo: false });
@@ -694,6 +763,7 @@ function resolveDeaths(state: MatchState, poisonDeaths?: Set<number>): void {
       log(state, { t: 'death', side, iids: [minion.iid], cardId: minion.cardId, ...(fromPoison ? { cause: 'poison' } : {}), text: `${cardDef(minion.cardId).name} ${ownerName(state, side)} đã chết${fromPoison ? ' vì Độc' : ''}.` });
     }
     clearDepartedPoison(state, new Set(dead.map(({ minion }) => minion.iid)));
+    for (const { minion } of dead) clearShapeMarksForSource(state, minion.iid);
     for (const { minion, side } of dead) {
       if (minion.silenced) continue;
       runEffects(state, side, cardDef(minion.cardId).onDeath, { source: sourceFor(side, minion, 'death'), chosen: null, trigger: null, bonus: 0, spellDamage: 0, combo: state[side].playedThisTurn > 0 });
@@ -805,6 +875,7 @@ function sellMinion(state: MatchState, side: Side, iid: number): void {
   const minion = s.board[index]!;
   const def = effectiveCardDef(minion.cardId, state.balance);
   const refund = Math.floor(cardCost(def, minion.level) / 2);
+  clearShapeMarksForSource(state, minion.iid);
   s.board.splice(index, 1);
   s.mana += refund;
   s.phase = 'main';

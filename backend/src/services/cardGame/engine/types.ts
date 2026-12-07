@@ -29,6 +29,11 @@ export interface Minion extends CardInstance {
   position: Position;
   /** One manual position change per turn, never on the turn the monster was summoned or after attacking. */
   canSwitch: boolean;
+  /** Countdown used by Thợ Đúc Người. */
+  shapeForgeRounds?: number;
+  shapeForgeTargetIid?: number;
+  shapeMarkRounds?: number;
+  shapeMarkSourceIid?: number;
 }
 /** A face-down trap. The opponent only learns its identity when it fires. */
 export interface TrapInstance extends CardInstance { setTurn: number }
@@ -81,9 +86,11 @@ export interface LogEvent {
   silenced?: boolean;
   stealth?: boolean;
   shield?: boolean;
-  cause?: 'poison' | 'timedDamage';
+  cause?: 'poison' | 'timedDamage' | 'copy';
   poisonStacks?: number;
   turnsRemaining?: number;
+  shapeMarkRounds?: number;
+  removed?: boolean;
 }
 export interface MatchState {
   id: string;
