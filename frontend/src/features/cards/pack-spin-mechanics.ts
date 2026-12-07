@@ -3,7 +3,7 @@ export type PackSpinSound = typeof PACK_SPIN_SOUND_NAMES[number];
 
 /** Cosmetic timing only. The server has already selected the awarded pack. */
 export function createPackSpinProfile(random = Math.random) {
-  return { durationMs: 6500 + Math.floor(random() * 1001), tiles: 18 + Math.floor(random() * 5), friction: 2.5 };
+  return { durationMs: 6500 + Math.floor(random() * 1001), tiles: 28 + Math.floor(random() * 7), friction: 3.25 };
 }
 
 export function spinProgress(progress: number, friction: number) {
