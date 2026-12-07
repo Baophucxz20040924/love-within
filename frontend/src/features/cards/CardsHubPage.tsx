@@ -11,13 +11,11 @@ import { FORMATION_PRESETS, formationPresetFor } from './formation';
 import { DIFFICULTY_ICON, EMBER, canMerge, formatCountdown } from './presentation';
 import { PackReveal } from './PackReveal';
 import { PackSpinAudio } from './pack-spin-audio';
-import { RandomPackSpin } from './RandomPackSpin';
-import { PackWrapper } from './PackWrapper';
+import { RandomPackSpin, type RandomPackOutcome } from './RandomPackSpin';
 import type { CardDef, Catalog, Difficulty, FormationSnapshot, PackCard, PackDef, PlayerView, PvpChallenge } from './types';
 import { useCardOps, useCardState, useCatalog } from './useCardGame';
 import { CardsInboxBell, EmberDuelTicker } from './CardsInboxPage';
 import { useCardInbox } from './useCardGame';
-import { useModal } from '../../hooks/useModal';
 import './cards.css';
 import './formation.css';
 
@@ -80,17 +78,11 @@ export function CardsHubPage() {
   );
 }
 
-interface RandomPackOutcome {
-  pack: PackDef;
-  owned: number;
-  emberSpent: number;
-}
-
 /** Entry point for the random pack draw. The tile only opens the preview, while the modal CTA starts the server draw. */
 function RandomPackLobby({ p, catalog, byId }: { p: PlayerView; catalog: Catalog; byId: Map<string, CardDef> }) {
   const { run } = useCardOps();
-  const [lobbyOpen, setLobbyOpen] = useState(false);
   const [spinOpen, setSpinOpen] = useState(false);
+  const [spinId, setSpinId] = useState(0);
   const [outcome, setOutcome] = useState<RandomPackOutcome | null>(null);
   const [busy, setBusy] = useState<'spin' | 'open' | null>(null);
   const [reveal, setReveal] = useState<{ pack: PackDef; cards: PackCard[]; remaining: number; count: number } | null>(null);
@@ -98,7 +90,6 @@ function RandomPackLobby({ p, catalog, byId }: { p: PlayerView; catalog: Catalog
   const spinCost = p.daily.freeSpinUsed ? catalog.randomPackPrice : 0;
   const possiblePacks = useMemo(() => [...catalog.packs, ...(catalog.randomPack ? [catalog.randomPack] : [])]
     .filter((pack, index, packs) => packs.findIndex(item => item.id === pack.id) === index), [catalog.packs, catalog.randomPack]);
-  const { dialogRef, overlayRef, requestClose } = useModal({ open: lobbyOpen, onClose: () => setLobbyOpen(false), busy: busy !== null });
 
   useEffect(() => {
     const audio = new PackSpinAudio();
@@ -110,39 +101,37 @@ function RandomPackLobby({ p, catalog, byId }: { p: PlayerView; catalog: Catalog
   }, []);
 
   async function spin() {
-    if (busy !== null) return;
+    if (busy !== null || p.ember < spinCost) return;
     audioRef.current?.unlock();
-    setLobbyOpen(false);
-    setSpinOpen(true);
+    setSpinId(previous => previous + 1);
     setOutcome(null);
     setBusy('spin');
     try {
       const result = await run(op => cardsApi.spinRandom(op));
       if (!result) {
-        setSpinOpen(false);
+        setSpinId(0);
         return;
       }
       const pack = possiblePacks.find(item => item.id === result.result.packId);
       if (!pack) throw new Error('Không tìm thấy loại pack vừa nhận.');
       setOutcome({ pack, owned: result.result.owned, emberSpent: result.result.emberSpent });
     } catch {
-      setSpinOpen(false);
+      setSpinId(0);
     } finally {
       setBusy(null);
     }
   }
 
-  async function openPack(pack: PackDef, count = 1, restoreSpinOnError = false) {
+  async function openPack(pack: PackDef, count = 1) {
     if (busy !== null) return;
     setBusy('open');
     try {
       const result = await run(op => cardsApi.openPack(op, pack.id, count));
-      if (result) setReveal({ pack, cards: result.result.cards, remaining: result.result.remaining, count: result.result.count });
+      if (!result) return;
+      setReveal({ pack, cards: result.result.cards, remaining: result.result.remaining, count: result.result.count });
       setSpinOpen(false);
-      if (restoreSpinOnError) setOutcome(null);
     } catch {
-      // Keep the result reel available when opening fails so the player can retry.
-      if (restoreSpinOnError && outcome) setSpinOpen(true);
+      // The existing result stays available for retry. useCardOps reports the error.
     } finally {
       setBusy(null);
     }
@@ -150,39 +139,22 @@ function RandomPackLobby({ p, catalog, byId }: { p: PlayerView; catalog: Catalog
 
   const freeSpin = spinCost === 0;
   return <>
-    <a href="#random-pack" className="cards-random-entry cards-tile--random" aria-haspopup="dialog" onClick={event => { event.preventDefault(); setLobbyOpen(true); }}>
+    <a href="#random-pack" className="cards-random-entry cards-tile--random" aria-haspopup="dialog" onClick={event => { event.preventDefault(); setOutcome(null); setSpinId(0); setSpinOpen(true); }}>
       <span className="cards-tile__icon" aria-hidden="true">🎲</span>
       <strong>Quay pack</strong>
       <span className="cards-tile__desc">{freeSpin ? '1 lượt miễn phí hôm nay' : `Quay tiếp · ${catalog.randomPackPrice} ${EMBER}`}</span>
     </a>
-    {lobbyOpen && <div ref={overlayRef} className="cards-overlay cards-random-lobby" onClick={event => { if (event.target === event.currentTarget) requestClose(); }}>
-      <div ref={dialogRef} className="cards-overlay__panel cards-random-lobby__panel" role="dialog" aria-modal="true" aria-label="Quay pack ngẫu nhiên" tabIndex={-1}>
-        <header className="cards-overlay__head">
-          <div><p className="cards-eyebrow">Vòng quay may mắn</p><h2 id="cards-random-lobby-title">Chọn một pack bất ngờ</h2></div>
-          <button type="button" className="btn btn-outline btn-sm" onClick={requestClose}>Đóng</button>
-        </header>
-        <p className="text-sm text-muted cards-random-lobby__intro">Máy chủ sẽ chọn một trong các loại pack dưới đây cho lượt quay của bạn.</p>
-        <ul className="cards-random-lobby__packs" aria-label="Các loại pack có thể nhận">
-          {possiblePacks.map(pack => <li key={pack.id}><PackWrapper pack={pack} size="sm" /><span><strong>{pack.name}</strong><small>{pack.tagline}</small></span></li>)}
-        </ul>
-        <div className="cards-random-lobby__footer">
-          <span className="text-sm text-muted">{freeSpin ? 'Lượt đầu mỗi ngày miễn phí.' : `Lượt này giá ${catalog.randomPackPrice} Ember.`}</span>
-          <button type="button" className="btn btn-primary btn-lg" disabled={p.ember < spinCost || busy !== null} onClick={() => void spin()}>
-            {busy === 'spin' && <span className="spinner" aria-hidden="true" />}{freeSpin ? 'Quay miễn phí' : `Quay 1 pack · ${catalog.randomPackPrice} ${EMBER}`}
-          </button>
-        </div>
-        {p.ember < spinCost && <p className="form-feedback">Bạn cần thêm Ember để quay pack này.</p>}
-      </div>
-    </div>}
     {spinOpen && <RandomPackSpin
       packs={possiblePacks}
-      winner={outcome?.pack ?? null}
-      owned={outcome?.owned ?? null}
-      emberSpent={outcome?.emberSpent ?? null}
+      outcome={outcome}
       audio={audioRef.current}
-      opening={busy === 'open'}
-      onOpenPack={() => { if (outcome) void openPack(outcome.pack, 1, true); }}
-      onClose={() => { if (busy === null) { setSpinOpen(false); setOutcome(null); } }}
+      spinId={spinId}
+      spinCost={spinCost}
+      canSpin={p.ember >= spinCost}
+      busy={busy}
+      onSpin={() => void spin()}
+      onOpenPack={() => { if (outcome) void openPack(outcome.pack); }}
+      onClose={() => setSpinOpen(false)}
     />}
     <PackReveal
       pack={reveal?.pack ?? null}

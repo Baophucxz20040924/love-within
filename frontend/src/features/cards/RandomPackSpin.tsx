@@ -1,152 +1,142 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import type { PackDef } from './types';
-import { PackSpinAudio } from './pack-spin-audio';
+import { useModal } from '../../hooks/useModal';
+import { GOLDEN_PACK_ID, PackWrapper } from './PackWrapper';
+import type { PackSpinAudio } from './pack-spin-audio';
 import { createPackSpinProfile, spinProgress, stopFraction } from './pack-spin-mechanics';
+import type { PackDef } from './types';
+
+export interface RandomPackOutcome {
+  pack: PackDef;
+  owned: number;
+  emberSpent: number;
+}
 
 interface Props {
   packs: PackDef[];
-  /** Null while the server request is in flight. The reel still animates during this phase. */
-  winner: PackDef | null;
-  owned: number | null;
-  emberSpent: number | null;
+  outcome: RandomPackOutcome | null;
   audio: PackSpinAudio | null;
-  opening?: boolean;
+  spinId: number;
+  spinCost: number;
+  canSpin: boolean;
+  busy: 'spin' | 'open' | null;
+  onSpin: () => void;
   onOpenPack: () => void;
   onClose: () => void;
 }
 
-function SpinPackCard({ pack }: { pack: PackDef }) {
-  return (
-    <span className={`pack-spin__item${pack.id === 'golden-legendary' ? ' pack-spin__item--golden' : ''}`} style={{ '--pack-a': pack.colors[0], '--pack-b': pack.colors[1], '--pack-icon': `url(/card-art/${pack.art}.svg)` } as CSSProperties}>
-      <i className="pack-wrapper__icon" aria-hidden="true" />
-      <b className="pack-wrapper__name">{pack.name.replace(/^Pack /, '')}</b>
-    </span>
-  );
-}
-
-/** Reel presentation for a server-selected random pack. It never decides the reward. */
-export function RandomPackSpin({ packs, winner, owned, emberSpent, audio, opening = false, onOpenPack, onClose }: Props) {
-  const viewportRef = useRef<HTMLDivElement>(null);
+export function RandomPackSpin({ packs, outcome, audio, spinId, spinCost, canSpin, busy, onSpin, onOpenPack, onClose }: Props) {
+  const { overlayRef, dialogRef, requestClose } = useModal({ open: true, onClose, busy: busy !== null });
   const trackRef = useRef<HTMLDivElement>(null);
-  const frameRef = useRef(0);
-  const pendingTimerRef = useRef<number | null>(null);
-  const endOffsetRef = useRef(0);
-  const [phase, setPhase] = useState<'spinning' | 'done'>('spinning');
-  const [items, setItems] = useState<PackDef[]>([]);
-  const [offset, setOffset] = useState(0);
+  const position = useRef(0);
+  const winnerRef = useRef<PackDef | null>(null);
+  const skipRef = useRef<(() => void) | null>(null);
+  const [finishedSpin, setFinishedSpin] = useState(0);
+  const spinning = spinId !== 0 && finishedSpin !== spinId;
+  const result = spinning ? null : outcome;
+
+  useEffect(() => { winnerRef.current = outcome?.pack ?? null; }, [outcome]);
 
   useEffect(() => {
-    let cancelled = false;
-    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const profile = createPackSpinProfile(Math.random, reduced);
-    const winnerIndex = profile.tiles + 2;
-    const reelWinner = winner ?? packs[0];
-    if (!reelWinner) return;
-    const reel = Array.from({ length: winnerIndex + 5 }, (_, index) => index === winnerIndex
-      ? reelWinner
-      : packs[Math.floor(Math.random() * packs.length)] ?? reelWinner);
-    setItems(reel);
-    setPhase('spinning');
-    audio?.play('csgo_ui_crate_open');
+    const track = trackRef.current;
+    if (!spinId || !track || !packs.length) {
+      setFinishedSpin(0);
+      return;
+    }
+    const profile = createPackSpinProfile(Math.random, matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const speed = profile.tiles * profile.friction / profile.durationMs;
+    const landingOffset = stopFraction() - 0.5;
+    let lastTime = performance.now();
+    let landing: { from: number; to: number; time: number } | undefined;
+    let frame = 0;
 
-    const startAnimation = () => {
-      if (cancelled || !viewportRef.current || !trackRef.current) return;
-      const viewportWidth = viewportRef.current.clientWidth;
-      const cardWidth = Math.min(180, Math.max(142, viewportWidth * 0.3));
-      const cardHeight = Math.min(238, Math.max(188, cardWidth * 1.32));
-      const gap = 12;
-      const step = cardWidth + gap;
-      const start = viewportWidth / 2 - cardWidth / 2 - 2 * step;
-      const end = viewportWidth / 2 - cardWidth / 2 - winnerIndex * step - (step - cardWidth) * stopFraction();
-      endOffsetRef.current = end;
-      setOffset(start);
-      if (trackRef.current) trackRef.current.style.transform = `translate3d(${start}px, -50%, 0)`;
-      const started = performance.now();
-      let lastCell = Math.floor((viewportWidth / 2 - start) / step);
-      const finish = () => {
-        if (cancelled) return;
-        // Keep the pending reel moving until the server tells us which pack won.
-        if (!winner) {
-          pendingTimerRef.current = window.setTimeout(startAnimation, 120);
-          return;
-        }
-        setOffset(end);
-        setPhase('done');
-        audio?.play('item_reveal3_rare');
-      };
-      const animate = (now: number) => {
-        if (cancelled) return;
-        const progress = Math.max(0, Math.min(1, (now - started) / profile.durationMs));
-        const next = start + (end - start) * spinProgress(progress, profile.friction);
-        setOffset(next);
-        if (trackRef.current) trackRef.current.style.transform = `translate3d(${next}px, -50%, 0)`;
-        const cell = Math.floor((viewportWidth / 2 - next) / step);
-        if (cell !== lastCell) {
-          audio?.play('csgo_ui_crate_item_scroll');
-          lastCell = cell;
-        }
-        if (progress < 1) frameRef.current = requestAnimationFrame(animate);
-        else finish();
-      };
-      // Keep dimensions on each tile stable while the track moves.
-      trackRef.current.style.setProperty('--pack-spin-card-width', `${cardWidth}px`);
-      trackRef.current.style.setProperty('--pack-spin-card-height', `${cardHeight}px`);
-      frameRef.current = requestAnimationFrame(animate);
+    // Keep the selector inside the middle copy of the track, including during long requests.
+    const move = (to: number) => {
+      const count = packs.length;
+      const wrapped = ((to % count) + count) % count;
+      track.style.setProperty('--pack-spin-position', String(count + wrapped));
+      position.current = to;
     };
-    const frame = requestAnimationFrame(startAnimation);
-    return () => {
-      cancelled = true;
+
+    function finish() {
+      const index = packs.findIndex(pack => pack.id === winnerRef.current?.id);
+      if (index < 0) return;
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(frameRef.current);
-      if (pendingTimerRef.current !== null) window.clearTimeout(pendingTimerRef.current);
-    };
-  }, [audio, packs, winner]);
+      move(index + landingOffset);
+      setFinishedSpin(spinId);
+      audio?.play('item_reveal3_rare');
+      skipRef.current = null;
+    }
 
-  function skip() {
-    cancelAnimationFrame(frameRef.current);
-    setOffset(endOffsetRef.current);
-    if (trackRef.current) trackRef.current.style.transform = `translate3d(${endOffsetRef.current}px, -50%, 0)`;
-    if (!winner) return;
-    setPhase('done');
-    audio?.play('item_reveal3_rare');
-  }
+    function animate(now: number) {
+      const previous = position.current;
+      if (!landing && winnerRef.current) {
+        const index = packs.findIndex(pack => pack.id === winnerRef.current?.id);
+        const minimum = Math.ceil(previous + profile.tiles);
+        const extra = (index - minimum % packs.length + packs.length) % packs.length;
+        landing = { from: previous, to: minimum + extra + landingOffset, time: now };
+      }
+      if (landing) {
+        const progress = (now - landing.time) / profile.durationMs;
+        if (progress >= 1) { finish(); return; }
+        move(landing.from + (landing.to - landing.from) * spinProgress(progress, profile.friction));
+      } else {
+        move(previous + speed * (now - lastTime));
+      }
+      if (Math.round(previous) !== Math.round(position.current)) audio?.play('csgo_ui_crate_item_scroll');
+      lastTime = now;
+      frame = requestAnimationFrame(animate);
+    }
+
+    audio?.play('csgo_ui_crate_open');
+    skipRef.current = finish;
+    frame = requestAnimationFrame(animate);
+    return () => { cancelAnimationFrame(frame); skipRef.current = null; };
+  }, [audio, packs, spinId]);
 
   return (
-    <div className="cards-overlay pack-spin" role="dialog" aria-modal="true" aria-label="Quay pack ngẫu nhiên">
-      <div className="cards-overlay__panel pack-spin__panel">
+    <div ref={overlayRef} className="cards-overlay pack-spin" onClick={event => { if (event.target === event.currentTarget) requestClose(); }}>
+      <div ref={dialogRef} className="cards-overlay__panel pack-spin__panel" role="dialog" aria-modal="true" aria-label="Quay pack ngẫu nhiên" tabIndex={-1}>
         <header className="cards-overlay__head">
-          <div>
-            <p className="cards-eyebrow">Vòng quay pack</p>
-            <h2>{phase === 'spinning' ? 'Đang chọn pack của bạn…' : 'Bạn đã nhận được pack'}</h2>
-          </div>
-          {phase === 'spinning'
-            ? <button type="button" className="btn btn-outline btn-sm" disabled={!winner} onClick={skip}>{winner ? 'Bỏ qua hiệu ứng' : 'Đang nhận kết quả…'}</button>
-            : <button type="button" className="btn btn-outline btn-sm" onClick={onClose}>Đóng</button>}
+          <h2>Quay pack</h2>
+          <button type="button" className="btn btn-outline btn-sm" disabled={busy !== null} onClick={requestClose}>Đóng</button>
         </header>
 
-        <div ref={viewportRef} className={`pack-spin__viewport${phase === 'done' ? ' is-done' : ''}`}>
-          <span className="pack-spin__selector" aria-hidden="true" />
-          <div ref={trackRef} className="pack-spin__track" style={{ transform: `translate3d(${offset}px, -50%, 0)` }}>
-            {items.map((pack, index) => <SpinPackCard key={`${pack.id}-${index}`} pack={pack} />)}
+        <div className={`pack-spin__viewport${result ? ' is-done' : ''}`} aria-hidden="true">
+          <span className="pack-spin__selector" />
+          <div ref={trackRef} className="pack-spin__track" style={{ '--pack-spin-start': packs.length } as CSSProperties}>
+            {[...packs, ...packs, ...packs].map((pack, index) =>
+              <span key={`${index}-${pack.id}`} className={`pack-spin__item${pack.id === GOLDEN_PACK_ID ? ' pack-spin__item--golden' : ''}`} style={{ '--pack-a': pack.colors[0], '--pack-b': pack.colors[1], '--pack-icon': `url(/card-art/${pack.art}.svg)` } as CSSProperties}>
+                <i className="pack-wrapper__icon" /><b className="pack-wrapper__name">{pack.name.replace(/^Pack /, '')}</b>
+              </span>
+            )}
           </div>
-          <span className="pack-spin__fade pack-spin__fade--left" aria-hidden="true" />
-          <span className="pack-spin__fade pack-spin__fade--right" aria-hidden="true" />
+          <span className="pack-spin__fade pack-spin__fade--left" />
+          <span className="pack-spin__fade pack-spin__fade--right" />
         </div>
 
-        {phase === 'done' ? (
-          <section className="pack-spin__result" role="status">
-            <div className={`pack-spin__result-pack${winner?.id === 'golden-legendary' ? ' pack-spin__result-pack--golden' : ''}`} style={{ '--pack-a': winner?.colors[0], '--pack-b': winner?.colors[1], '--pack-icon': winner ? `url(/card-art/${winner.art}.svg)` : undefined } as CSSProperties}>
-              <i className="pack-wrapper__icon" aria-hidden="true" />
-              <b className="pack-wrapper__name">{winner?.name.replace(/^Pack /, '')}</b>
-            </div>
-            <div>
-              <strong>{winner?.name}</strong>
-              <p>{winner?.id === 'golden-legendary' ? 'Pack này có 3 lá Huyền thoại chắc chắn. ' : ''}{emberSpent === 0 ? 'Đã dùng lượt quay miễn phí hôm nay' : `Đã trừ ${emberSpent} Ember`} · Bạn đang có {owned} pack này trong kho.</p>
-            </div>
-            <button type="button" className="btn btn-primary" disabled={opening} onClick={onOpenPack}>{opening && <span className="spinner" aria-hidden="true" />}Mở pack vừa nhận</button>
-          </section>
-        ) : <p className="pack-spin__hint" aria-live="polite">Kết quả được máy chủ chọn trước. Hiệu ứng chỉ hiển thị quá trình quay.</p>}
+        <div className="pack-spin__action">
+          {spinning
+            ? <button type="button" className="btn btn-outline" disabled={!outcome} onClick={() => skipRef.current?.()}>{outcome ? 'Bỏ qua hiệu ứng' : 'Đang quay…'}</button>
+            : <button type="button" className="btn btn-primary btn-lg" disabled={!canSpin || busy !== null} onClick={onSpin}>{spinCost === 0 ? 'Quay miễn phí' : `Quay pack · ${spinCost} Ember`}</button>}
+          {!spinning && !canSpin && <p className="form-feedback">Bạn cần thêm Ember để quay pack này.</p>}
+        </div>
+
+        {result && <section className="pack-spin__result" role="status">
+          <PackWrapper pack={result.pack} size="sm" />
+          <div><strong>{result.pack.name}</strong>
+            {result.pack.id === GOLDEN_PACK_ID && <p>{result.pack.tagline}</p>}
+            <p>{result.emberSpent === 0 ? 'Đã dùng lượt quay miễn phí hôm nay' : `Đã trừ ${result.emberSpent} Ember`} · Bạn đang có {result.owned} pack này trong kho.</p>
+          </div>
+          <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={onOpenPack}>Mở pack vừa nhận</button>
+        </section>}
+
+        <section className="pack-spin__catalog" aria-labelledby="pack-spin-catalog-title">
+          <strong id="pack-spin-catalog-title" className="pack-spin__catalog-head">Các pack có thể nhận</strong>
+          <ul className="cards-random-lobby__packs" aria-label="Các loại pack có thể nhận">
+            {packs.map(pack => <li key={pack.id}><PackWrapper pack={pack} size="sm" /><span><strong>{pack.name}</strong><small>{pack.tagline}</small></span></li>)}
+          </ul>
+        </section>
       </div>
     </div>
   );

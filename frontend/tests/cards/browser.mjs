@@ -83,19 +83,37 @@ async function testRandomPackSpin(page, tokens) {
   await page.goto(`${UI}${cards}`);
   const entry = page.getByRole('link', { name: /Quay pack/ });
   const dialog = page.getByRole('dialog', { name: 'Quay pack ngẫu nhiên' });
+  const reel = dialog.locator('.pack-spin__viewport');
+  const track = reel.locator('.pack-spin__track');
+  const packList = dialog.getByRole('list', { name: 'Các loại pack có thể nhận' });
   const free = dialog.getByRole('button', { name: /Quay miễn phí/ });
   const paid = dialog.getByRole('button', { name: /Quay.*300/ });
   const close = dialog.getByRole('button', { name: 'Đóng', exact: true });
-  const preview = async () => {
+  const preview = async button => {
     await entry.click();
     await dialog.waitFor();
+    await track.locator('.pack-spin__item').first().waitFor();
+    const [reelBox, buttonBox, listBox] = await Promise.all([reel.boundingBox(), button.boundingBox(), packList.boundingBox()]);
+    assert(reelBox && buttonBox && listBox, 'the preview shows the reel, spin button and pack descriptions');
+    assert(reelBox.y + reelBox.height <= buttonBox.y, 'the reel is above the spin button');
+    assert(buttonBox.y + buttonBox.height <= listBox.y, 'the spin button is above the pack descriptions');
     assert.doesNotMatch(await dialog.innerText(), /\d+(?:[.,]\d+)?%/, 'the random pack preview hides selection rates');
   };
-  await preview();
-  const previewText = await dialog.innerText();
+  await preview(free);
+  const previewText = await packList.innerText();
   for (const pack of [...catalog.packs, catalog.randomPack]) {
     assert(previewText.includes(pack.name), `preview lists ${pack.name}`);
+    assert(previewText.includes(pack.tagline), `preview describes ${pack.name}`);
   }
+  const [firstPosition, secondPosition] = await track.evaluate(async el => {
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    await nextFrame();
+    await nextFrame();
+    const first = getComputedStyle(el).transform;
+    await nextFrame();
+    return [first, getComputedStyle(el).transform];
+  });
+  assert.equal(firstPosition, secondPosition, 'the preview reel stays still until the spin button is clicked');
   assert(await free.isEnabled());
   await close.click();
   await dialog.waitFor({ state: 'detached' });
@@ -114,18 +132,35 @@ async function testRandomPackSpin(page, tokens) {
     await result.waitFor({ timeout: 15_000 });
     assert((await result.innerText()).includes(pack.name));
     assert.match(await result.innerText(), resultText);
+    const selectedName = await reel.evaluate(viewport => {
+      const marker = viewport.querySelector('.pack-spin__selector').getBoundingClientRect();
+      const center = marker.left + marker.width / 2;
+      const tile = Array.from(viewport.querySelectorAll('.pack-spin__item')).find(item => {
+        const box = item.getBoundingClientRect();
+        return box.left <= center && center < box.right;
+      });
+      return tile?.querySelector('.pack-wrapper__name')?.textContent;
+    });
+    assert.equal(selectedName, pack.name.replace(/^Pack /, ''), 'the selector lands on the server-awarded pack');
     assert.equal((await api('/state')).packs[pack.id], data.result.owned);
     return data;
   };
 
-  await preview();
+  await preview(free);
+  const previewDialog = await dialog.elementHandle();
+  const previewTrack = await track.elementHandle();
+  const assertSameReel = async () => {
+    assert(await dialog.evaluate((el, previous) => el === previous, previewDialog), 'the original dialog stays mounted');
+    assert(await track.evaluate((el, previous) => el === previous, previewTrack), 'the original reel track stays mounted');
+  };
   let unblock;
   const hold = new Promise(resolve => { unblock = resolve; });
   releaseResponse = { promise: hold };
+  const request = page.waitForRequest(request => request.url().endsWith('/packs/spin-random') && request.method() === 'POST');
   const freeSpin = spin(free, 0, /Đã dùng lượt quay miễn phí hôm nay/);
   try {
-    const track = dialog.locator('.pack-spin__track');
-    await track.waitFor();
+    await request;
+    await assertSameReel();
     const start = await track.evaluate(el => getComputedStyle(el).transform);
     await track.evaluate(async (el, previous) => {
       for (let frame = 0; frame < 60; frame++) {
@@ -141,10 +176,11 @@ async function testRandomPackSpin(page, tokens) {
     releaseResponse = undefined;
     await freeSpin;
   }
+  await assertSameReel();
   assert.equal((await freeSpin).player.ember, 599);
   await close.click();
   await page.reload();
-  await preview();
+  await preview(paid);
   assert(await paid.isEnabled());
   const paidSpin = await spin(paid, 300, /Đã trừ 300 Ember/);
   assert.equal(paidSpin.player.ember, 299);
@@ -153,9 +189,13 @@ async function testRandomPackSpin(page, tokens) {
   await dialog.getByRole('button', { name: 'Mở pack vừa nhận' }).click();
   const opened = await openPromise;
   assert.equal(opened.status(), 200);
-  assert.equal((await opened.json()).data.result.remaining, paidSpin.result.owned - 1);
+  const { data: { result: openedPack } } = await opened.json();
+  assert.equal(openedPack.packId, paidSpin.result.packId);
+  assert.equal(openedPack.remaining, paidSpin.result.owned - 1);
+  await page.locator('.pack-stack').waitFor();
+  await dialog.waitFor({ state: 'detached' });
   await page.goto(`${UI}${cards}`);
-  await preview();
+  await preview(paid);
   assert(await paid.isDisabled(), 'a paid spin is disabled at 299 Ember');
   assert.equal(await free.count(), 0);
   assert.equal((await api('/state')).ember, 299);
