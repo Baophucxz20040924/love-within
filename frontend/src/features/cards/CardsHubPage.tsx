@@ -10,6 +10,7 @@ import { cardsApi } from './api';
 import { FORMATION_PRESETS, formationPresetFor } from './formation';
 import { DIFFICULTY_ICON, EMBER, canMerge, formatCountdown } from './presentation';
 import { PackReveal } from './PackReveal';
+import { displayPack, GOLDEN_PACK } from './PackWrapper';
 import { PackSpinAudio } from './pack-spin-audio';
 import { RandomPackSpin, type RandomPackOutcome } from './RandomPackSpin';
 import type { CardDef, Catalog, Difficulty, FormationSnapshot, PackCard, PackDef, PlayerView, PvpChallenge } from './types';
@@ -26,7 +27,7 @@ export function EmberPill({ ember, big = false }: { ember: number; big?: boolean
 /** /friends/cards: the game's home. Onboarding, daily rewards, start/continue a match and links to the other screens. */
 export function CardsHubPage() {
   const state = useCardState();
-  const { catalog, byId, isLoading: catalogLoading, refetch: refetchCatalog } = useCatalog(state.data);
+  const { catalog, byId, isLoading: catalogLoading, refetch: refetchCatalog } = useCatalog(state.data, true);
   const inbox = useCardInbox();
   const navigate = useNavigate();
   if (state.isLoading || (catalogLoading && !catalog)) return <Page title="Ember Duel" subtitle="Đấu bài · Dark Within" back="/friends/me" bell={false}><Skeleton height={140} count={3} /></Page>;
@@ -81,6 +82,7 @@ export function CardsHubPage() {
 /** Entry point for the random pack draw. The tile only opens the preview, while the modal CTA starts the server draw. */
 function RandomPackLobby({ p, catalog, byId }: { p: PlayerView; catalog: Catalog; byId: Map<string, CardDef> }) {
   const { run } = useCardOps();
+  const toast = useToast();
   const [spinOpen, setSpinOpen] = useState(false);
   const [spinId, setSpinId] = useState(0);
   const [outcome, setOutcome] = useState<RandomPackOutcome | null>(null);
@@ -88,8 +90,10 @@ function RandomPackLobby({ p, catalog, byId }: { p: PlayerView; catalog: Catalog
   const [reveal, setReveal] = useState<{ pack: PackDef; cards: PackCard[]; remaining: number; count: number } | null>(null);
   const audioRef = useRef<PackSpinAudio | null>(null);
   const spinCost = p.daily.freeSpinUsed ? catalog.randomPackPrice : 0;
-  const possiblePacks = useMemo(() => [...catalog.packs, ...(catalog.randomPack ? [catalog.randomPack] : [])]
+  const possiblePacks = useMemo(() => [...catalog.packs, catalog.randomPack ?? GOLDEN_PACK]
     .filter((pack, index, packs) => packs.findIndex(item => item.id === pack.id) === index), [catalog.packs, catalog.randomPack]);
+  const reelPacks = useMemo(() => outcome && !possiblePacks.some(pack => pack.id === outcome.pack.id)
+    ? [...possiblePacks, outcome.pack] : possiblePacks, [outcome, possiblePacks]);
 
   useEffect(() => {
     const audio = new PackSpinAudio();
@@ -112,8 +116,17 @@ function RandomPackLobby({ p, catalog, byId }: { p: PlayerView; catalog: Catalog
         setSpinId(0);
         return;
       }
-      const pack = possiblePacks.find(item => item.id === result.result.packId);
-      if (!pack) throw new Error('Không tìm thấy loại pack vừa nhận.');
+      const packId = result.result.packId;
+      let pack = possiblePacks.find(item => item.id === packId);
+      if (!pack) {
+        const fresh = await cardsApi.catalog().catch(() => undefined);
+        if (fresh) pack = displayPack(fresh.packs, packId, fresh.randomPack);
+      }
+      if (!pack) {
+        toast.info('Pack đã được thêm vào kho. Chưa tải được thông tin pack vừa nhận.');
+        setSpinId(0);
+        return;
+      }
       setOutcome({ pack, owned: result.result.owned, emberSpent: result.result.emberSpent });
     } catch {
       setSpinId(0);
@@ -145,7 +158,7 @@ function RandomPackLobby({ p, catalog, byId }: { p: PlayerView; catalog: Catalog
       <span className="cards-tile__desc">{freeSpin ? '1 lượt miễn phí hôm nay' : `Quay tiếp · ${catalog.randomPackPrice} ${EMBER}`}</span>
     </a>
     {spinOpen && <RandomPackSpin
-      packs={possiblePacks}
+      packs={reelPacks}
       outcome={outcome}
       audio={audioRef.current}
       spinId={spinId}

@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../../components/Toast';
@@ -20,8 +20,9 @@ function storedCatalog(): Catalog | undefined {
 }
 
 /** A state read selects the catalog revision for this screen, including any locally cached copy. */
-export function useCatalog(source: { balanceVersion: number; setVersion?: string; packVersion?: string } | undefined) {
+export function useCatalog(source: { balanceVersion: number; setVersion?: string; packVersion?: string } | undefined, keepPrevious = false) {
   const stored = useMemo(storedCatalog, []);
+  const lastCatalog = useRef<Catalog>();
   const query = useQuery<Catalog>({
     queryKey: [...catalogKey, source?.setVersion, source?.packVersion, source?.balanceVersion],
     enabled: Boolean(source),
@@ -37,8 +38,13 @@ export function useCatalog(source: { balanceVersion: number; setVersion?: string
       (!source.setVersion || source.setVersion === stored.setVersion) &&
       (!source.packVersion || source.packVersion === stored.packVersion) ? stored : undefined,
   });
-  const byId = useMemo(() => new Map<string, CardDef>((query.data?.cards ?? []).map(card => [card.id, card])), [query.data]);
-  return { catalog: query.data, byId, isLoading: query.isLoading && !query.data, error: query.error, refetch: query.refetch };
+  useEffect(() => {
+    if (query.data) lastCatalog.current = query.data;
+  }, [query.data]);
+  // The hub keeps its open pack dialog mounted while the next catalog revision loads.
+  const catalog = query.data ?? (source && keepPrevious ? lastCatalog.current : undefined);
+  const byId = useMemo(() => new Map<string, CardDef>((catalog?.cards ?? []).map(card => [card.id, card])), [catalog]);
+  return { catalog, byId, isLoading: query.isLoading && !catalog, error: query.error, refetch: query.refetch };
 }
 
 export function useCardState() {

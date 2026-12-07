@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
 import { useModal } from '../../hooks/useModal';
 import { GOLDEN_PACK_ID, PackWrapper } from './PackWrapper';
 import type { PackSpinAudio } from './pack-spin-audio';
@@ -27,10 +26,11 @@ interface Props {
 
 export function RandomPackSpin({ packs, outcome, audio, spinId, spinCost, balance, busy, onSpin, onOpenPack, onClose }: Props) {
   const { overlayRef, dialogRef, requestClose } = useModal({ open: true, onClose, busy: busy !== null });
+  const viewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const position = useRef(0);
-  const placeTiles = useRef<(position: number) => void>(() => {});
-  const winnerRef = useRef<PackDef | null>(null);
+  const scrollToPosition = useRef<(position: number) => void>(() => {});
+  const latest = useRef({ packs, outcome, audio });
   const skipRef = useRef<(() => void) | null>(null);
   const [finishedSpin, setFinishedSpin] = useState(0);
   const spinning = spinId !== 0 && finishedSpin !== spinId;
@@ -38,95 +38,108 @@ export function RandomPackSpin({ packs, outcome, audio, spinId, spinCost, balanc
   const canSpin = balance >= spinCost && packs.length > 0;
   const spinLabel = spinCost === 0 ? 'Quay miễn phí' : `${result ? 'Quay tiếp' : 'Quay pack'} · ${spinCost} Ember`;
 
-  // Each pack keeps its image node. Only tiles outside the window wrap to the other end.
+  useLayoutEffect(() => { latest.current = { packs, outcome, audio }; }, [packs, outcome, audio]);
+
+  // Wrap between identical copies after one full pass through the catalog.
   useLayoutEffect(() => {
-    const track = trackRef.current;
-    if (!track) return;
-    const tiles = Array.from(track.children) as HTMLElement[];
-    if (!tiles.length) return;
-    let width = 0;
+    const viewport = viewportRef.current;
+    const first = trackRef.current?.firstElementChild;
+    const second = first?.nextElementSibling;
+    if (!viewport || !first || !second) return;
+
     let pitch = 0;
-    let lastCenter = NaN;
-    const place = (value: number) => {
-      const center = Math.round(value);
-      if (center !== lastCenter) {
-        const first = center - Math.floor(tiles.length / 2);
-        tiles.forEach((tile, i) => {
-          const slot = ((i - first) % tiles.length + tiles.length) % tiles.length;
-          tile.style.left = `${(first + slot - center) * pitch}px`;
-        });
-        lastCenter = center;
-      }
-      track.style.transform = `translate(${-width / 2 - (value - center) * pitch}px, -50%)`;
+    let firstCenter = 0;
+    const count = packs.length;
+    const scroll = (value: number) => {
+      const wrapped = ((value % count) + count) % count;
+      viewport.scrollLeft = firstCenter + (count + wrapped) * pitch;
     };
     const measure = () => {
-      width = tiles[0]!.getBoundingClientRect().width;
-      pitch = width + parseFloat(getComputedStyle(track).columnGap);
-      lastCenter = NaN;
-      place(position.current);
+      const firstBounds = first.getBoundingClientRect();
+      pitch = second.getBoundingClientRect().left - firstBounds.left;
+      firstCenter = viewport.scrollLeft + firstBounds.left + firstBounds.width / 2
+        - viewport.getBoundingClientRect().left - viewport.clientLeft - viewport.clientWidth / 2;
+      const winner = result && packs.findIndex(pack => pack.id === result.pack.id);
+      if (winner !== null && winner >= 0) position.current = winner;
+      scroll(position.current);
     };
-    placeTiles.current = place;
+    scrollToPosition.current = scroll;
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(tiles[0]!);
-    return () => { observer.disconnect(); };
-  }, [packs]);
-
-  useEffect(() => { winnerRef.current = outcome?.pack ?? null; }, [outcome]);
+    observer.observe(viewport);
+    observer.observe(first);
+    return () => {
+      observer.disconnect();
+      scrollToPosition.current = () => {};
+    };
+  }, [packs, result]);
 
   useEffect(() => {
-    const track = trackRef.current;
-    if (!spinId || !track || !packs.length) {
+    if (!spinId) {
       setFinishedSpin(0);
       return;
     }
+    if (finishedSpin === spinId) return;
+
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const profile = createPackSpinProfile();
     const speed = profile.tiles * profile.friction / profile.durationMs;
     let lastTime = performance.now();
-    let landing: { from: number; to: number; time: number } | undefined;
+    let landing: { from: number; to: number; time: number; duration: number; index: number; count: number } | undefined;
     let frame = 0;
 
     const move = (to: number) => {
       position.current = to;
-      placeTiles.current(to);
+      scrollToPosition.current(to);
     };
 
+    const winningIndex = () => latest.current.packs.findIndex(pack => pack.id === latest.current.outcome?.pack.id);
+
     function finish() {
-      const index = packs.findIndex(pack => pack.id === winnerRef.current?.id);
+      const index = winningIndex();
       if (index < 0) return;
       cancelAnimationFrame(frame);
       move(index);
       setFinishedSpin(spinId);
-      audio?.play('item_reveal3_rare');
+      latest.current.audio?.play('item_reveal3_rare');
       skipRef.current = null;
     }
 
     function animate(now: number) {
       const previous = position.current;
-      if (!landing && winnerRef.current) {
-        const index = packs.findIndex(pack => pack.id === winnerRef.current?.id);
-        const minimum = Math.ceil(previous + profile.tiles);
-        const extra = (index - minimum % packs.length + packs.length) % packs.length;
-        landing = { from: previous, to: minimum + extra, time: now };
+      const index = winningIndex();
+      const count = latest.current.packs.length;
+      if (index >= 0 && (landing?.index !== index || landing.count !== count)) {
+        if (reducedMotion) { finish(); return; }
+        const from = previous + speed * (now - lastTime);
+        const ideal = from + profile.tiles;
+        let to = index + Math.round((ideal - index) / count) * count;
+        if (to <= from) to += count;
+        // Match the starting velocity of the easing curve to the rolling speed.
+        const duration = (to - from) * profile.friction / speed;
+        landing = { from, to, time: now, duration, index, count };
       }
       if (landing) {
-        const progress = (now - landing.time) / profile.durationMs;
-        if (reducedMotion || progress >= 1) { finish(); return; }
-        move(landing.from + (landing.to - landing.from) * spinProgress(progress, profile.friction));
+        const progress = (now - landing.time) / landing.duration;
+        if (progress >= 1) {
+          landing = undefined;
+          if (index >= 0) { finish(); return; }
+        } else {
+          move(landing.from + (landing.to - landing.from) * spinProgress(progress, profile.friction));
+        }
       } else if (!reducedMotion) {
         move(previous + speed * (now - lastTime));
       }
-      if (Math.round(previous) !== Math.round(position.current)) audio?.play('csgo_ui_crate_item_scroll');
+      if (Math.round(previous) !== Math.round(position.current)) latest.current.audio?.play('csgo_ui_crate_item_scroll');
       lastTime = now;
       frame = requestAnimationFrame(animate);
     }
 
-    audio?.play('csgo_ui_crate_open');
+    latest.current.audio?.play('csgo_ui_crate_open');
     skipRef.current = finish;
     frame = requestAnimationFrame(animate);
     return () => { cancelAnimationFrame(frame); skipRef.current = null; };
-  }, [audio, packs, spinId]);
+  }, [finishedSpin, spinId]);
 
   return (
     <div ref={overlayRef} className="cards-overlay pack-spin" onClick={event => { if (event.target === event.currentTarget) requestClose(); }}>
@@ -137,22 +150,17 @@ export function RandomPackSpin({ packs, outcome, audio, spinId, spinCost, balanc
           <button type="button" className="btn btn-outline btn-sm" disabled={busy !== null} onClick={requestClose}>Đóng</button>
         </header>
 
-        <div className={`pack-spin__viewport${result ? ' is-done' : ''}`} aria-hidden="true">
-          <span className="pack-spin__selector" />
-          <div ref={trackRef} className="pack-spin__track">
-            {packs.map(pack =>
-              <span key={pack.id} className={`pack-spin__item${pack.id === GOLDEN_PACK_ID ? ' pack-spin__item--golden' : ''}`} style={{ '--pack-a': pack.colors[0], '--pack-b': pack.colors[1] } as CSSProperties}>
-                <span className="pack-spin__seal">
-                  <img className="pack-spin__art" src={`/card-art/${pack.art}.svg`} alt="" width="64" height="64" loading="eager" decoding="sync"
-                    onLoad={event => { event.currentTarget.parentElement!.dataset.loaded = 'true'; }}
-                    onError={event => { delete event.currentTarget.parentElement!.dataset.loaded; }} />
+        <div className="pack-spin__stage" aria-hidden="true">
+          <div ref={viewportRef} className="pack-spin__viewport">
+            <div ref={trackRef} className="pack-spin__track">
+              {[0, 1, 2].map(copy => packs.map(pack =>
+                <span key={`${copy}-${pack.id}`} className="pack-spin__item" data-winner={result?.pack.id === pack.id || undefined}>
+                  <PackWrapper pack={pack} size="reel" />
                 </span>
-                <b className="pack-wrapper__name">{pack.name.replace(/^Pack /, '')}</b>
-              </span>
-            )}
+              ))}
+            </div>
           </div>
-          <span className="pack-spin__fade pack-spin__fade--left" />
-          <span className="pack-spin__fade pack-spin__fade--right" />
+          <span className="pack-spin__selector" />
         </div>
 
         <div className="pack-spin__action">

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -72,18 +72,42 @@ async function testRandomPackSpin(page, tokens, shot, takeAllThenClose) {
   assert.equal(onboarded.daily.freeSpinUsed, false);
   assert.equal(catalog.randomPackPrice, 300);
 
+  const packs = [...new Map([...catalog.packs, catalog.randomPack].map(pack => [pack.id, pack])).values()];
+
   let spinRequests = 0;
   let releaseResponse;
+  let releaseCatalog;
+  let catalogRequested;
+  const catalogHold = new Promise(resolve => { releaseCatalog = resolve; });
+  const catalogRefresh = new Promise(resolve => { catalogRequested = resolve; });
+  const refreshedTagline = `${catalog.packs[0].tagline} · Đã cập nhật`;
+  const refreshedPackVersion = `${catalog.packVersion}-browser-refresh`;
   const spinRoute = '**/packs/spin-random';
+  await page.route('**/cards/catalog', async route => {
+    if (spinRequests !== 1) return route.continue();
+    catalogRequested();
+    await catalogHold;
+    const response = await route.fetch();
+    const json = await response.json();
+    json.data.packVersion = refreshedPackVersion;
+    json.data.packs[0].tagline = refreshedTagline;
+    await route.fulfill({ response, json });
+  });
   await page.route(spinRoute, async route => {
     spinRequests++;
     if (releaseResponse) await releaseResponse.promise;
-    await route.continue();
+    if (spinRequests !== 1) return route.continue();
+    const response = await route.fetch();
+    const json = await response.json();
+    assert.equal(response.status(), 200);
+    json.data.player.packVersion = refreshedPackVersion;
+    await route.fulfill({ response, json });
   });
   await page.goto(`${UI}${cards}`);
   const entry = page.getByRole('link', { name: /Quay pack/ });
   const dialog = page.getByRole('dialog', { name: 'Quay pack ngẫu nhiên' });
-  const reel = dialog.locator('.pack-spin__viewport');
+  const stage = dialog.locator('.pack-spin__stage');
+  const reel = stage.locator('.pack-spin__viewport');
   const track = reel.locator('.pack-spin__track');
   const packList = dialog.getByRole('list', { name: 'Các loại pack có thể nhận' });
   const free = dialog.getByRole('button', { name: /Quay miễn phí/ });
@@ -100,67 +124,109 @@ async function testRandomPackSpin(page, tokens, shot, takeAllThenClose) {
     assert(buttonBox.y + buttonBox.height <= listBox.y, 'the spin button is above the pack descriptions');
     assert.doesNotMatch(await dialog.innerText(), /\d+(?:[.,]\d+)?%/, 'the random pack preview hides selection rates');
   };
-  const tileCount = new Set([...catalog.packs, catalog.randomPack].map(pack => pack.id)).size;
-  const waitForArtwork = () => page.waitForFunction(expected => {
-    const images = [...document.querySelectorAll('.pack-spin__item img.pack-spin__art')];
-    return images.length === expected && images.every(image =>
+  const waitForArtwork = () => page.waitForFunction(packCount => {
+    const images = [...document.querySelectorAll('.pack-spin__item .pack-wrapper__art')];
+    return images.length >= packCount && images.every(image =>
       image.complete && image.naturalWidth > 0 && image.naturalHeight > 0);
-  }, tileCount, { timeout: 10_000 });
+  }, packs.length, { timeout: 10_000 });
   await preview(free);
   await waitForArtwork();
   const previewText = await packList.innerText();
-  for (const pack of [...catalog.packs, catalog.randomPack]) {
+  for (const pack of packs) {
     assert(previewText.includes(pack.name), `preview lists ${pack.name}`);
     assert(previewText.includes(pack.tagline), `preview describes ${pack.name}`);
   }
-  const [firstPosition, secondPosition] = await track.evaluate(async el => {
-    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
-    await nextFrame();
-    await nextFrame();
-    const first = getComputedStyle(el).transform;
-    await nextFrame();
-    return [first, getComputedStyle(el).transform];
-  });
-  assert.equal(firstPosition, secondPosition, 'the preview reel stays still until the spin button is clicked');
+  const wrappers = await dialog.locator('.pack-spin__item .pack-wrapper, .cards-random-lobby__packs .pack-wrapper').evaluateAll(elements =>
+    elements.map(wrapper => {
+      const art = wrapper.querySelector('img.pack-wrapper__art');
+      const style = getComputedStyle(wrapper);
+      return {
+        reel: Boolean(wrapper.closest('.pack-spin__item')),
+        name: wrapper.querySelector('.pack-wrapper__name').textContent,
+        src: art.currentSrc,
+        colors: ['--pack-a', '--pack-b'].map(property => style.getPropertyValue(property).trim()),
+        golden: wrapper.classList.contains('pack-wrapper--golden'),
+      };
+    }));
+  const artworkByPack = new Map();
+  for (const pack of packs) {
+    const name = pack.name.replace(/^Pack /, '');
+    const matching = wrappers.filter(wrapper => wrapper.name === name);
+    assert(matching.some(wrapper => wrapper.reel) && matching.some(wrapper => !wrapper.reel), `${pack.name} has a wrapper in the reel and catalog`);
+    const { src } = matching[0];
+    assert.match(src, /^data:image\/svg\+xml[;,]/, `${pack.name} can render without waiting on an artwork request`);
+    const originalSvg = await readFile(path.join(root, 'frontend', 'public', 'card-art', `${pack.art}.svg`), 'utf8');
+    const embeddedSvg = await (await fetch(src)).text();
+    const withoutPaint = svg => svg.replace(/^\uFEFF/, '').replace(/\b(?:fill|stroke)=(["'])[\s\S]*?\1/g, '');
+    assert.equal(withoutPaint(embeddedSvg), withoutPaint(originalSvg), `${pack.name} preserves the shape of its original artwork`);
+    artworkByPack.set(pack.id, src);
+    const expected = { name, src, colors: pack.colors, golden: pack.id === 'golden-legendary' };
+    for (const { reel, ...wrapper } of matching) assert.deepEqual(wrapper, expected);
+  }
+  const assertStationary = async label => {
+    const positions = await reel.evaluate(async viewport => {
+      const positions = [];
+      for (let frame = 0; frame < 8; frame++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        positions.push(viewport.scrollLeft);
+      }
+      return positions;
+    });
+    assert.equal(new Set(positions).size, 1, label);
+  };
+  await assertStationary('the preview reel stays still until the spin button is clicked');
+  const assertLanded = async pack => {
+    const selected = await stage.evaluate(container => {
+      const viewport = container.querySelector('.pack-spin__viewport');
+      const viewportBounds = viewport.getBoundingClientRect();
+      const marker = container.querySelector('.pack-spin__selector').getBoundingClientRect();
+      const center = marker.left + marker.width / 2;
+      const wrapper = [...viewport.querySelectorAll('.pack-spin__item .pack-wrapper')].find(item => {
+        const bounds = item.getBoundingClientRect();
+        return bounds.left <= center && center < bounds.right;
+      });
+      if (!wrapper) return null;
+      const wrapperBounds = wrapper.getBoundingClientRect();
+      const art = wrapper.querySelector('img.pack-wrapper__art');
+      const bounds = art.getBoundingClientRect();
+      return {
+        name: wrapper.querySelector('.pack-wrapper__name').textContent,
+        src: art.currentSrc,
+        visible: art.complete && art.naturalWidth > 0 && bounds.width > 0 && bounds.height > 0
+          && bounds.left >= viewportBounds.left && bounds.right <= viewportBounds.right
+          && bounds.top >= viewportBounds.top && bounds.bottom <= viewportBounds.bottom
+          && getComputedStyle(art).visibility === 'visible' && Number(getComputedStyle(art).opacity) > 0,
+        centerX: wrapperBounds.left + wrapperBounds.width / 2 - center,
+        centerY: wrapperBounds.top + wrapperBounds.height / 2 - viewportBounds.top - viewportBounds.height / 2,
+      };
+    });
+    assert(selected, 'the selector points to a pack wrapper');
+    const { centerX, centerY, ...wrapper } = selected;
+    assert.deepEqual(wrapper, { name: pack.name.replace(/^Pack /, ''), src: artworkByPack.get(pack.id), visible: true },
+      'the selector lands on the server-awarded pack with its artwork visible');
+    assert(Math.abs(centerX) <= 1 && Math.abs(centerY) <= 1, `the award is centered on both axes (x=${centerX}, y=${centerY})`);
+  };
   assert(await free.isEnabled());
   await close.click();
   await dialog.waitFor({ state: 'detached' });
   assert.equal(spinRequests, 0, 'visiting and closing the preview do not request a spin');
   assert.equal((await api('/state')).ember, 599);
 
-  const spin = async (button, price, resultText) => {
+  const spin = async (button, price, resultText, skip = false) => {
     const responsePromise = page.waitForResponse(response => response.url().endsWith('/packs/spin-random') && response.request().method() === 'POST');
     await button.click();
     const response = await responsePromise;
     assert.equal(response.status(), 200);
     const { data } = await response.json();
-    const pack = [...catalog.packs, catalog.randomPack].find(item => item.id === data.result.packId);
+    const pack = packs.find(item => item.id === data.result.packId);
     assert.equal(data.result.emberSpent, price);
+    if (skip) await dialog.getByRole('button', { name: 'Bỏ qua hiệu ứng' }).click();
     const result = dialog.locator('.pack-spin__result');
     await result.waitFor({ timeout: 15_000 });
     assert((await result.innerText()).includes(pack.name));
     assert.match(await result.innerText(), resultText);
-    const selected = await reel.evaluate(viewport => {
-      const marker = viewport.querySelector('.pack-spin__selector').getBoundingClientRect();
-      const center = marker.left + marker.width / 2;
-      const tile = Array.from(viewport.querySelectorAll('.pack-spin__item')).find(item => {
-        const box = item.getBoundingClientRect();
-        return box.left <= center && center < box.right;
-      });
-      const art = tile?.querySelector('img.pack-spin__art');
-      const bounds = art?.getBoundingClientRect();
-      const viewportBounds = viewport.getBoundingClientRect();
-      return {
-        name: tile?.querySelector('.pack-wrapper__name')?.textContent,
-        path: art && new URL(art.currentSrc).pathname,
-        visible: Boolean(bounds?.width && bounds.height
-          && bounds.left >= viewportBounds.left && bounds.right <= viewportBounds.right
-          && bounds.top >= viewportBounds.top && bounds.bottom <= viewportBounds.bottom
-          && getComputedStyle(art).visibility === 'visible' && Number(getComputedStyle(art).opacity) > 0),
-      };
-    });
-    assert.deepEqual(selected, { name: pack.name.replace(/^Pack /, ''), path: `/card-art/${pack.art}.svg`, visible: true },
-      'the selector lands on the server-awarded pack with its artwork visible');
+    await assertStationary(skip ? 'the reel stays stopped after skipping' : 'the reel stays stopped after landing');
+    await assertLanded(pack);
     assert.equal((await api('/state')).packs[pack.id], data.result.owned);
     return data;
   };
@@ -179,18 +245,18 @@ async function testRandomPackSpin(page, tokens, shot, takeAllThenClose) {
   releaseResponse = { promise: hold };
   const request = page.waitForRequest(request => request.url().endsWith('/packs/spin-random') && request.method() === 'POST');
   const freeSpin = spin(free, 0, /Đã dùng lượt quay miễn phí hôm nay/);
+  // Observe errors even if a held-request assertion fails before awaiting the spin.
+  void freeSpin.catch(() => {});
   try {
     await request;
     await assertSameReel();
     const frames = await reel.evaluate(async viewport => {
-      const track = viewport.querySelector('.pack-spin__track');
-      const images = [...track.querySelectorAll('.pack-spin__item img.pack-spin__art')];
+      const images = [...viewport.querySelectorAll('.pack-spin__item .pack-wrapper__art')];
       const samples = [];
-      const firstTile = images[0].closest('.pack-spin__item');
-      let previous = firstTile.getBoundingClientRect().left;
+      let previous = viewport.scrollLeft;
       for (let frame = 0; frame < 60 && samples.length < 6; frame++) {
         await new Promise(resolve => requestAnimationFrame(resolve));
-        const position = firstTile.getBoundingClientRect().left;
+        const position = viewport.scrollLeft;
         if (position === previous) continue;
         previous = position;
         const bounds = viewport.getBoundingClientRect();
@@ -219,16 +285,49 @@ async function testRandomPackSpin(page, tokens, shot, takeAllThenClose) {
   } finally {
     unblock();
     releaseResponse = undefined;
-    await freeSpin;
   }
+  let freeResult;
+  try {
+    await Promise.race([
+      catalogRefresh,
+      freeSpin.then(() => assert.fail('the updated player pack version should request a catalog refresh')),
+    ]);
+    await assertSameReel();
+    freeResult = await freeSpin;
+    assert.equal(await packList.getByText(refreshedTagline, { exact: true }).count(), 0);
+    await assertSameReel();
+  } finally {
+    releaseCatalog();
+  }
+  await packList.getByText(refreshedTagline, { exact: true }).waitFor();
   await assertSameReel();
-  assert.equal((await freeSpin).player.ember, 599);
+  assert.equal(freeResult.player.ember, 599);
+  await assertStationary('the completed reel does not replay when the catalog refreshes');
+  await assertLanded(packs.find(pack => pack.id === freeResult.result.packId));
   assert.equal((await api('/state')).ember, 599, 'the free spin does not charge Ember');
   assert.equal(spinRequests, 1, 'landing does not trigger another spin');
   assert.equal(await free.count(), 0, 'the free action is replaced by the paid repeat');
   assert(await repeat.isEnabled());
   await shot('spin-result');
-  const paidSpin = await spin(repeat, 300, /Đã trừ 300 Ember/);
+  const paidSpin = await spin(repeat, 300, /Đã trừ 300 Ember/, true);
+  const paidPack = packs.find(pack => pack.id === paidSpin.result.packId);
+  const originalViewport = page.viewportSize();
+  const resize = async width => {
+    await page.setViewportSize({ ...originalViewport, width });
+    // Let the browser lay out the new viewport and deliver its ResizeObserver notification.
+    await reel.evaluate(async () => {
+      for (let frame = 0; frame < 3; frame++) await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+  };
+  try {
+    await resize(originalViewport.width > 620 ? 610 : 320);
+    await assertStationary('the reel stays stopped after resizing');
+    await assertLanded(paidPack);
+  } finally {
+    await resize(originalViewport.width);
+  }
+  await assertStationary('the reel stays stopped after restoring the viewport');
+  await assertLanded(paidPack);
   await assertSameReel();
   assert.equal(paidSpin.player.ember, 299);
   assert.equal((await api('/state')).ember, 299, 'the repeat spin charges exactly 300 Ember');
@@ -266,7 +365,11 @@ try {
   assert(r.status < 300, `join ${r.status}`);
 
   browser = await chromium.launch({ executablePath, headless: process.env.LW_HEADED !== '1' });
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'vi-VN' });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'vi-VN',
+    // Spin interception must happen before its request can reach the backend.
+    serviceWorkers: spinOnly ? 'block' : 'allow',
+  });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));

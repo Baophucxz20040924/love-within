@@ -31,11 +31,23 @@ export function displayPack(packs: PackDef[], id: string, randomPack?: PackDef) 
   return packs.find(item => item.id === id) ?? (randomPack?.id === id ? randomPack : id === GOLDEN_PACK_ID ? GOLDEN_PACK : undefined);
 }
 
+// Ship the built-in pack art with the game so spinning never waits on a separate image request.
+const packSvgs = import.meta.glob<string>(
+  '/public/card-art/{moon,open-book,anchor,rat,paper-lantern,fire-bowl,fog,mask-pack-wrapper,sparkles}.svg',
+  { eager: true, query: '?raw', import: 'default' },
+);
+const packImages = new Map(Object.entries(packSvgs).map(([path, svg]) => {
+  const name = path.slice(path.lastIndexOf('/') + 1, -4);
+  // Bake the light ink into the image. Compositing a CSS filter on moving art can clip it.
+  const lightInk = svg.replaceAll('fill="#fff"', 'fill="#182036"').replaceAll('fill="#000"', 'fill="white"');
+  return [name, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(lightInk)}`];
+}));
+
 /** A sealed pack wrapper used by inventory, shop, preview and the spin result. */
-export function PackWrapper({ pack, count, size = 'md' }: { pack: PackDef; count?: number; size?: 'sm' | 'md' }) {
+export function PackWrapper({ pack, count, size = 'md' }: { pack: PackDef; count?: number; size?: 'sm' | 'md' | 'reel' }) {
   return (
-    <span className={`pack-wrapper pack-wrapper--${size}${pack.id === GOLDEN_PACK_ID ? ' pack-wrapper--golden' : ''}`} style={{ '--pack-a': pack.colors[0], '--pack-b': pack.colors[1], '--pack-icon': `url(/card-art/${pack.art}.svg)` } as CSSProperties} aria-hidden="true">
-      <i className="pack-wrapper__icon" />
+    <span className={`pack-wrapper pack-wrapper--${size}${pack.id === GOLDEN_PACK_ID ? ' pack-wrapper--golden' : ''}`} style={{ '--pack-a': pack.colors[0], '--pack-b': pack.colors[1] } as CSSProperties} aria-hidden="true">
+      <img className="pack-wrapper__art" src={packImages.get(pack.art) ?? `/card-art/${pack.art}.svg`} alt="" draggable={false} width="64" height="64" />
       <b className="pack-wrapper__name">{pack.name.replace(/^Pack /, '')}</b>
       {count !== undefined && count > 0 && <em className="pack-wrapper__count">×{count}</em>}
     </span>
