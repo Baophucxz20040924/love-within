@@ -46,6 +46,7 @@ import { opsRouter } from './routes/ops.routes.js';
 import { coupleNotificationsRouter } from './routes/coupleNotifications.routes.js';
 import { scamGameRouter } from './routes/scamGame.routes.js';
 import { cardGameRouter } from './routes/cardGame.routes.js';
+import { sportsBettingRouter } from './routes/sportsBetting.routes.js';
 
 export function createApp(): Express {
   // Validation errors are shown to users: give zod's built-in messages in Vietnamese (custom messages are unaffected).
@@ -94,6 +95,7 @@ export function createApp(): Express {
   app.use('/api/friends/outings', metricArea('friends.outings'), friendOutingRouter);
   app.use('/api/friends/scam', metricArea('friends'), scamGameRouter);
   app.use('/api/friends/cards', metricArea('friends'), cardGameRouter);
+  app.use('/api/friends/sports', metricArea('friends'), sportsBettingRouter);
   app.use('/api/friends', metricArea('friends'), friendsRouter);
   // No login at all (invite-link previews).
   app.use('/api/public', publicRouter);

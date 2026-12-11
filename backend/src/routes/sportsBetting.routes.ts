@@ -1,0 +1,26 @@
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import { requireAuth } from '../middleware/auth.js';
+import { requireFriendsMember } from '../middleware/friendsContext.js';
+import { asyncHandler } from '../middleware/errorHandler.js';
+import { validate } from '../middleware/validate.js';
+import { cardWriteLimiter, expensiveReadLimiter } from '../middleware/rateLimit.js';
+import { ok } from '../utils/response.js';
+import { sportsBettingService } from '../services/sportsBetting.service.js';
+
+export const sportsBettingRouter = Router();
+sportsBettingRouter.use(requireAuth, requireFriendsMember);
+
+const operation = z.object({ operationId: z.uuid(), expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) });
+const matchId = z.string().regex(/^[a-f\d]{24}$/i);
+const pickKey = z.string().trim().min(1).max(64);
+const me = (req: Request) => req.friendsMember!._id;
+
+sportsBettingRouter.get('/matches', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await sportsBettingService.listMatches(me(req)))));
+sportsBettingRouter.get('/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await sportsBettingService.view(me(req)))));
+sportsBettingRouter.post('/bets', cardWriteLimiter, validate({ body: operation.extend({
+  matchId, pickKey, amount: z.number().int().min(1).max(1_000_000), expectedMultiplier: z.number().min(1.01),
+}) }), asyncHandler(async (req, res) => {
+  const { matchId, pickKey, amount, expectedMultiplier } = req.body;
+  ok(res, await sportsBettingService.placeBet(me(req), req.body, matchId, pickKey, amount, expectedMultiplier));
+}));

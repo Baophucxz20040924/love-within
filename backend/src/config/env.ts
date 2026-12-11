@@ -113,6 +113,14 @@ export const env = {
     /** 32 random bytes, base64. Encrypts users' thueapibank tokens at rest. Required in production. */
     tokenEncKey: optional('BANK_TOKEN_ENC_KEY', ''),
   },
+
+  /** Ember sports betting uses ESPN's public scoreboard feed for EPL fixtures and final scores. */
+  sports: {
+    eplEnabled: asBool(optional('SPORTS_EPL_ENABLED', 'true'), 'SPORTS_EPL_ENABLED'),
+    espnBaseUrl: optional('SPORTS_EPL_ESPN_URL', 'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard'),
+    syncDaysAhead: asInt(optional('SPORTS_EPL_SYNC_DAYS_AHEAD', '7'), 'SPORTS_EPL_SYNC_DAYS_AHEAD', 0, 31),
+    espnTimeoutMs: asInt(optional('SPORTS_EPL_ESPN_TIMEOUT_MS', '10000'), 'SPORTS_EPL_ESPN_TIMEOUT_MS', 1000, 120000),
+  },
 } as const;
 
 export const isProd = env.nodeEnv === 'production';

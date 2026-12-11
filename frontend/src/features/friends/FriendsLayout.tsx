@@ -73,9 +73,10 @@ export function FriendsLayout() {
 
   const scamGame = /^\/friends\/scam\/?$/.test(pathname);
   const cardsGame = /^\/friends\/cards(?:\/|$)/.test(pathname);
-  const immersiveGame = scamGame || cardsGame;
+  const sportsGame = /^\/friends\/sports(?:\/|$)/.test(pathname);
+  const immersiveGame = scamGame || cardsGame || sportsGame;
   return (
-    <div className={`app-shell${scamGame ? ' app-shell--scam' : ''}${cardsGame ? ' app-shell--cards' : ''}`}>
+    <div className={`app-shell${scamGame ? ' app-shell--scam' : ''}${cardsGame ? ' app-shell--cards' : ''}${sportsGame ? ' app-shell--sports' : ''}`}>
       <main className="app-content">
         <Suspense fallback={<Loading />}>
           <Outlet />

@@ -45,6 +45,11 @@ export function CardsHubPage() {
           <BattleCard p={p} catalog={catalog} />
           {/* Inside the grid so phones can lift navigation right under the battle card; wide screens pin it below. */}
           <nav className="cards-tiles" aria-label="Các mục của game">
+            <Link to="/friends/sports" className="cards-tile cards-tile--gold">
+              <span className="cards-tile__icon" aria-hidden="true">⚽</span>
+              <strong>Cược EPL</strong>
+              <span className="cards-tile__desc">Dùng Ember để cược các trận mới</span>
+            </Link>
             <Link to="/friends/cards/collection" className="cards-tile">
               <span className="cards-tile__icon" aria-hidden="true">🗂️</span>
               <strong>Bộ sưu tập</strong>

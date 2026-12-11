@@ -31,7 +31,11 @@ function fixture({ users = [{ _id: new Types.ObjectId(ID), email: 'bob@test.loca
           calls.updates.push({ filter, update });
           row = { ...row, ember: row.ember + update.$inc.ember, revision: row.revision + update.$inc.revision };
         } }),
-        replaceOne: (filter, doc) => ({ exec: async () => { calls.replaced.push(doc); row = { ...doc }; } }),
+        replaceOne: (filter, doc) => ({ exec: async () => {
+          if (filter.revision !== row?.revision) return { modifiedCount: 0 };
+          calls.replaced.push(doc); row = { ...doc };
+          return { modifiedCount: 1 };
+        } }),
       },
     },
     'models/CardGameLog.ts': { CardGameLog: { create: async (doc) => { calls.logs.push(doc); } } },
@@ -110,6 +114,13 @@ test('resetting closes the open friend duels, because the deck behind them is go
   await f.resetPlayer('bob@test.local');
   assert.equal(f.calls.closed.length, 1);
   assert.equal(f.calls.closed[0].actor, ID);
+});
+
+test('resetting preserves funded sports tickets for settlement', async () => {
+  const ticket = { betId: 'bet', matchId: 'match', amount: 100 };
+  const f = fixture({ player: { ...played(), sportsTickets: [ticket] } });
+  await f.resetPlayer('bob@test.local');
+  assert.deepEqual(plain(f.read().sportsTickets), [ticket]);
 });
 
 test('resetting an account that never played still leaves a fresh row and reports nothing lost', async () => {

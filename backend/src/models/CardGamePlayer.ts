@@ -19,6 +19,16 @@ export interface PlayerStats {
   firstWin: Record<Difficulty, boolean>;
 }
 export interface CardReceipt { operationId: string; fingerprint: string; result: unknown }
+export interface SportsTicket {
+  betId: string;
+  operationId: string;
+  fingerprint: string;
+  matchId: string;
+  pickKey: string;
+  amount: number;
+  multiplier: number;
+  acceptedAt: Date;
+}
 /** One bounded document per friends member. All writes go through the revision fence (CAS). No couple wallet link. */
 export interface CardPlayer {
   _id: Types.ObjectId;
@@ -40,6 +50,8 @@ export interface CardPlayer {
   daily: Daily;
   match: MatchState | null;
   receipts: CardReceipt[];
+  /** Funded wagers stay here until a settlement or refund consumes the ticket. */
+  sportsTickets?: SportsTicket[];
 }
 
 const schema = new Schema<CardPlayer>({
@@ -60,6 +72,11 @@ const schema = new Schema<CardPlayer>({
   daily: { type: Schema.Types.Mixed, required: true },
   match: { type: Schema.Types.Mixed, default: null },
   receipts: { type: [new Schema<CardReceipt>({ operationId: { type: String, required: true }, fingerprint: { type: String, required: true }, result: { type: Schema.Types.Mixed, default: null } }, { _id: false })], default: [] },
+  sportsTickets: { type: [new Schema<SportsTicket>({
+    betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
+    matchId: { type: String, required: true }, pickKey: { type: String, required: true }, amount: { type: Number, required: true },
+    multiplier: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
+  }, { _id: false })], default: undefined },
 }, { versionKey: false, minimize: false });
 schema.index({ ruleVersion: 1, 'stats.wins': -1, _id: 1 });
 export const CardGamePlayer = model<CardPlayer>('CardGamePlayer', schema);

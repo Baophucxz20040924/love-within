@@ -72,8 +72,20 @@ const countPacks = (packs: CardPlayer['packs']) => Object.values(packs ?? {}).re
  */
 export async function resetPlayer(email: string): Promise<ResetPlayerResult> {
   const userId = await findUser(email);
-  const existing = await CardGamePlayer.findById(userId).lean<CardPlayer>().exec();
+  let existing = await CardGamePlayer.findById(userId).lean<CardPlayer>().exec();
   const duelsClosed = await cardGamePvpRepository.closeAllFor(String(userId), new Date());
+  if (existing) {
+    for (let attempt = 0; ; attempt++) {
+      if (!existing || attempt === 5) throw Errors.conflict('Dữ liệu trò chơi đã thay đổi. Hãy thử lại.');
+      const reset = await CardGamePlayer.replaceOne({ _id: userId, revision: existing.revision }, {
+        ...freshPlayer(userId, dayKey()), revision: existing.revision + 1, sportsTickets: existing.sportsTickets,
+      }).exec();
+      if (reset.modifiedCount === 1) break;
+      existing = await CardGamePlayer.findById(userId).lean<CardPlayer>().exec();
+    }
+  } else {
+    await ensurePlayer(userId);
+  }
   const removed = {
     ember: existing?.ember ?? 0,
     cards: countCards(existing?.collection ?? {}),
@@ -83,12 +95,6 @@ export async function resetPlayer(email: string): Promise<ResetPlayerResult> {
     losses: existing?.stats?.losses ?? 0,
     onboarded: Boolean(existing?.onboardedAt),
   };
-  if (existing) {
-    // Keep the revision climbing rather than restarting at 0, so every client copy of the old state is stale.
-    await CardGamePlayer.replaceOne({ _id: userId }, { ...freshPlayer(userId, dayKey()), revision: existing.revision + 1 }).exec();
-  } else {
-    await ensurePlayer(userId);
-  }
   const result = { userId: String(userId), existed: Boolean(existing), duelsClosed, removed };
   await audit(userId, { ...result, source: 'opsResetPlayer' });
   logger.warn('ops card game player reset', { targetId: result.userId, duelsClosed, ember: removed.ember, cards: removed.cards });
