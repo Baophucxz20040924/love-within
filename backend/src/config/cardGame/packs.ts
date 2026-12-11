@@ -61,7 +61,7 @@ export const PACKS: PackDef[] = [
   { id: 'shape', name: 'Pack Update', tagline: 'Bảy lá mới từ bản cập nhật Ember Duel.', colors: ['#26324a', '#c6a15b'], art: 'mask-pack-wrapper', price: 350, price10: 3000, theme: null, cardTypes: null, slots: STANDARD_SLOTS, legendaryPity: 100, set: SHAPE_PACK_SET_VERSION },
 ];
 export const PACK_BY_ID: ReadonlyMap<string, PackDef> = new Map(PACKS.map(pack => [pack.id, pack]));
-/** Five-card golden pack. It is deliberately outside PACKS/PACK_BY_ID so shop and admin gift flows cannot buy it. */
+/** Five-card golden pack. It stays outside PACKS/PACK_BY_ID so shop purchases cannot buy it. */
 export const GOLDEN_PACK: PackDef = {
   id: GOLDEN_PACK_ID,
   name: 'Pack Hoàng Kim Huyền Thoại',

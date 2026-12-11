@@ -15,6 +15,7 @@ const allowed = new Set([
   'services/emberDuelBalance.service.ts', 'repositories/emberDuelBalance.repository.ts', 'repositories/cardGamePvp.repository.ts',
   'repositories/emberDuelNotice.repository.ts', 'models/EmberDuelNotice.ts',
   'services/opsCardGame.service.ts', 'middleware/security.ts', 'utils/response.ts',
+  'services/adminPackGift.service.ts', 'repositories/user.repository.ts', 'services/credential.service.ts',
 ]);
 function loader(overrides = {}, globals = {}) {
   const cache = new Map();

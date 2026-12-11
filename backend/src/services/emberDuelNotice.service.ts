@@ -1,4 +1,4 @@
-import { PACKS, PACK_BY_ID } from '../config/cardGame/packs.js';
+import { GOLDEN_PACK, PACKS, PACK_BY_ID, RANDOM_ONLY_PACK_BY_ID } from '../config/cardGame/packs.js';
 import { emberDuelNoticeRepository, type NewEmberDuelNotice } from '../repositories/emberDuelNotice.repository.js';
 import { Errors } from '../utils/errors.js';
 import type { AdminIdentity } from './admin.service.js';
@@ -37,13 +37,13 @@ export const emberDuelNoticeService = {
     const pageSize = 40;
     const rows = await emberDuelNoticeRepository.listRecent(pageSize + 1, before);
     const notices = rows.slice(0, pageSize).map(view);
-    return { packs: PACKS.map(pack => ({ id: pack.id, name: pack.name })), notices,
+    return { packs: [...PACKS, GOLDEN_PACK].map(pack => ({ id: pack.id, name: pack.name })), notices,
       nextCursor: rows.length > pageSize ? notices[pageSize - 1]!.id : null };
   },
 
   async createGift(actor: AdminIdentity, input: NoticeInput & { packId: string; packCount: number }) {
     await assertAdmin(actor);
-    const pack = PACK_BY_ID.get(input.packId);
+    const pack = PACK_BY_ID.get(input.packId) ?? RANDOM_ONLY_PACK_BY_ID.get(input.packId);
     if (!pack) throw Errors.badRequest('Không tìm thấy loại pack.');
     const body = input.body || `Bạn được tặng ${input.packCount} pack ${pack.name}.`;
     const row: NewEmberDuelNotice = {
