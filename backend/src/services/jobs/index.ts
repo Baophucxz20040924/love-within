@@ -6,6 +6,7 @@ import { friendEventsRemindJob } from './friendEventsRemind.job.js';
 import { lettersReadyJob } from './lettersReady.job.js';
 import { pollsClosedJob } from './pollsClosed.job.js';
 import { sportsBettingSyncJob } from './sportsBettingSync.job.js';
+import { aviatorJob } from './aviator.job.js';
 
 /**
  * Register every background job (plan/OPERATIONS.md, N2). Called once at app startup (createApp), so the loop and the
@@ -19,4 +20,5 @@ export function registerAllJobs(): void {
   registerJob(duoMomentPromptJob);
   registerJob(dailyRewardsJob);
   registerJob(sportsBettingSyncJob);
+  registerJob(aviatorJob);
 }

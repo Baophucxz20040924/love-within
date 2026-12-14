@@ -31,7 +31,7 @@ import {
   FriendProfilePage, FriendsBlockedPage, FriendsFeedPage, FriendsInvitesPage, FriendsLayout,
   FriendsMePage, FriendsNotificationSettingsPage, FriendsNotificationsPage, FriendsPeoplePage, InviteLandingPage, ScamGamePage,
   CardsHubPage, CardsInboxPage, CollectionPage, DecksPage, DeckBuilderPage, PacksPage, UpgradePage, BattlePage, PvpBattlePage,
-  SportsBettingPage,
+  SportsBettingPage, AviatorPage,
 } from '../features/friends/lazyPages';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000, refetchOnWindowFocus: false } } });
@@ -136,6 +136,7 @@ function PersonalContent() {
         <Route path="cards/upgrade" element={<UpgradePage />} />
         <Route path="cards/battle" element={<BattlePage />} />
         <Route path="cards/pvp/:matchId" element={<PvpBattlePage />} />
+        <Route path="cards/aviator" element={<AviatorPage />} />
         <Route path="sports" element={<SportsBettingPage />} />
         <Route path="posts/:id" element={<FriendPostPage />} />
         <Route path="events" element={<FriendEventsPage />} />

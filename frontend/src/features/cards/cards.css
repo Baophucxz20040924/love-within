@@ -52,6 +52,7 @@
 .app-shell--cards .cards-tile { background: linear-gradient(145deg, #1b2744, #151c31); border-color: #3a4b70; }
 .app-shell--cards .cards-tile--ember { background: linear-gradient(145deg, #522519, #241b2b); border-color: #a6532f; }
 .app-shell--cards .cards-tile--gold { background: linear-gradient(145deg, #40351b, #211e2b); border-color: #9e7926; }
+.app-shell--cards .cards-tile--aviator { background: linear-gradient(145deg, #1d204a, #161c35); border-color: #6571c7; }
 .app-shell--cards .cards-quests li, .app-shell--cards .cards-stats li, .app-shell--cards .cards-board__list li.is-me { background: rgba(38, 52, 83, .7); }
 .app-shell--cards .cards-howto li { background: rgba(39, 47, 83, .72); border-color: #51477f; }
 .app-shell--cards .cards-onboard__cast span { background: #202c49; }

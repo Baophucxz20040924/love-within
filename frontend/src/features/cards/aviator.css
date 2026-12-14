@@ -1,0 +1,31 @@
+.aviator-page { --aviator-bg: #080d1f; --aviator-panel: #111a35; --aviator-accent: #ffbd66; --aviator-cyan: #5be4e8; max-width: 920px; }
+.aviator-balance { display: inline-flex; gap: 6px; align-items: center; padding: 8px 11px; border: 1px solid rgba(255, 189, 102, .44); border-radius: 999px; background: rgba(45, 32, 27, .8); color: var(--aviator-accent); font-size: .78rem; }
+.aviator-room { display: grid; gap: 14px; padding-top: 12px; }
+.aviator-stage { position: relative; display: grid; place-items: center; min-height: 330px; overflow: hidden; border: 1px solid rgba(124, 160, 220, .28); border-radius: 24px; background: radial-gradient(circle at 50% 78%, rgba(82, 107, 208, .3), transparent 28%), linear-gradient(160deg, #15183b, var(--aviator-bg)); box-shadow: 0 22px 60px rgba(3, 6, 18, .32); }
+.aviator-stage::after { position: absolute; inset: 0; pointer-events: none; content: ''; opacity: .22; background: linear-gradient(115deg, transparent 48%, rgba(91, 228, 232, .35) 49%, transparent 50%); background-size: 28px 28px; mask-image: linear-gradient(180deg, transparent, #000); }
+.aviator-stage__orbit { position: absolute; width: 420px; height: 160px; border: 1px solid rgba(91, 228, 232, .25); border-radius: 50%; transform: rotate(-17deg) translateY(64px); }
+.aviator-stage__label, .aviator-stage__crash { z-index: 1; color: #9aa7c8; font-size: .76rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.aviator-stage__multiplier { z-index: 1; margin-top: 8px; color: var(--aviator-accent); font-size: clamp(3.8rem, 14vw, 7.6rem); font-variant-numeric: tabular-nums; letter-spacing: -.07em; text-shadow: 0 0 34px rgba(255, 189, 102, .28); }
+.aviator-stage__plane { position: absolute; right: 22%; bottom: 24%; z-index: 2; color: var(--aviator-cyan); font-size: 2rem; filter: drop-shadow(0 0 16px rgba(91, 228, 232, .7)); animation: aviator-plane 1.6s ease-in-out infinite alternate; }
+.aviator-room--crashed .aviator-stage { background: radial-gradient(circle at 50% 78%, rgba(229, 100, 75, .24), transparent 32%), linear-gradient(160deg, #271936, #0d1023); }
+.aviator-room--crashed .aviator-stage__multiplier { color: #ff8c75; }
+.aviator-panel { display: grid; gap: 14px; padding: 16px; border: 1px solid rgba(124, 160, 220, .25); border-radius: 18px; background: rgba(17, 26, 53, .94); }
+.aviator-panel__head, .aviator-bet { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.aviator-panel__head > div, .aviator-bet > div { display: grid; gap: 4px; }
+.aviator-panel__head strong { color: #e8eefc; font-size: 1.1rem; }
+.aviator-back { color: var(--aviator-cyan); font-size: .78rem; }
+.aviator-form { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 10px; }
+.aviator-form label { display: grid; gap: 6px; color: #9aa7c8; font-size: .78rem; font-weight: 750; }
+.aviator-form small { font-weight: 500; }
+.aviator-form input { min-height: 44px; padding: 8px 10px; border: 1px solid rgba(124, 160, 220, .3); border-radius: 9px; background: #0c1229; color: #f2f6ff; font: inherit; }
+.aviator-action { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 9px; background: var(--aviator-accent); color: #211a11; font: inherit; font-weight: 850; cursor: pointer; }
+.aviator-action:disabled { cursor: wait; opacity: .58; }
+.aviator-action--cashout { background: var(--aviator-cyan); }
+.aviator-bet strong { color: #f3f6ff; }
+.aviator-note { margin: 0; color: #ffb7a2; font-size: .84rem; }
+.aviator-note--win { color: #baf4c6; }
+.aviator-rules { color: #9aa7c8; font-size: .78rem; }
+.aviator-rules summary { padding: 8px 0; color: #e3e9fb; font-weight: 750; cursor: pointer; }
+.aviator-rules p { max-width: 760px; margin: 4px 0 8px; line-height: 1.55; }
+@keyframes aviator-plane { to { transform: translate(12px, -12px) rotate(-6deg); } }
+@media (max-width: 620px) { .aviator-stage { min-height: 260px; } .aviator-form { grid-template-columns: 1fr 1fr; } .aviator-action { grid-column: 1 / -1; } }

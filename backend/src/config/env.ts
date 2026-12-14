@@ -125,6 +125,18 @@ export const env = {
     laligaSyncDaysAhead: asInt(optional('SPORTS_LALIGA_SYNC_DAYS_AHEAD', optional('SPORTS_EPL_SYNC_DAYS_AHEAD', '7')), 'SPORTS_LALIGA_SYNC_DAYS_AHEAD', 0, 31),
     laligaEspnTimeoutMs: asInt(optional('SPORTS_LALIGA_ESPN_TIMEOUT_MS', optional('SPORTS_EPL_ESPN_TIMEOUT_MS', '10000')), 'SPORTS_LALIGA_ESPN_TIMEOUT_MS', 1000, 120000),
   },
+
+  /** Ember Duel crash rounds. Ember remains an internal game currency and is never linked to the couple wallet. */
+  aviator: {
+    enabled: asBool(optional('AVIATOR_ENABLED', 'true'), 'AVIATOR_ENABLED'),
+    waitingMs: asInt(optional('AVIATOR_WAITING_MS', '10000'), 'AVIATOR_WAITING_MS', 1000, 60000),
+    cooldownMs: asInt(optional('AVIATOR_COOLDOWN_MS', '3000'), 'AVIATOR_COOLDOWN_MS', 1000, 60000),
+    houseEdgeBps: asInt(optional('AVIATOR_HOUSE_EDGE_BPS', '100'), 'AVIATOR_HOUSE_EDGE_BPS', 0, 5000),
+    minBet: asInt(optional('AVIATOR_MIN_BET', '1'), 'AVIATOR_MIN_BET', 1, 1_000_000),
+    maxBet: asInt(optional('AVIATOR_MAX_BET', '100000'), 'AVIATOR_MAX_BET', 1, 1_000_000),
+    maxPayout: asInt(optional('AVIATOR_MAX_PAYOUT', '10000000'), 'AVIATOR_MAX_PAYOUT', 1, 2_147_483_647),
+    maxMultiplierCents: asInt(optional('AVIATOR_MAX_MULTIPLIER_CENTS', '10000000'), 'AVIATOR_MAX_MULTIPLIER_CENTS', 100, 2_147_483_647),
+  },
 } as const;
 
 export const isProd = env.nodeEnv === 'production';

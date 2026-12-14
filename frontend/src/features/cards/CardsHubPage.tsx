@@ -50,6 +50,11 @@ export function CardsHubPage() {
               <strong>Cược bóng đá</strong>
               <span className="cards-tile__desc">Premier League · La Liga · dùng Ember để cược</span>
             </Link>
+            <Link to="/friends/cards/aviator" className="cards-tile cards-tile--aviator">
+              <span className="cards-tile__icon" aria-hidden="true">✈️</span>
+              <strong>Ember Aviator</strong>
+              <span className="cards-tile__desc">Cash out trước khi máy bay rơi</span>
+            </Link>
             <Link to="/friends/cards/collection" className="cards-tile">
               <span className="cards-tile__icon" aria-hidden="true">🗂️</span>
               <strong>Bộ sưu tập</strong>

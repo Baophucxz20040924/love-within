@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
+import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireFriendsMember } from '../middleware/friendsContext.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
@@ -7,6 +8,7 @@ import { validate } from '../middleware/validate.js';
 import { cardActionLimiter, cardWriteLimiter, expensiveReadLimiter } from '../middleware/rateLimit.js';
 import { cardGameService } from '../services/cardGame.service.js';
 import { cardGamePvpService } from '../services/cardGamePvp.service.js';
+import { aviatorService } from '../services/aviator.service.js';
 import { RULES } from '../config/cardGame/rules.js';
 import { ok } from '../utils/response.js';
 
@@ -35,12 +37,18 @@ const action = z.discriminatedUnion('type', [
 ]);
 const mongoId = z.string().regex(/^[a-f\d]{24}$/i);
 const me = (req: Request) => req.friendsMember!._id;
+const aviatorRoundId = z.string().regex(/^[a-f\d]{24}$/i);
+const aviatorBetId = z.string().regex(/^[a-f\d]{24}$/i);
+const aviatorMultiplier = z.number().refine(Number.isFinite, 'Hệ số không hợp lệ.').min(1.01).max(env.aviator.maxMultiplierCents / 100);
 
 cardGameRouter.get('/catalog', asyncHandler(async (_req, res) => {
   res.setHeader('Cache-Control', 'private, no-cache');
   ok(res, await cardGameService.catalog());
 }));
 cardGameRouter.get('/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await cardGameService.state(me(req)))));
+cardGameRouter.get('/aviator/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await aviatorService.state(me(req)))));
+cardGameRouter.get('/aviator/history', expensiveReadLimiter, validate({ query: z.object({ limit: z.coerce.number().int().min(1).max(50).default(20) }) }),
+  asyncHandler(async (req, res) => ok(res, await aviatorService.history(me(req), Number(req.query.limit)))));
 cardGameRouter.get('/inbox', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await cardGameService.inbox(me(req)))));
 cardGameRouter.post('/inbox/seen', cardWriteLimiter, validate({ body: z.object({ ids: z.array(z.string().regex(/^[a-f\d]{24}$/i)).max(100) }) }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.markInboxSeen(me(req), req.body.ids))));
@@ -53,6 +61,10 @@ cardGameRouter.get('/cards/:cardId/upgrade-quote', expensiveReadLimiter, validat
 
 cardGameRouter.post('/onboard', cardWriteLimiter, validate({ body: base }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.onboard(me(req), req.body))));
+cardGameRouter.post('/aviator/bets', cardWriteLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, amount: z.number().int().min(env.aviator.minBet).max(env.aviator.maxBet), autoCashoutMultiplier: aviatorMultiplier.nullable().optional() }) }),
+  asyncHandler(async (req, res) => ok(res, await aviatorService.placeBet(me(req), req.body, req.body.roundId, req.body.amount, req.body.autoCashoutMultiplier))));
+cardGameRouter.post('/aviator/bets/:betId/cashout', cardActionLimiter, validate({ params: z.object({ betId: aviatorBetId }), body: base.extend({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => ok(res, await aviatorService.cashout(me(req), req.body, req.params.betId as string, req.body.roundId))));
 cardGameRouter.post('/daily/claim-login', cardWriteLimiter, validate({ body: base }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.claimLogin(me(req), req.body))));
 cardGameRouter.post('/daily/claim-quest', cardWriteLimiter, validate({ body: base.extend({ questId: z.string().regex(/^q-[a-z0-9-]{1,30}$/) }) }),

@@ -1,5 +1,6 @@
 import { apiRequest } from '../../lib/apiClient';
 import type { Action, Board, BuyResult, Catalog, Difficulty, EmberDuelInbox, MatchResult, OpenResult, PlayerView, PvpChallengeList, PvpMatchView, RandomPackResult, UpgradeResult, WriteResult } from './types';
+import type { AviatorState, AviatorBet, AviatorRound } from './aviatorTypes';
 
 const base = '/friends/cards';
 export const cardsKey = (userId: string) => ['friends', 'cards', userId] as const;
@@ -36,4 +37,8 @@ export const cardsApi = {
   /** `since`: the revision on screen; the response then only carries the events of later revisions. */
   pvpMatch: (matchId: string, since?: number, signal?: AbortSignal) => apiRequest<PvpMatchView>(`${base}/pvp/${encodeURIComponent(matchId)}${since !== undefined ? `?since=${since}` : ''}`, { signal, timeoutMs: 15_000 }),
   pvpAction: (matchId: string, op: Operation, action: Action) => apiRequest<PvpMatchView>(`${base}/pvp/${encodeURIComponent(matchId)}/action`, { method: 'POST', body: { ...op, action }, timeoutMs: 20_000 }),
+  aviatorState: (signal?: AbortSignal) => apiRequest<AviatorState>(`${base}/aviator/state`, { signal, timeoutMs: 15_000 }),
+  aviatorHistory: (signal?: AbortSignal) => apiRequest<{ rounds: (AviatorRound & { bets: AviatorBet[] })[] }>(`${base}/aviator/history`, { signal, timeoutMs: 15_000 }),
+  aviatorBet: (op: Operation, roundId: string, amount: number, autoCashoutMultiplier: number | null) => apiRequest<AviatorState>(`${base}/aviator/bets`, { method: 'POST', body: { ...op, roundId, amount, autoCashoutMultiplier }, timeoutMs: 20_000 }),
+  aviatorCashout: (op: Operation, betId: string, roundId: string) => apiRequest<AviatorState>(`${base}/aviator/bets/${encodeURIComponent(betId)}/cashout`, { method: 'POST', body: { ...op, roundId }, timeoutMs: 20_000 }),
 };

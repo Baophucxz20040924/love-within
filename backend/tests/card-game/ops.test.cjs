@@ -123,6 +123,13 @@ test('resetting preserves funded sports tickets for settlement', async () => {
   assert.deepEqual(plain(f.read().sportsTickets), [ticket]);
 });
 
+test('resetting preserves funded Aviator tickets for crash settlement', async () => {
+  const ticket = { betId: 'bet', roundId: 'round', amount: 100 };
+  const f = fixture({ player: { ...played(), aviatorTickets: [ticket] } });
+  await f.resetPlayer('bob@test.local');
+  assert.deepEqual(plain(f.read().aviatorTickets), [ticket]);
+});
+
 test('resetting an account that never played still leaves a fresh row and reports nothing lost', async () => {
   const f = fixture({ player: null });
   const result = await f.resetPlayer('bob@test.local');

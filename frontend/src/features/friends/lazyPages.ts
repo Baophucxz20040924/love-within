@@ -30,6 +30,7 @@ const loaders = {
   cardsBattle: () => import('../cards/BattlePage'),
   cardsPvpBattle: () => import('../cards/PvpBattlePage'),
   sports: () => import('../sports/SportsBettingPage'),
+  aviator: () => import('../cards/AviatorPage'),
 };
 
 function page<K extends string, M extends Record<K, ComponentType>>(load: () => Promise<M>, name: K) {
@@ -51,7 +52,7 @@ export const FriendEventPage = page(loaders.event, 'FriendEventPage');
 export const FriendOutingsPage = page(loaders.outings, 'FriendOutingsPage');
 export const FriendOutingPage = page(loaders.outing, 'FriendOutingPage');
 export const ScamGamePage = page(loaders.scam, 'ScamGamePage');
-/** Ember Duel (card game): six chunks, loaded only when the player opens them. */
+/** Ember Duel (card game): feature chunks load only when the player opens them. */
 export const CardsHubPage = page(loaders.cardsHub, 'CardsHubPage');
 export const CardsInboxPage = page(loaders.cardsInbox, 'CardsInboxPage');
 export const CollectionPage = page(loaders.cardsCollection, 'CollectionPage');
@@ -62,6 +63,7 @@ export const UpgradePage = page(loaders.cardsUpgrade, 'UpgradePage');
 export const BattlePage = page(loaders.cardsBattle, 'BattlePage');
 export const PvpBattlePage = page(loaders.cardsPvpBattle, 'PvpBattlePage');
 export const SportsBettingPage = page(loaders.sports, 'SportsBettingPage');
+export const AviatorPage = page(loaders.aviator, 'AviatorPage');
 /** Public landing of /j/<code>: loaded on its own (not prefetched with the space). */
 export const InviteLandingPage = page(() => import('../../pages/InviteLandingPage'), 'InviteLandingPage');
 

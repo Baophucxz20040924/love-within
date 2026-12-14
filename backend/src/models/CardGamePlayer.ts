@@ -29,6 +29,15 @@ export interface SportsTicket {
   multiplier: number;
   acceptedAt: Date;
 }
+export interface AviatorTicket {
+  betId: string;
+  operationId: string;
+  fingerprint: string;
+  roundId: string;
+  amount: number;
+  autoCashoutCents: number | null;
+  acceptedAt: Date;
+}
 /** One bounded document per friends member. All writes go through the revision fence (CAS). No couple wallet link. */
 export interface CardPlayer {
   _id: Types.ObjectId;
@@ -52,6 +61,8 @@ export interface CardPlayer {
   receipts: CardReceipt[];
   /** Funded wagers stay here until a settlement or refund consumes the ticket. */
   sportsTickets?: SportsTicket[];
+  /** Funded Aviator wagers stay here until cashout, crash settlement or refund. */
+  aviatorTickets?: AviatorTicket[];
 }
 
 const schema = new Schema<CardPlayer>({
@@ -76,6 +87,10 @@ const schema = new Schema<CardPlayer>({
     betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
     matchId: { type: String, required: true }, pickKey: { type: String, required: true }, amount: { type: Number, required: true },
     multiplier: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
+  }, { _id: false })], default: undefined },
+  aviatorTickets: { type: [new Schema<AviatorTicket>({
+    betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
+    roundId: { type: String, required: true }, amount: { type: Number, required: true }, autoCashoutCents: { type: Number, default: null }, acceptedAt: { type: Date, required: true },
   }, { _id: false })], default: undefined },
 }, { versionKey: false, minimize: false });
 schema.index({ ruleVersion: 1, 'stats.wins': -1, _id: 1 });
