@@ -94,6 +94,53 @@
   padding-top: 14px;
 }
 
+.sports-leagues {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 4px;
+  border: 1px solid var(--sp-border);
+  border-radius: 13px;
+  background: rgba(13, 42, 34, .72);
+}
+
+.sports-leagues__label {
+  margin: 0 5px 0 8px;
+  color: var(--sp-muted);
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.sports-leagues button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--sp-muted);
+  font: inherit;
+  font-size: .76rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.sports-leagues button[aria-pressed="true"] {
+  background: var(--sp-accent);
+  color: var(--sp-ink);
+}
+
+.sports-leagues button span {
+  opacity: .72;
+  font-size: .68rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .sports-tools {
   display: flex;
   align-items: center;
@@ -256,6 +303,12 @@
   font-size: .93rem;
 }
 
+.sports-history-row__league {
+  color: var(--sp-accent);
+  font-size: .7rem;
+  font-weight: 750;
+}
+
 .sports-result {
   flex: 0 0 auto;
   font-size: .75rem;
@@ -313,6 +366,9 @@
 }
 
 @media (max-width: 720px) {
+  .sports-leagues { align-items: stretch; }
+  .sports-leagues__label { display: block; width: 100%; margin-bottom: 0; }
+  .sports-leagues button { flex: 1 1 auto; justify-content: center; }
   .sports-tools { align-items: stretch; flex-direction: column; }
   .sports-sections { align-self: flex-start; }
   .sports-search { width: 100%; }

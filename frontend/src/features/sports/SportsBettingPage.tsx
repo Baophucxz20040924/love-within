@@ -7,8 +7,8 @@ import { useToast } from '../../components/Toast';
 import { ApiRequestError } from '../../lib/apiClient';
 import { sportsApi, sportsKey } from './api';
 import { MatchCard } from './MatchCard';
-import { formatDay, formatEmber, formatKickoff, formatOdds, isBetLocked, matchesSearch, pickLabel } from './presentation';
-import type { SportsBet, SportsMatch, SportsOdd } from './types';
+import { formatDay, formatEmber, formatKickoff, formatOdds, isBetLocked, leagueLabel, matchesSearch, pickLabel } from './presentation';
+import type { SportsBet, SportsLeague, SportsMatch, SportsOdd } from './types';
 import './sports.css';
 
 const fullDate = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -39,6 +39,7 @@ function BetHistory({ bets }: { bets: SportsBet[] }) {
         <div>
           <time dateTime={bet.createdAt}>{formatDay(bet.createdAt)} · {formatKickoff(bet.createdAt)}</time>
           <h2>{match ? `${match.homeTeam} – ${match.awayTeam}` : 'Trận đã dọn lịch'}</h2>
+          {match && <span className="sports-history-row__league">{leagueLabel(match.league)}</span>}
           <p>{pickLabel({ key: bet.pickKey }, match ?? { homeTeam: 'Đội nhà', awayTeam: 'Đội khách' })}
             {' · '}×{formatOdds(bet.multiplier)} · {formatEmber(bet.amount)} Ember</p>
           {match && (match.isLive || match.status === 'closed') && !match.voided &&
@@ -58,6 +59,7 @@ export function SportsBettingPage() {
   });
   const [section, setSection] = useState<'matches' | 'bets'>('matches');
   const [query, setQuery] = useState('');
+  const [league, setLeague] = useState<'all' | SportsLeague>('all');
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<{ matchId: string; odd: SportsOdd } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -106,7 +108,7 @@ export function SportsBettingPage() {
   }
 
   const data = state.data;
-  const pageProps = { title: 'Premier League', back: '/friends/cards', className: 'sports-page', width: 'wide' } as const;
+  const pageProps = { title: 'Bóng đá', subtitle: 'Premier League · La Liga', back: '/friends/cards', className: 'sports-page', width: 'wide' } as const;
   if (!data) {
     const needsEmber = state.error instanceof ApiRequestError && state.error.code === 'CARD_NOT_ONBOARDED';
     return <Page {...pageProps}>
@@ -116,15 +118,23 @@ export function SportsBettingPage() {
     </Page>;
   }
 
+  const leagueMatches = data.matches.filter(match => league === 'all' || match.league === league);
+  const visibleBets = league === 'all' ? data.bets : data.bets.filter(bet => bet.match?.league === league);
   const days = new Map<string, SportsMatch[]>();
-  for (const match of data.matches.filter(match => matchesSearch(match, query))) {
+  for (const match of leagueMatches.filter(match => matchesSearch(match, query))) {
     const date = fullDate.format(new Date(match.kickoff));
     if (!days.has(date)) days.set(date, []);
     days.get(date)!.push(match);
   }
   function search(value: string) {
     setQuery(value);
-    if (selected && !data?.matches.some(match => match.id === selected.matchId && matchesSearch(match, value))) {
+    if (selected && !leagueMatches.some(match => match.id === selected.matchId && matchesSearch(match, value))) {
+      setSelected(null);
+    }
+  }
+  function selectLeague(value: 'all' | SportsLeague) {
+    setLeague(value);
+    if (selected && !data?.matches.some(match => match.id === selected.matchId && (value === 'all' || match.league === value))) {
       setSelected(null);
     }
   }
@@ -136,13 +146,19 @@ export function SportsBettingPage() {
     <Icon name="coins" size={17} /><strong>{formatEmber(data.ember)}</strong><span>Ember</span>
   </div>}>
     <div className="sports-room">
+      <div className="sports-leagues" role="group" aria-label="Chọn giải đấu">
+        <span className="sports-leagues__label">Giải đấu</span>
+        <button type="button" aria-pressed={league === 'all'} onClick={() => selectLeague('all')}>Tất cả <span>{data.matches.length}</span></button>
+        <button type="button" aria-pressed={league === 'epl'} onClick={() => selectLeague('epl')}>Premier League <span>{data.matches.filter(match => match.league === 'epl').length}</span></button>
+        <button type="button" aria-pressed={league === 'laliga'} onClick={() => selectLeague('laliga')}>La Liga <span>{data.matches.filter(match => match.league === 'laliga').length}</span></button>
+      </div>
       <div className="sports-tools">
-        <nav className="sports-sections" aria-label="Phòng cược EPL">
+        <nav className="sports-sections" aria-label="Phòng cược bóng đá">
           <button type="button" aria-pressed={section === 'matches'} onClick={() => setSection('matches')}>
-            Lịch đấu <span>{data.matches.length}</span>
+            Lịch đấu <span>{leagueMatches.length}</span>
           </button>
           <button type="button" aria-pressed={section === 'bets'} onClick={() => { setSection('bets'); setSelected(null); }}>
-            Phiếu của tôi <span>{data.bets.length}</span>
+            Phiếu của tôi <span>{visibleBets.length}</span>
           </button>
         </nav>
         {section === 'matches' && <div className="sports-search" role="search">
@@ -152,7 +168,7 @@ export function SportsBettingPage() {
           {query && <button type="button" aria-label="Xóa tìm kiếm" onClick={clearSearch}><Icon name="x" size={16} /></button>}
         </div>}
       </div>
-      {section === 'bets' ? <BetHistory bets={data.bets} /> : <>
+      {section === 'bets' ? <BetHistory bets={visibleBets} /> : <>
         {days.size === 0 && <div className="sports-empty" role="status">
           <Icon name={query.trim() ? 'search' : 'calendar'} />
           <h2>{query.trim() ? 'Không tìm thấy trận' : 'Chưa có trận mở cược'}</h2>
@@ -172,7 +188,7 @@ export function SportsBettingPage() {
       <details className="sports-rules">
         <summary><Icon name="bookOpen" size={16} />Luật cược Ember</summary>
         <p>Cửa cược khóa khi bóng lăn. Phiếu thắng nhận tiền cược nhân hệ số đã xác nhận, làm tròn đến Ember gần nhất và bao gồm vốn. Phiếu thua mất số Ember đã đặt.</p>
-        <p>Tổng bàn đúng mốc tính Xỉu. Nếu hiệu số sau chấp bằng 0, cả hai cửa chấp đều thua. Trận bị hủy được hoàn vốn. Lịch, hệ số và kết quả lấy từ ESPN.</p>
+        <p>Tổng bàn đúng mốc tính Xỉu. Nếu hiệu số sau chấp bằng 0, cả hai cửa chấp đều thua. Trận bị hủy được hoàn vốn. Lịch, hệ số và kết quả của Premier League và La Liga lấy từ ESPN.</p>
       </details>
     </div>
   </Page>;

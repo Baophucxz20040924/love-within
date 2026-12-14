@@ -1,6 +1,8 @@
 import { Schema, model, type Document, type Types } from 'mongoose';
 
 export type SportsMatchStatus = 'open' | 'closed';
+export type SportsLeague = 'epl' | 'laliga';
+export type SportsLeagueFilter = SportsLeague | 'all';
 
 export interface SportsOdd {
   key: string;
@@ -11,7 +13,7 @@ export interface SportsMatchDoc extends Document {
   _id: Types.ObjectId;
   espnEventId: string;
   sport: 'football';
-  league: 'epl';
+  league: SportsLeague;
   homeTeam: string;
   awayTeam: string;
   stadium: string;
@@ -38,9 +40,9 @@ const oddSchema = new Schema<SportsOdd>({
 }, { _id: false });
 
 const schema = new Schema<SportsMatchDoc>({
-  espnEventId: { type: String, required: true, unique: true, index: true },
+  espnEventId: { type: String, required: true, index: true },
   sport: { type: String, enum: ['football'], default: 'football', required: true },
-  league: { type: String, enum: ['epl'], default: 'epl', required: true, index: true },
+  league: { type: String, enum: ['epl', 'laliga'], default: 'epl', required: true, index: true },
   homeTeam: { type: String, required: true, trim: true },
   awayTeam: { type: String, required: true, trim: true },
   stadium: { type: String, default: '' },
@@ -61,5 +63,6 @@ const schema = new Schema<SportsMatchDoc>({
 
 schema.index({ league: 1, status: 1, kickoff: 1 });
 schema.index({ league: 1, status: 1, betLocked: 1, isLive: 1, kickoff: 1 });
+schema.index({ league: 1, espnEventId: 1 }, { unique: true });
 
 export const SportsMatch = model<SportsMatchDoc>('SportsMatch', schema);

@@ -2,10 +2,13 @@ export interface SportsOdd {
   key: string;
   multiplier: number;
 }
+
+export type SportsLeague = "epl" | "laliga";
+
 export interface SportsMatch {
   id: string;
   espnEventId: string;
-  league: "epl";
+  league: SportsLeague;
   homeTeam: string;
   awayTeam: string;
   stadium: string;

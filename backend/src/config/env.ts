@@ -114,12 +114,16 @@ export const env = {
     tokenEncKey: optional('BANK_TOKEN_ENC_KEY', ''),
   },
 
-  /** Ember sports betting uses ESPN's public scoreboard feed for EPL fixtures and final scores. */
+  /** Ember sports betting uses ESPN's public soccer scoreboard feeds for EPL and La Liga fixtures. */
   sports: {
     eplEnabled: asBool(optional('SPORTS_EPL_ENABLED', 'true'), 'SPORTS_EPL_ENABLED'),
     espnBaseUrl: optional('SPORTS_EPL_ESPN_URL', 'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard'),
     syncDaysAhead: asInt(optional('SPORTS_EPL_SYNC_DAYS_AHEAD', '7'), 'SPORTS_EPL_SYNC_DAYS_AHEAD', 0, 31),
     espnTimeoutMs: asInt(optional('SPORTS_EPL_ESPN_TIMEOUT_MS', '10000'), 'SPORTS_EPL_ESPN_TIMEOUT_MS', 1000, 120000),
+    laligaEnabled: asBool(optional('SPORTS_LALIGA_ENABLED', 'true'), 'SPORTS_LALIGA_ENABLED'),
+    laligaEspnBaseUrl: optional('SPORTS_LALIGA_ESPN_URL', 'https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/scoreboard'),
+    laligaSyncDaysAhead: asInt(optional('SPORTS_LALIGA_SYNC_DAYS_AHEAD', optional('SPORTS_EPL_SYNC_DAYS_AHEAD', '7')), 'SPORTS_LALIGA_SYNC_DAYS_AHEAD', 0, 31),
+    laligaEspnTimeoutMs: asInt(optional('SPORTS_LALIGA_ESPN_TIMEOUT_MS', optional('SPORTS_EPL_ESPN_TIMEOUT_MS', '10000')), 'SPORTS_LALIGA_ESPN_TIMEOUT_MS', 1000, 120000),
   },
 } as const;
 

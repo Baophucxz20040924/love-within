@@ -3,11 +3,11 @@ import { Types } from 'mongoose';
 import { env } from '../config/env.js';
 import { CardGamePlayer, type CardPlayer, type SportsTicket } from '../models/CardGamePlayer.js';
 import { SportsBet, type SportsBetDecision, type SportsBetDoc } from '../models/SportsBet.js';
-import { SportsMatch, type SportsMatchDoc } from '../models/SportsMatch.js';
+import { SportsMatch, type SportsLeague, type SportsLeagueFilter, type SportsMatchDoc } from '../models/SportsMatch.js';
 import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { resolveMarketWinnerKeys } from './sportsBetting/espn.js';
-import { listingMarketFilter, openMarketFilter, syncEplMatches, syncIfStale } from './sportsBetting/sync.js';
+import { listingMarketFilter, openMarketFilter, syncIfStale, syncAllLeagues } from './sportsBetting/sync.js';
 
 export interface SportsOperation {
   operationId: string;
@@ -17,7 +17,7 @@ export interface SportsOperation {
 export interface SportsMatchView {
   id: string;
   espnEventId: string;
-  league: 'epl';
+  league: SportsLeague;
   homeTeam: string;
   awayTeam: string;
   stadium: string;
@@ -48,7 +48,7 @@ export interface SportsBetView {
 function matchView(match: SportsMatchDoc | null): SportsMatchView | null {
   if (!match) return null;
   return {
-    id: String(match._id), espnEventId: match.espnEventId, league: 'epl', homeTeam: match.homeTeam, awayTeam: match.awayTeam,
+    id: String(match._id), espnEventId: match.espnEventId, league: match.league, homeTeam: match.homeTeam, awayTeam: match.awayTeam,
     stadium: match.stadium, kickoff: match.kickoff.toISOString(), odds: match.odds.map(odd => ({ key: odd.key, multiplier: odd.multiplier })), scoreHome: match.scoreHome, scoreAway: match.scoreAway,
     isLive: match.isLive, betLocked: match.betLocked, status: match.status, voided: match.voided, winnerKeys: [...match.winnerKeys],
   };
@@ -78,8 +78,11 @@ function hasTicket(player: CardPlayer | null, bet: SportsBetDoc): boolean {
   return player?.sportsTickets?.some(ticket => ticket.betId === String(bet._id)) ?? false;
 }
 
-function openMatch(matchId: Types.ObjectId | string, now = new Date()) {
-  return SportsMatch.findOne({ _id: matchId, ...openMarketFilter(now) }).exec();
+function openMatch(matchId: Types.ObjectId | string, now = new Date(), league?: SportsLeague) {
+  const market = league ? openMarketFilter(now, league) : openMarketFilter(now);
+  if (league) return SportsMatch.findOne({ _id: matchId, ...market }).exec();
+  const { league: _legacyLeague, ...unscopedMarket } = market;
+  return SportsMatch.findOne({ _id: matchId, ...unscopedMarket }).exec();
 }
 
 async function debitForBet(bet: SportsBetDoc): Promise<void> {
@@ -208,9 +211,18 @@ async function recoverBets(now: Date, userId?: Types.ObjectId): Promise<void> {
   for (const match of closedMatches) await settleMatch(match, userId);
 }
 
-async function listMarket(now: Date): Promise<SportsMatchView[]> {
-  if (!env.sports.eplEnabled) return [];
-  const matches = await SportsMatch.find(listingMarketFilter(now)).sort({ kickoff: 1 }).limit(50).exec();
+async function listMarket(now: Date, league: SportsLeagueFilter = 'all'): Promise<SportsMatchView[]> {
+  const enabledLeagues: SportsLeague[] = [
+    ...(env.sports.eplEnabled ? ['epl' as const] : []),
+    ...(env.sports.laligaEnabled ? ['laliga' as const] : []),
+  ];
+  let leagues = enabledLeagues;
+  if (league !== 'all') leagues = enabledLeagues.includes(league) ? [league] : [];
+  if (!leagues.length) return [];
+  const filter = leagues.length === 1
+    ? listingMarketFilter(now, leagues[0])
+    : { $or: leagues.map(item => listingMarketFilter(now, item)) };
+  const matches = await SportsMatch.find(filter).sort({ kickoff: 1 }).limit(50).exec();
   return matches.map(match => matchView(match)!);
 }
 
@@ -221,15 +233,15 @@ async function placementView(bet: SportsBetDoc) {
 }
 
 export const sportsBettingService = {
-  async listMatches(userId: Types.ObjectId, now = new Date()): Promise<{ matches: SportsMatchView[]; ember: number; revision: number }> {
+  async listMatches(userId: Types.ObjectId, now = new Date(), league: SportsLeagueFilter = 'all'): Promise<{ matches: SportsMatchView[]; ember: number; revision: number }> {
     await syncIfStale(now, settleMatch);
     await recoverBets(now, userId);
     const player = await playerState(userId);
     ensureOnboarded(player);
-    return { matches: await listMarket(now), ember: player.ember, revision: player.revision };
+    return { matches: await listMarket(now, league), ember: player.ember, revision: player.revision };
   },
 
-  async view(userId: Types.ObjectId, now = new Date()) {
+  async view(userId: Types.ObjectId, now = new Date(), league: SportsLeagueFilter = 'all') {
     await syncIfStale(now, settleMatch);
     await recoverBets(now, userId);
     const player = await playerState(userId);
@@ -237,7 +249,8 @@ export const sportsBettingService = {
     const bets = await SportsBet.find({ userId }).sort({ createdAt: -1 }).limit(100).exec();
     const matches = await SportsMatch.find({ _id: { $in: bets.map(bet => bet.matchId) } }).exec();
     const byId = new Map(matches.map(match => [String(match._id), match]));
-    return { matches: await listMarket(now), bets: bets.map(bet => betView(bet, byId.get(String(bet.matchId)) ?? null)), ember: player.ember, revision: player.revision };
+    const scopedBets = league === 'all' ? bets : bets.filter(bet => byId.get(String(bet.matchId))?.league === league);
+    return { matches: await listMarket(now, league), bets: scopedBets.map(bet => betView(bet, byId.get(String(bet.matchId)) ?? null)), ember: player.ember, revision: player.revision };
   },
 
   async placeBet(userId: Types.ObjectId, op: SportsOperation, matchId: string, pickKey: string, amount: number, expectedMultiplier: number) {
@@ -245,9 +258,11 @@ export const sportsBettingService = {
     const hash = createHash('sha256').update(JSON.stringify([op.expectedRevision, matchId, pickKey, amount, expectedMultiplier])).digest('hex');
     let bet: SportsBetDoc | null = await SportsBet.findOne({ operationId: op.operationId }).exec();
     if (!bet) {
-      if (!env.sports.eplEnabled) throw new AppError(503, 'SPORTS_DISABLED', 'Cược bóng đá đang tạm dừng.');
       ensureOnboarded(await playerState(userId));
-      const match = await openMatch(matchId);
+      const candidate = await SportsMatch.findById(matchId).select('league').lean().exec();
+      const enabled = candidate?.league === 'laliga' ? env.sports.laligaEnabled : env.sports.eplEnabled;
+      if (!candidate || !enabled) throw new AppError(503, 'SPORTS_DISABLED', 'Cược bóng đá đang tạm dừng.');
+      const match = candidate ? await openMatch(matchId, new Date(), candidate.league as SportsLeague) : null;
       if (!match) throw locked();
       if (match.odds.find(odd => odd.key === pickKey)?.multiplier !== expectedMultiplier) throw oddsChanged();
       try {
@@ -267,7 +282,8 @@ export const sportsBettingService = {
     bet = await finishDecision(bet);
     if (bet.status === 'cancelled') throw cancelled();
     if (bet.status !== 'pending') return placementView(bet);
-    const match = env.sports.eplEnabled ? await openMatch(bet.matchId) : null;
+    const candidate = await SportsMatch.findById(bet.matchId).select('league').lean().exec();
+    const match = candidate ? await openMatch(bet.matchId, new Date(), candidate.league as SportsLeague) : null;
     if (!match) {
       bet = await cancelPending(bet);
       if (bet.status !== 'cancelled') return placementView(bet);
@@ -303,7 +319,7 @@ export const sportsBettingService = {
   },
 
   async syncAndSettle(now = new Date()): Promise<number> {
-    const synced = await syncEplMatches(now, settleMatch);
+    const synced = await syncAllLeagues(now, settleMatch);
     await recoverBets(now);
     return synced;
   },

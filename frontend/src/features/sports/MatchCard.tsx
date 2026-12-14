@@ -1,6 +1,6 @@
 import { useEffect, useId, useReducer, useRef } from "react";
 import { Icon } from "../../components/Icon";
-import { calculatePayout, formatEmber, formatKickoff, formatOdds, isBetLocked, pickLabel } from "./presentation";
+import { calculatePayout, formatEmber, formatKickoff, formatOdds, isBetLocked, leagueLabel, pickLabel } from "./presentation";
 import type { SportsMatch, SportsOdd } from "./types";
 import "./match-card.css";
 
@@ -102,6 +102,7 @@ export function MatchCard({
         <div className="match-card__meta">
           <Icon name="calendar" size={15} />
           <time dateTime={match.kickoff}>{formatKickoff(match.kickoff)}</time>
+          <span className="match-card__league">{leagueLabel(match.league)}</span>
           {match.stadium && <span className="match-card__stadium" title={match.stadium}>{match.stadium}</span>}
           {match.isLive && <span className="match-card__live" role="status"><i aria-hidden="true" />LIVE</span>}
         </div>

@@ -1,4 +1,4 @@
-import type { SportsMatch, SportsOdd } from './types';
+import type { SportsLeague, SportsMatch, SportsOdd } from './types';
 
 const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' });
 const day = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' });
@@ -9,6 +9,8 @@ export const formatKickoff = (value: string) => time.format(new Date(value));
 export const formatDay = (value: string) => day.format(new Date(value));
 export const formatEmber = (value: number) => ember.format(value);
 export const formatOdds = (value: number) => odds.format(value);
+
+export const leagueLabel = (league: SportsLeague): string => league === 'laliga' ? 'La Liga' : 'Premier League';
 
 /** Keep payout rounding deterministic at the two-decimal odds precision. */
 export function calculatePayout(amount: number, multiplier: number): number {

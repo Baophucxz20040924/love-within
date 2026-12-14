@@ -3,6 +3,7 @@ import type {
   SportsBet,
   SportsMatch,
   SportsOperation,
+  SportsLeague,
   SportsState,
 } from "./types";
 
@@ -10,11 +11,11 @@ const base = "/friends/sports";
 export const sportsKey = ["friends", "sports"] as const;
 
 export const sportsApi = {
-  state: (signal?: AbortSignal) =>
-    apiRequest<SportsState>(`${base}/state`, { signal, timeoutMs: 20_000 }),
-  matches: (signal?: AbortSignal) =>
+  state: (signal?: AbortSignal, league: "all" | SportsLeague = "all") =>
+    apiRequest<SportsState>(`${base}/state?league=${league}`, { signal, timeoutMs: 20_000 }),
+  matches: (signal?: AbortSignal, league: "all" | SportsLeague = "all") =>
     apiRequest<{ matches: SportsMatch[]; ember: number; revision: number }>(
-      `${base}/matches`,
+      `${base}/matches?league=${league}`,
       { signal, timeoutMs: 20_000 },
     ),
   placeBet: (

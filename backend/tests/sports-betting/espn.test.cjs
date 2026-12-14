@@ -101,6 +101,24 @@ test('current ESPN odds shape maps to 1X2, totals and handicap picks', () => {
   assert.equal(match.odds.find(item => item.key === 'home').multiplier, 1.59);
 });
 
+test('La Liga events use the shared soccer parser and preserve Spanish fixture data', () => {
+  const espn = load();
+  const match = espn.buildLaLigaMatch(fixture({
+    date: '2026-12-14T20:00:00Z',
+    competitors: [
+      { homeAway: 'home', score: '1', team: { displayName: 'Espanyol' } },
+      { homeAway: 'away', score: '2', team: { displayName: 'Celta Vigo' } },
+    ],
+    status: { type: { state: 'post', completed: true } },
+  }, { id: 'laliga-401' }));
+  assert.equal(match.espnEventId, 'laliga-401');
+  assert.equal(match.homeTeam, 'Espanyol');
+  assert.equal(match.awayTeam, 'Celta Vigo');
+  assert.equal(match.state, 'post');
+  assert.equal(match.scoreHome, 1);
+  assert.equal(match.scoreAway, 2);
+});
+
 test('null and blank scores remain missing while a supplied zero still parses', () => {
   const espn = load();
   for (const score of [null, undefined, '', '  ']) {

@@ -37,6 +37,17 @@
   overflow: hidden;
 }
 
+.match-card__league {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border: 1px solid rgba(216, 245, 110, .34);
+  border-radius: 999px;
+  color: var(--sp-accent, #d1f474);
+  font-size: .65rem;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+
 .match-card__live {
   display: inline-flex;
   align-items: center;

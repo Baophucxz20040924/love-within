@@ -8,7 +8,8 @@ interface FeedCheckpoint {
   expiresAt?: Date;
 }
 
-// One schedule clock for EPL and one fetch checkpoint per UTC scoreboard date, including empty dates.
+// Each league has one schedule clock and one fetch checkpoint per UTC scoreboard date, including empty dates.
+// EPL keeps its historical unprefixed checkpoint ids for compatibility. New leagues use `<league>:<date>`.
 const schema = new Schema<FeedCheckpoint>({
   _id: { type: String, required: true },
   windowStartedAt: Date,

@@ -99,7 +99,8 @@ function oddsOf(competition: any): { key: string; multiplier: number }[] {
   return [...new Map(mapped.map(item => [item.key, item])).values()];
 }
 
-export function buildEplMatch(event: any): EspnIncomingMatch | null {
+/** Parse an ESPN soccer scoreboard event. The payload shape is shared by EPL and La Liga. */
+export function buildSoccerMatch(event: any): EspnIncomingMatch | null {
   const competition = competitionOf(event);
   if (!competition) return null;
   const competitors = Array.isArray(competition.competitors) ? competition.competitors : [];
@@ -122,6 +123,11 @@ export function buildEplMatch(event: any): EspnIncomingMatch | null {
     odds: oddsOf(competition),
   };
 }
+
+/** Backwards-compatible EPL parser name used by existing integrations. */
+export const buildEplMatch = buildSoccerMatch;
+/** Explicit La Liga parser alias for league-aware callers. */
+export const buildLaLigaMatch = buildSoccerMatch;
 
 function dateToken(date: Date): string {
   return `${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, '0')}${String(date.getUTCDate()).padStart(2, '0')}`;
@@ -146,13 +152,13 @@ function retryableStatus(status: number): boolean {
 
 type EspnFetchError = Error & { retryable?: boolean };
 
-async function fetchOne(url: string, date: string): Promise<any[]> {
+async function fetchOne(url: string, date: string, timeoutMs = env.sports.espnTimeoutMs): Promise<any[]> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
       const request = new URL(url);
       request.searchParams.set('dates', date);
-      const response = await fetch(request, { headers: { Accept: 'application/json', 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(env.sports.espnTimeoutMs) });
+      const response = await fetch(request, { headers: { Accept: 'application/json', 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(timeoutMs) });
       if (response.ok) {
         const payload = await response.json() as { events?: unknown };
         return Array.isArray(payload.events) ? payload.events : [];
@@ -174,11 +180,11 @@ async function fetchOne(url: string, date: string): Promise<any[]> {
 }
 
 /** ESPN rejects hyphenated `dates` ranges. Fetch each UTC day and deduplicate by event id. */
-export async function fetchScoreboardEvents(url: string, dates: string): Promise<any[]> {
+export async function fetchScoreboardEvents(url: string, dates: string, timeoutMs = env.sports.espnTimeoutMs): Promise<any[]> {
   const events: any[] = [];
   const seen = new Set<string>();
   for (const date of splitDateToken(dates)) {
-    for (const event of await fetchOne(url, date)) {
+    for (const event of await fetchOne(url, date, timeoutMs)) {
       const id = eventIdOf(event);
       if (id && seen.has(id)) continue;
       if (id) seen.add(id);
@@ -195,6 +201,10 @@ export function eplDateRange(startOffsetDays: number, endOffsetDays: number, now
   end.setUTCDate(end.getUTCDate() + endOffsetDays);
   return `${dateToken(start)}-${dateToken(end)}`;
 }
+
+export const soccerDateRange = eplDateRange;
+export const laLigaDateRange = eplDateRange;
+export const laligaDateRange = eplDateRange;
 
 export function deriveWinnerKeys(scoreHome: number, scoreAway: number, odds: readonly { key: string }[]): string[] {
   const winners: string[] = [];

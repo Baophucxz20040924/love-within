@@ -1,9 +1,9 @@
 import { env } from '../../config/env.js';
 import { SportsBet } from '../../models/SportsBet.js';
 import { SportsFeedCheckpoint } from '../../models/SportsFeedCheckpoint.js';
-import { SportsMatch, type SportsMatchDoc } from '../../models/SportsMatch.js';
+import { SportsMatch, type SportsLeague, type SportsLeagueFilter, type SportsMatchDoc } from '../../models/SportsMatch.js';
 import { logger } from '../../utils/logger.js';
-import { buildEplMatch, eplDateRange, fetchScoreboardEvents, resolveMarketWinnerKeys, splitDateToken, type EspnIncomingMatch } from './espn.js';
+import { buildSoccerMatch, eplDateRange, fetchScoreboardEvents, resolveMarketWinnerKeys, splitDateToken, type EspnIncomingMatch } from './espn.js';
 
 type Settle = (match: SportsMatchDoc) => Promise<void>;
 const MINUTE = 60_000;
@@ -12,11 +12,12 @@ const LIVE_INTERVAL = 5 * MINUTE;
 const SCHEDULE_RETRY = 30 * MINUTE;
 const ACTIVE_WINDOW = 4 * 60 * MINUTE;
 let running: Promise<number> | null = null;
+let runningLeague: SportsLeague | null = null;
 let lastCheck = 0;
 
-export function openMarketFilter(now: Date) {
+export function openMarketFilter(now: Date, league: SportsLeague | undefined = 'epl') {
   return {
-    league: 'epl', status: 'open', betLocked: false, isLive: false,
+    ...(league ? { league } : {}), status: 'open', betLocked: false, isLive: false,
     kickoff: { $gt: now }, syncedAt: { $gte: new Date(now.getTime() - SCHEDULE_INTERVAL - LIVE_INTERVAL) }, 'odds.0': { $exists: true },
   };
 }
@@ -27,11 +28,11 @@ export function openMarketFilter(now: Date) {
  * since live snapshots can briefly omit prices. Placement continues to use
  * openMarketFilter, which excludes these locked/live rows.
  */
-export function listingMarketFilter(now: Date) {
+export function listingMarketFilter(now: Date, league: SportsLeagueFilter = 'epl') {
   const syncedSince = new Date(now.getTime() - SCHEDULE_INTERVAL - LIVE_INTERVAL);
   const activeSince = new Date(now.getTime() - ACTIVE_WINDOW);
   return {
-    league: 'epl', status: 'open', syncedAt: { $gte: syncedSince },
+    ...(league === 'all' ? { league: { $in: ['epl', 'laliga'] } } : { league }), status: 'open', syncedAt: { $gte: syncedSince },
     $or: [
       // Freshly scheduled rows stay visible while the odds feed is catching up.
       { kickoff: { $gt: now }, betLocked: false, isLive: false },
@@ -45,7 +46,7 @@ export function listingMarketFilter(now: Date) {
   };
 }
 
-async function refreshMatch(event: EspnIncomingMatch, now: Date, settle: Settle): Promise<void> {
+async function refreshMatch(event: EspnIncomingMatch, now: Date, settle: Settle, league: SportsLeague): Promise<void> {
   const final = event.state === 'post' && event.scoreHome !== null && event.scoreAway !== null;
   const voided = event.state === 'void';
   const fields = {
@@ -56,7 +57,7 @@ async function refreshMatch(event: EspnIncomingMatch, now: Date, settle: Settle)
     scoreAway: event.scoreAway,
   };
   // Insert by the unique provider id first. The conditional update below keeps a closed result immutable.
-  const existing = await SportsMatch.findOneAndUpdate({ espnEventId: event.espnEventId }, { $setOnInsert: fields }, { upsert: true, new: true }).exec();
+  const existing = await SportsMatch.findOneAndUpdate({ league, espnEventId: event.espnEventId }, { $setOnInsert: { ...fields, league } }, { upsert: true, new: true }).exec();
   if (existing.status === 'closed') return;
   const closing = final || voided;
   const winners = final ? resolveMarketWinnerKeys(event.scoreHome!, event.scoreAway!, event.odds.length ? event.odds : existing.odds) : [];
@@ -70,8 +71,8 @@ async function refreshMatch(event: EspnIncomingMatch, now: Date, settle: Settle)
 
 // Anchor the discovery window in Mongo so a new worker, a page read or a UTC date rollover
 // cannot restart the 12-hour sweep. Empty scoreboard dates also get a durable checkpoint.
-async function scheduleWindow(now: Date): Promise<Date> {
-  const clock = await SportsFeedCheckpoint.findOneAndUpdate({ _id: 'schedule' }, [
+async function scheduleWindow(now: Date, league: SportsLeague): Promise<Date> {
+  const clock = await SportsFeedCheckpoint.findOneAndUpdate({ _id: league === 'epl' ? 'schedule' : `schedule:${league}` }, [
     { $set: { windowStartedAt: { $cond: [
       { $gt: [{ $ifNull: ['$windowStartedAt', new Date(0)] }, new Date(now.getTime() - SCHEDULE_INTERVAL)] },
       '$windowStartedAt', now,
@@ -81,26 +82,33 @@ async function scheduleWindow(now: Date): Promise<Date> {
 }
 
 const kickoffDay = (kickoff: Date) => kickoff.toISOString().slice(0, 10).replace(/-/g, '');
+const checkpointId = (league: SportsLeague, day: string) => league === 'epl' ? day : `${league}:${day}`;
 
-async function refresh(now: Date, settle: Settle): Promise<number> {
-  const window = await scheduleWindow(now);
-  const scheduled = splitDateToken(eplDateRange(-1, env.sports.syncDaysAhead, window));
+async function refreshLeague(now: Date, settle: Settle, league: SportsLeague): Promise<number> {
+  const window = await scheduleWindow(now, league);
+  const config = league === 'epl'
+    ? { enabled: env.sports.eplEnabled, url: env.sports.espnBaseUrl, daysAhead: env.sports.syncDaysAhead, timeoutMs: env.sports.espnTimeoutMs }
+    : { enabled: env.sports.laligaEnabled, url: env.sports.laligaEspnBaseUrl, daysAhead: env.sports.laligaSyncDaysAhead, timeoutMs: env.sports.laligaEspnTimeoutMs };
+  if (!config.enabled) return 0;
+  const scheduled = splitDateToken(eplDateRange(-1, config.daysAhead, window));
   // Start at known kickoff even when the previous snapshot still says 'pre'. Stop fast polling stale
   // fixtures after four hours, unless ESPN continues reporting that they are live.
-  const active = await SportsMatch.find({ league: 'epl', status: 'open', feedState: { $ne: 'postponed' }, $or: [
+  const active = await SportsMatch.find({ league, status: 'open', feedState: { $ne: 'postponed' }, $or: [
     { kickoff: { $lte: now, $gte: new Date(now.getTime() - 4 * 60 * MINUTE) } },
     { isLive: true, syncedAt: { $gte: new Date(now.getTime() - SCHEDULE_RETRY) } },
   ] }).select('kickoff').lean().exec();
   const liveDates = new Set(active.map(match => kickoffDay(match.kickoff)));
   const outstanding = await SportsBet.distinct('matchId', { status: { $in: ['pending', 'open'] } }).exec();
-  const unresolved = await SportsMatch.find({ _id: { $in: outstanding }, status: 'open' }).select('kickoff').lean().exec();
+  const unresolved = await SportsMatch.find({ _id: { $in: outstanding }, league, status: 'open' }).select('kickoff').lean().exec();
   const dates = [...new Set([...liveDates, ...scheduled, ...unresolved.map(match => kickoffDay(match.kickoff))])];
-  const checkpoints = await SportsFeedCheckpoint.find({ _id: { $in: dates } }).lean().exec();
+  const checkpointKeys = dates.map(day => checkpointId(league, day));
+  const checkpoints = await SportsFeedCheckpoint.find({ _id: { $in: checkpointKeys } }).lean().exec();
   const byDate = new Map(checkpoints.map(item => [item._id, item]));
   const seen = new Set<string>();
   let failed = 0;
   for (const day of dates) {
-    const checkpoint = byDate.get(day);
+    const key = checkpointId(league, day);
+    const checkpoint = byDate.get(key);
     const lastAttempt = checkpoint?.lastAttemptAt?.getTime() ?? 0;
     const age = now.getTime() - lastAttempt;
     if (age < LIVE_INTERVAL) continue;
@@ -111,7 +119,7 @@ async function refresh(now: Date, settle: Settle): Promise<number> {
     // Compare the observed attempt timestamp before fetching. Concurrent API and scheduler processes
     // share one attempt per day even if both saw the same dates become due.
     try {
-      const claim = await SportsFeedCheckpoint.updateOne({ _id: day, lastAttemptAt: checkpoint?.lastAttemptAt ?? null }, {
+      const claim = await SportsFeedCheckpoint.updateOne({ _id: key, lastAttemptAt: checkpoint?.lastAttemptAt ?? null }, {
         $set: { lastAttemptAt: now, expiresAt: new Date(now.getTime() + 45 * 24 * 60 * MINUTE) },
       }, { upsert: !checkpoint }).exec();
       if (!claim.modifiedCount && !claim.upsertedCount) continue;
@@ -121,33 +129,51 @@ async function refresh(now: Date, settle: Settle): Promise<number> {
     }
     let events;
     try {
-      events = await fetchScoreboardEvents(env.sports.espnBaseUrl, day);
+      events = await fetchScoreboardEvents(config.url, day, config.timeoutMs);
     } catch {
       failed++;
       continue;
     }
     for (const event of events) {
-      const match = buildEplMatch(event);
+      const match = buildSoccerMatch(event);
       if (!match) continue;
       seen.add(match.espnEventId);
-      await refreshMatch(match, now, settle);
+      await refreshMatch(match, now, settle, league);
     }
-    await SportsFeedCheckpoint.updateOne({ _id: day, lastAttemptAt: now }, { $set: { lastSuccessAt: now } }).exec();
+    await SportsFeedCheckpoint.updateOne({ _id: key, lastAttemptAt: now }, { $set: { lastSuccessAt: now } }).exec();
   }
-  if (failed) logger.warn('EPL scoreboard dates unavailable', { failed });
+  if (failed) logger.warn(`${league.toUpperCase()} scoreboard dates unavailable`, { failed });
   return seen.size;
 }
 
-export function syncEplMatches(now: Date, settle: Settle): Promise<number> {
-  if (!env.sports.eplEnabled) return Promise.resolve(0);
+export function syncLeagueMatches(league: SportsLeague, now: Date, settle: Settle): Promise<number> {
+  const enabled = league === 'epl' ? env.sports.eplEnabled : env.sports.laligaEnabled;
+  if (!enabled) return Promise.resolve(0);
+  if (running && runningLeague !== league) return running.then(() => syncLeagueMatches(league, now, settle));
   if (!running) {
     lastCheck = now.getTime();
-    running = refresh(now, settle).finally(() => { running = null; });
+    runningLeague = league;
+    running = refreshLeague(now, settle, league).finally(() => { running = null; runningLeague = null; });
   }
   return running;
 }
 
+export function syncEplMatches(now: Date, settle: Settle): Promise<number> {
+  return syncLeagueMatches('epl', now, settle);
+}
+
+export function syncLaLigaMatches(now: Date, settle: Settle): Promise<number> {
+  return syncLeagueMatches('laliga', now, settle);
+}
+
+export async function syncAllLeagues(now: Date, settle: Settle): Promise<number> {
+  let count = 0;
+  count += await syncLeagueMatches('epl', now, settle);
+  count += await syncLeagueMatches('laliga', now, settle);
+  return count;
+}
+
 export async function syncIfStale(now: Date, settle: Settle): Promise<void> {
   if (running) await running;
-  else if (now.getTime() - lastCheck >= MINUTE) await syncEplMatches(now, settle);
+  else if (now.getTime() - lastCheck >= MINUTE) await syncAllLeagues(now, settle);
 }
