@@ -18,7 +18,8 @@ export interface AviatorRound {
   serverNow: string;
   openAt: string;
   startAt: string;
-  phaseEndsAt: string;
+  /** Null while running: the server keeps the crash time secret until it happens. */
+  phaseEndsAt: string | null;
   currentMultiplier: number;
   crashMultiplier: number | null;
   fairness: { algorithm: string; seedCommit: string; nonce: number; serverSeed: string | null };

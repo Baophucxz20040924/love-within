@@ -19,7 +19,8 @@ interface RoundView {
   serverNow: string;
   openAt: string;
   startAt: string;
-  phaseEndsAt: string;
+  /** Null while the round is running: its end is the crash time, which must stay secret until it happens. */
+  phaseEndsAt: string | null;
   currentMultiplier: number;
   crashMultiplier: number | null;
   fairness: { algorithm: string; seedCommit: string; nonce: number; serverSeed: string | null };
@@ -40,6 +41,7 @@ interface BetView {
 const disabled = () => new AppError(503, 'AVIATOR_DISABLED', 'Ember Aviator đang tạm dừng.');
 const locked = () => new AppError(409, 'AVIATOR_BET_LOCKED', 'Vòng này đã đóng cược.');
 const crashed = () => new AppError(409, 'AVIATOR_CRASHED', 'Máy bay đã rơi trước khi cash out.');
+const notStarted = () => new AppError(409, 'AVIATOR_NOT_STARTED', 'Máy bay chưa cất cánh.');
 const PENDING_DEBIT_TIMEOUT_MS = 60_000;
 
 function assertEnabled(): void {
@@ -69,10 +71,11 @@ function betView(bet: AviatorBetDoc): BetView {
 
 function roundView(round: AviatorRoundDoc, now: Date): RoundView {
   const current = round.phase === 'crashed' ? round.crashCents : round.phase === 'waiting' ? 100 : multiplierAt(now, round.startAt, round.crashCents);
-  const phaseEndsAt = round.phase === 'waiting' ? round.startAt : round.phase === 'running' ? round.crashAt : new Date((round.settledAt ?? now).getTime() + env.aviator.cooldownMs);
+  // Never expose `crashAt` while running: with the public growth curve it reveals the crash multiplier.
+  const phaseEndsAt = round.phase === 'waiting' ? round.startAt : round.phase === 'running' ? null : new Date((round.settledAt ?? now).getTime() + env.aviator.cooldownMs);
   return {
     id: String(round._id), phase: round.phase, serverNow: now.toISOString(), openAt: round.openAt.toISOString(), startAt: round.startAt.toISOString(),
-    phaseEndsAt: phaseEndsAt.toISOString(), currentMultiplier: current / 100, crashMultiplier: round.phase === 'crashed' ? round.crashCents / 100 : null,
+    phaseEndsAt: phaseEndsAt?.toISOString() ?? null, currentMultiplier: current / 100, crashMultiplier: round.phase === 'crashed' ? round.crashCents / 100 : null,
     fairness: { algorithm: round.algorithm, seedCommit: round.seedCommit, nonce: round.nonce, serverSeed: round.phase === 'crashed' ? round.serverSeed : null },
   };
 }
@@ -335,12 +338,20 @@ export const aviatorService = {
     if (bet.status === 'cashed_out') return { bet: betView(bet), ...(await this.state(userId)) };
     if (bet.status !== 'open') throw crashed();
     const now = new Date();
-    const round = await AviatorRound.findOne({ _id: roundId, phase: 'running', activeKey: 'active', crashAt: { $gt: now } }).select('+serverSeed').exec();
+    const flying = { _id: roundId, phase: 'running', activeKey: 'active', crashAt: { $gt: now } };
+    let round = await AviatorRound.findOne(flying).select('+serverSeed').exec();
     if (!round) {
+      // Just after take-off the stored phase can still read `waiting` until a poll or
+      // the job advances it. Advance first so an early cash out is not mistaken for a crash.
       await ensureRound(now);
       bet = await AviatorBet.findById(betId).orFail().exec();
       if (bet.status === 'cashed_out') return { bet: betView(bet), ...(await this.state(userId)) };
-      throw crashed();
+      if (bet.status !== 'open') throw crashed();
+      round = await AviatorRound.findOne(flying).select('+serverSeed').exec();
+      if (!round) {
+        if (await AviatorRound.exists({ _id: roundId, phase: 'waiting', startAt: { $gt: now } })) throw notStarted();
+        throw crashed();
+      }
     }
     const multiplierCents = multiplierAt(now, round.startAt, round.crashCents);
     const payout = payoutFor(bet.amount, multiplierCents, env.aviator.maxPayout);
