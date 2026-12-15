@@ -54,6 +54,14 @@ export interface AdminNotice {
   expiresAt: string;
 }
 export interface AdminNoticeList { packs: { id: string; name: string }[]; notices: AdminNotice[]; nextCursor: string | null }
+export interface AdminCardUserCollectionRow { cardId: string; name: string; copies: number; byLevel: number[] }
+export interface AdminCardUserResult {
+  user: { email: string; displayName: string };
+  revision: number;
+  ember: number;
+  onboarded: boolean;
+  collection: AdminCardUserCollectionRow[];
+}
 
 export class AdminApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }

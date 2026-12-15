@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ADMIN_EMAIL, AdminApiError, adminErrorMessage, type AdminNoticeList, type AdminSession, type AdminUser, type PasswordResetResult, type BalanceCardType, type CardBalanceResult, type CardBalanceRow, type CardBalanceValues } from './api';
+import { ADMIN_EMAIL, AdminApiError, adminErrorMessage, type AdminCardUserCollectionRow, type AdminCardUserResult, type AdminNoticeList, type AdminSession, type AdminUser, type PasswordResetResult, type BalanceCardType, type CardBalanceResult, type CardBalanceRow, type CardBalanceValues } from './api';
 import type { AdminRequest } from './AdminApp';
 import { newPasswordError } from '../auth/passwordPolicy';
 import { RARITY_LABEL, THEME_LABEL } from '../cards/presentation';
@@ -386,6 +386,102 @@ export function AdminCardBalancePage({ request }: { request: AdminRequest }) {
         </article>;
       })}
     </div>
+  </section>;
+}
+
+function userCardCount(row: AdminCardUserCollectionRow | undefined, level: number): number {
+  return row?.byLevel[level] ?? 0;
+}
+
+export function AdminCardUserPage({ request }: { request: AdminRequest }) {
+  const [email, setEmail] = useState('');
+  const [data, setData] = useState<AdminCardUserResult | null>(null);
+  const [catalog, setCatalog] = useState<CardBalanceResult | null>(null);
+  const [ember, setEmber] = useState('');
+  const [cardId, setCardId] = useState('');
+  const [level, setLevel] = useState('0');
+  const [count, setCount] = useState('0');
+  const [busy, setBusy] = useState<'load' | 'ember' | 'card' | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: 'error' | 'status'; message: string } | null>(null);
+  const capture = usePageLifetime();
+
+  const load = useCallback(async (announce = false) => {
+    const target = email.trim().toLowerCase();
+    if (!target) return;
+    const current = capture();
+    setBusy('load'); setFeedback(null);
+    try {
+      const [user, balances] = await Promise.all([
+        request<AdminCardUserResult>(`/cards/users?email=${encodeURIComponent(target)}`),
+        catalog ? Promise.resolve(catalog) : request<CardBalanceResult>('/cards/balance'),
+      ]);
+      if (!current()) return;
+      setData(user); setCatalog(balances); setEmber(String(user.ember));
+      const first = balances.cards.find(card => !card.token)?.id ?? '';
+      setCardId(previous => previous || first);
+      const currentCard = user.collection.find(row => row.cardId === (cardId || first));
+      setCount(String(userCardCount(currentCard, Number(level))));
+      if (announce) setFeedback({ kind: 'status', message: 'Đã tải lại số dư và bộ sưu tập hiện tại.' });
+    } catch (cause) {
+      if (current() && !aborted(cause)) setFeedback({ kind: 'error', message: adminErrorMessage(cause) });
+    } finally { if (current()) setBusy(null); }
+  }, [capture, cardId, catalog, email, level, request]);
+
+  function selectCard(nextId: string) {
+    setCardId(nextId);
+    const row = data?.collection.find(item => item.cardId === nextId);
+    setCount(String(userCardCount(row, Number(level))));
+  }
+
+  function selectLevel(nextLevel: string) {
+    setLevel(nextLevel);
+    const row = data?.collection.find(item => item.cardId === cardId);
+    setCount(String(userCardCount(row, Number(nextLevel))));
+  }
+
+  async function saveEmber(event: FormEvent) {
+    event.preventDefault();
+    if (!data || busy) return;
+    const value = Number(ember);
+    if (!Number.isSafeInteger(value) || value < 0 || value > 100_000_000) { setFeedback({ kind: 'error', message: 'Ember phải là số nguyên từ 0 đến 100.000.000.' }); return; }
+    const current = capture(); setBusy('ember'); setFeedback(null);
+    try {
+      const next = await request<AdminCardUserResult>('/cards/users/ember', { email: data.user.email, expectedRevision: data.revision, ember: value });
+      if (current()) { setData(next); setEmber(String(next.ember)); setFeedback({ kind: 'status', message: 'Đã cập nhật số Ember.' }); }
+    } catch (cause) { if (current() && !aborted(cause)) setFeedback({ kind: 'error', message: cause instanceof AdminApiError && cause.status === 409 ? 'Dữ liệu đã thay đổi. Hãy tải lại trước khi sửa tiếp.' : adminErrorMessage(cause) }); }
+    finally { if (current()) setBusy(null); }
+  }
+
+  async function saveCard(event: FormEvent) {
+    event.preventDefault();
+    if (!data || busy || !cardId) return;
+    const value = Number(count); const cardLevel = Number(level);
+    if (!Number.isSafeInteger(value) || value < 0 || value > 1_000_000 || !Number.isSafeInteger(cardLevel) || cardLevel < 0 || cardLevel > 10) { setFeedback({ kind: 'error', message: 'Số lượng hoặc cấp thẻ không hợp lệ.' }); return; }
+    const current = capture(); setBusy('card'); setFeedback(null);
+    try {
+      const next = await request<AdminCardUserResult>('/cards/users/card', { email: data.user.email, expectedRevision: data.revision, cardId, level: cardLevel, count: value });
+      if (current()) { setData(next); setFeedback({ kind: 'status', message: `Đã đặt ${value.toLocaleString('vi-VN')} bản ở cấp +${cardLevel}.` }); }
+    } catch (cause) { if (current() && !aborted(cause)) setFeedback({ kind: 'error', message: cause instanceof AdminApiError && cause.status === 409 ? 'Dữ liệu đã thay đổi. Hãy tải lại trước khi sửa tiếp.' : adminErrorMessage(cause) }); }
+    finally { if (current()) setBusy(null); }
+  }
+
+  return <section className="admin-user-tools stack" aria-labelledby="admin-user-tools-heading">
+    <div><h2 id="admin-user-tools-heading">Quản lý Ember và thẻ người dùng</h2><p className="text-muted">Tìm theo email để xem số dư và bộ sưu tập. Mọi thay đổi đều ghi audit và yêu cầu revision hiện tại.</p></div>
+    <form className="card admin-card admin-user-tools__search" onSubmit={event => { event.preventDefault(); void load(); }}>
+      <label className="field"><span className="field__label">Email người dùng</span><input className="input" type="email" required value={email} disabled={busy !== null} onChange={event => setEmail(event.target.value)} placeholder="user@example.com" /></label>
+      <button className="btn btn-primary" disabled={busy !== null}>{busy === 'load' ? 'Đang tải…' : 'Xem tài khoản'}</button>
+    </form>
+    {feedback && <p role={feedback.kind === 'error' ? 'alert' : 'status'} className={feedback.kind === 'error' ? 'form-error' : 'text-sm'}>{feedback.message}</p>}
+    {data && <>
+      <section className="card admin-card stack"><div className="admin-user-tools__identity"><div><h3>{data.user.displayName}</h3><p className="text-muted">{data.user.email}</p></div><span className="admin-balance__version">Revision {data.revision}</span></div><p className="text-sm">Trạng thái Ember Duel: <strong>{data.onboarded ? 'Đã mở' : 'Chưa mở'}</strong></p>
+        <form className="admin-user-tools__inline" onSubmit={saveEmber}><label className="field"><span className="field__label">Ember hiện có {data.ember.toLocaleString('vi-VN')}</span><input className="input" type="number" min="0" max="100000000" step="1" required value={ember} disabled={busy !== null} onChange={event => setEmber(event.target.value)} /></label><button className="btn btn-primary" disabled={busy !== null || Number(ember) === data.ember}>{busy === 'ember' ? 'Đang lưu…' : 'Lưu Ember'}</button></form>
+      </section>
+      <section className="card admin-card stack"><div><h3>Điều chỉnh một cấp thẻ</h3><p className="text-muted">Giá trị mới thay thế số bản ở đúng cấp đã chọn. Các cấp khác được giữ nguyên.</p></div>
+        <form className="admin-user-tools__card-form" onSubmit={saveCard}><label className="field"><span className="field__label">Thẻ</span><select className="input" value={cardId} disabled={busy !== null || !catalog} onChange={event => selectCard(event.target.value)}>{catalog?.cards.filter(card => !card.token).map(card => <option value={card.id} key={card.id}>{card.name} · {card.id}</option>)}</select></label><label className="field"><span className="field__label">Cấp</span><select className="input" value={level} disabled={busy !== null} onChange={event => selectLevel(event.target.value)}>{Array.from({ length: 11 }, (_, index) => <option value={index} key={index}>+{index}</option>)}</select></label><label className="field"><span className="field__label">Số bản mới</span><input className="input" type="number" min="0" max="1000000" step="1" required value={count} disabled={busy !== null} onChange={event => setCount(event.target.value)} /></label><button className="btn btn-primary" disabled={busy !== null || !cardId}>{busy === 'card' ? 'Đang lưu…' : 'Lưu số thẻ'}</button></form>
+        <p className="text-sm text-muted">Đang sở hữu: {userCardCount(data.collection.find(row => row.cardId === cardId), Number(level)).toLocaleString('vi-VN')} bản ở cấp +{level}.</p>
+      </section>
+      <section className="card admin-card stack"><h3>Bộ sưu tập hiện tại</h3>{data.collection.length === 0 ? <p className="text-muted">Chưa có thẻ nào.</p> : <div className="admin-user-tools__collection">{data.collection.map(row => <div key={row.cardId}><strong>{row.name}</strong><span>{row.cardId} · {row.copies.toLocaleString('vi-VN')} bản</span><small>{row.byLevel.map((value, index) => value > 0 ? `+${index}: ${value.toLocaleString('vi-VN')}` : null).filter(Boolean).join(' · ')}</small></div>)}</div>}</section>
+    </>}
   </section>;
 }
 

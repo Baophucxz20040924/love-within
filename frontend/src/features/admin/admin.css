@@ -46,3 +46,16 @@
 .admin-notice-row p { margin: 3px 0; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
 .admin-notice-row small { color: var(--text-muted); font-size: 11px; }
 @media (max-width: 620px) { .admin-notices__grid { grid-template-columns: 1fr; } }
+.admin-user-tools { width: 100%; }
+.admin-user-tools__search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.admin-user-tools__search .btn { min-height: 50px; }
+.admin-user-tools__identity { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.admin-user-tools__identity h3 { margin: 0; font-size: 20px; }
+.admin-user-tools__identity p { margin: 4px 0 0; }
+.admin-user-tools__inline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+.admin-user-tools__inline .btn, .admin-user-tools__card-form .btn { min-height: 50px; }
+.admin-user-tools__card-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(90px, .7fr) minmax(120px, 1fr) auto; align-items: end; gap: 12px; }
+.admin-user-tools__collection { display: grid; gap: 8px; max-height: 420px; overflow: auto; }
+.admin-user-tools__collection > div { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.admin-user-tools__collection span, .admin-user-tools__collection small { color: var(--text-muted); font-size: 12px; }
+@media (max-width: 620px) { .admin-user-tools__search, .admin-user-tools__inline, .admin-user-tools__card-form { grid-template-columns: 1fr; } .admin-user-tools__search .btn, .admin-user-tools__inline .btn, .admin-user-tools__card-form .btn { width: 100%; } }
