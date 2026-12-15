@@ -102,7 +102,7 @@ export function AdminApp() {
     </header>
     {expiresAt && <><nav className="admin-nav" aria-label="Quản trị">
       <Link to="/admin">Khôi phục tài khoản</Link>
-      <Link to="/admin/cards/users" aria-current={cardUserPage ? 'page' : undefined}>Ember &amp; thẻ user</Link>
+      <Link to="/admin/cards/users" aria-current={cardUserPage ? 'page' : undefined}>Ember, pack &amp; thẻ user</Link>
       <Link to="/admin/cards/balance" aria-current={balancePage ? 'page' : undefined}>Cân bằng Ember Duel</Link>
       <Link to="/admin/cards/notices" aria-current={noticePage ? 'page' : undefined}>Quà & thông báo</Link>
       <Link to="/admin/change-password">Đổi mật khẩu admin</Link>

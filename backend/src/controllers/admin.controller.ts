@@ -47,6 +47,7 @@ export const adminPackGiftSchema = z.strictObject({
 export const adminCardUserQuery = z.object({ email: z.string().trim().email('Email không hợp lệ').max(254) });
 export const adminSetEmberSchema = z.strictObject({ email: z.string().trim().email().max(254), expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 1), ember: z.number().int().min(0).max(100_000_000) });
 export const adminSetCardSchema = z.strictObject({ email: z.string().trim().email().max(254), expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 1), cardId: z.string().trim().min(1).max(64), level: z.number().int().min(0).max(10), count: z.number().int().min(0).max(1_000_000) });
+export const adminSetPackSchema = z.strictObject({ email: z.string().trim().email().max(254), expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 1), packId: z.string().trim().regex(/^[a-z][a-z0-9-]{1,40}$/), count: z.number().int().min(0).max(1_000_000) });
 const noticeId = z.string().regex(/^[a-f\d]{24}$/i, 'Mã thông báo không hợp lệ.');
 export const adminNoticeParams = z.object({ id: noticeId });
 export const adminNoticeQuery = z.object({ before: noticeId.optional() });
@@ -66,6 +67,7 @@ export const adminController = {
   async getCardUser(req: Request, res: Response): Promise<void> { ok(res, await adminCardUserService.get(actor(req), req.query.email as string)); },
   async setEmber(req: Request, res: Response): Promise<void> { ok(res, await adminCardUserService.setEmber(actor(req), req.body)); },
   async setCard(req: Request, res: Response): Promise<void> { ok(res, await adminCardUserService.setCard(actor(req), req.body)); },
+  async setPack(req: Request, res: Response): Promise<void> { ok(res, await adminCardUserService.setPack(actor(req), req.body)); },
   async announce(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.createAnnouncement(actor(req), req.body), 201); },
   async deleteNotice(req: Request, res: Response): Promise<void> { ok(res, await emberDuelNoticeService.remove(actor(req), req.params.id)); },
 };

@@ -401,7 +401,9 @@ export function AdminCardUserPage({ request }: { request: AdminRequest }) {
   const [cardId, setCardId] = useState('');
   const [level, setLevel] = useState('0');
   const [count, setCount] = useState('0');
-  const [busy, setBusy] = useState<'load' | 'ember' | 'card' | null>(null);
+  const [packId, setPackId] = useState('');
+  const [packCount, setPackCount] = useState('0');
+  const [busy, setBusy] = useState<'load' | 'ember' | 'card' | 'pack' | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'status'; message: string } | null>(null);
   const capture = usePageLifetime();
 
@@ -421,11 +423,15 @@ export function AdminCardUserPage({ request }: { request: AdminRequest }) {
       setCardId(previous => previous || first);
       const currentCard = user.collection.find(row => row.cardId === (cardId || first));
       setCount(String(userCardCount(currentCard, Number(level))));
+      const firstPack = user.packs[0]?.packId ?? '';
+      setPackId(previous => previous || firstPack);
+      const currentPack = user.packs.find(row => row.packId === (packId || firstPack));
+      setPackCount(String(currentPack?.count ?? 0));
       if (announce) setFeedback({ kind: 'status', message: 'Đã tải lại số dư và bộ sưu tập hiện tại.' });
     } catch (cause) {
       if (current() && !aborted(cause)) setFeedback({ kind: 'error', message: adminErrorMessage(cause) });
     } finally { if (current()) setBusy(null); }
-  }, [capture, cardId, catalog, email, level, request]);
+  }, [capture, cardId, catalog, email, level, packId, request]);
 
   function selectCard(nextId: string) {
     setCardId(nextId);
@@ -437,6 +443,12 @@ export function AdminCardUserPage({ request }: { request: AdminRequest }) {
     setLevel(nextLevel);
     const row = data?.collection.find(item => item.cardId === cardId);
     setCount(String(userCardCount(row, Number(nextLevel))));
+  }
+
+  function selectPack(nextPackId: string) {
+    setPackId(nextPackId);
+    const row = data?.packs.find(item => item.packId === nextPackId);
+    setPackCount(String(row?.count ?? 0));
   }
 
   async function saveEmber(event: FormEvent) {
@@ -465,8 +477,21 @@ export function AdminCardUserPage({ request }: { request: AdminRequest }) {
     finally { if (current()) setBusy(null); }
   }
 
+  async function savePack(event: FormEvent) {
+    event.preventDefault();
+    if (!data || busy || !packId) return;
+    const value = Number(packCount);
+    if (!Number.isSafeInteger(value) || value < 0 || value > 1_000_000) { setFeedback({ kind: 'error', message: 'Số lượng pack phải là số nguyên từ 0 đến 1.000.000.' }); return; }
+    const current = capture(); setBusy('pack'); setFeedback(null);
+    try {
+      const next = await request<AdminCardUserResult>('/cards/users/pack', { email: data.user.email, expectedRevision: data.revision, packId, count: value });
+      if (current()) { setData(next); setPackCount(String(next.packs.find(row => row.packId === packId)?.count ?? value)); setFeedback({ kind: 'status', message: `Đã đặt ${value.toLocaleString('vi-VN')} pack.` }); }
+    } catch (cause) { if (current() && !aborted(cause)) setFeedback({ kind: 'error', message: cause instanceof AdminApiError && cause.status === 409 ? 'Dữ liệu đã thay đổi. Hãy tải lại trước khi sửa tiếp.' : adminErrorMessage(cause) }); }
+    finally { if (current()) setBusy(null); }
+  }
+
   return <section className="admin-user-tools stack" aria-labelledby="admin-user-tools-heading">
-    <div><h2 id="admin-user-tools-heading">Quản lý Ember và thẻ người dùng</h2><p className="text-muted">Tìm theo email để xem số dư và bộ sưu tập. Mọi thay đổi đều ghi audit và yêu cầu revision hiện tại.</p></div>
+    <div><h2 id="admin-user-tools-heading">Quản lý Ember, pack và thẻ</h2><p className="text-muted">Tìm theo email để xem số dư, kho pack và bộ sưu tập. Mọi thay đổi đều ghi audit và yêu cầu revision hiện tại.</p></div>
     <form className="card admin-card admin-user-tools__search" onSubmit={event => { event.preventDefault(); void load(); }}>
       <label className="field"><span className="field__label">Email người dùng</span><input className="input" type="email" required value={email} disabled={busy !== null} onChange={event => setEmail(event.target.value)} placeholder="user@example.com" /></label>
       <button className="btn btn-primary" disabled={busy !== null}>{busy === 'load' ? 'Đang tải…' : 'Xem tài khoản'}</button>
@@ -480,6 +505,11 @@ export function AdminCardUserPage({ request }: { request: AdminRequest }) {
         <form className="admin-user-tools__card-form" onSubmit={saveCard}><label className="field"><span className="field__label">Thẻ</span><select className="input" value={cardId} disabled={busy !== null || !catalog} onChange={event => selectCard(event.target.value)}>{catalog?.cards.filter(card => !card.token).map(card => <option value={card.id} key={card.id}>{card.name} · {card.id}</option>)}</select></label><label className="field"><span className="field__label">Cấp</span><select className="input" value={level} disabled={busy !== null} onChange={event => selectLevel(event.target.value)}>{Array.from({ length: 11 }, (_, index) => <option value={index} key={index}>+{index}</option>)}</select></label><label className="field"><span className="field__label">Số bản mới</span><input className="input" type="number" min="0" max="1000000" step="1" required value={count} disabled={busy !== null} onChange={event => setCount(event.target.value)} /></label><button className="btn btn-primary" disabled={busy !== null || !cardId}>{busy === 'card' ? 'Đang lưu…' : 'Lưu số thẻ'}</button></form>
         <p className="text-sm text-muted">Đang sở hữu: {userCardCount(data.collection.find(row => row.cardId === cardId), Number(level)).toLocaleString('vi-VN')} bản ở cấp +{level}.</p>
       </section>
+      <section className="card admin-card stack"><div><h3>Điều chỉnh số lượng pack</h3><p className="text-muted">Đặt số pack chưa mở trong kho của người dùng. Giá trị mới thay thế số lượng hiện tại.</p></div>
+        <form className="admin-user-tools__pack-form" onSubmit={savePack}><label className="field"><span className="field__label">Loại pack</span><select className="input" value={packId} disabled={busy !== null || data.packs.length === 0} onChange={event => selectPack(event.target.value)}>{data.packs.map(pack => <option value={pack.packId} key={pack.packId}>{pack.name} · {pack.packId}</option>)}</select></label><label className="field"><span className="field__label">Số pack mới</span><input className="input" type="number" min="0" max="1000000" step="1" required value={packCount} disabled={busy !== null || data.packs.length === 0} onChange={event => setPackCount(event.target.value)} /></label><button className="btn btn-primary" disabled={busy !== null || !packId}>{busy === 'pack' ? 'Đang lưu…' : 'Lưu số pack'}</button></form>
+        <p className="text-sm text-muted">Đang sở hữu: {(data.packs.find(row => row.packId === packId)?.count ?? 0).toLocaleString('vi-VN')} pack.</p>
+      </section>
+      <section className="card admin-card stack"><h3>Kho pack hiện tại</h3>{data.packs.length === 0 ? <p className="text-muted">Chưa có pack nào.</p> : <div className="admin-user-tools__packs">{data.packs.map(pack => <div key={pack.packId}><strong>{pack.name}</strong><span>{pack.packId} · {pack.count.toLocaleString('vi-VN')} pack</span></div>)}</div>}</section>
       <section className="card admin-card stack"><h3>Bộ sưu tập hiện tại</h3>{data.collection.length === 0 ? <p className="text-muted">Chưa có thẻ nào.</p> : <div className="admin-user-tools__collection">{data.collection.map(row => <div key={row.cardId}><strong>{row.name}</strong><span>{row.cardId} · {row.copies.toLocaleString('vi-VN')} bản</span><small>{row.byLevel.map((value, index) => value > 0 ? `+${index}: ${value.toLocaleString('vi-VN')}` : null).filter(Boolean).join(' · ')}</small></div>)}</div>}</section>
     </>}
   </section>;

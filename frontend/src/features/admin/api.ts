@@ -55,12 +55,14 @@ export interface AdminNotice {
 }
 export interface AdminNoticeList { packs: { id: string; name: string }[]; notices: AdminNotice[]; nextCursor: string | null }
 export interface AdminCardUserCollectionRow { cardId: string; name: string; copies: number; byLevel: number[] }
+export interface AdminCardUserPackRow { packId: string; name: string; count: number }
 export interface AdminCardUserResult {
   user: { email: string; displayName: string };
   revision: number;
   ember: number;
   onboarded: boolean;
   collection: AdminCardUserCollectionRow[];
+  packs: AdminCardUserPackRow[];
 }
 
 export class AdminApiError extends Error {
