@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 
-export const AVIATOR_ALGORITHM = 'hmac-sha256-v1';
+export const AVIATOR_ALGORITHM = 'hmac-sha256-v2';
 export const GROWTH_RATE = 0.12;
 
 export function newServerSeed(): string {
@@ -17,7 +17,10 @@ export function deriveCrashCents(serverSeed: string, roundId: string, nonce: num
   const value = digest.readBigUInt64BE(0) >> 12n;
   const unit = Number(value) / 2 ** 52;
   const edge = houseEdgeBps / 10_000;
-  const raw = Math.floor((10_000 * (1 - edge)) / Math.max(Number.EPSILON, 1 - unit));
+  // `crashCents` is hundredths of a multiplier. A 1.00x floor is therefore
+  // 100 cents. The previous 10_000 factor made every round crash at 99x or
+  // higher, which let players cash out at effectively risk-free high odds.
+  const raw = Math.floor((100 * (1 - edge)) / Math.max(Number.EPSILON, 1 - unit));
   return Math.max(100, Math.min(maxMultiplierCents, raw));
 }
 

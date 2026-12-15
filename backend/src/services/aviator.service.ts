@@ -102,14 +102,15 @@ async function finishDecision(bet: AviatorBetDoc): Promise<AviatorBetDoc> {
   if (!decision || (bet.status !== 'pending' && bet.status !== 'open')) return bet;
   // The ticket is the durable debit marker. If a process died after crediting but
   // before finalizing the bet, the missing ticket prevents a second credit.
-  await CardGamePlayer.updateOne({ _id: bet.userId, 'aviatorTickets.betId': String(bet._id) }, {
+  const balanceUpdate = await CardGamePlayer.updateOne({ _id: bet.userId, 'aviatorTickets.betId': String(bet._id) }, {
     $pull: { aviatorTickets: { betId: String(bet._id) } },
     $inc: { ember: decision.credit, revision: 1 },
   }).exec();
   const final = await AviatorBet.findOneAndUpdate({ _id: bet._id, status: bet.status }, {
     $set: { status: decision.status, cashoutMultiplierCents: decision.multiplierCents || null, payout: decision.credit, settledAt: decision.at },
+    $unset: { activeKey: 1 },
   }, { new: true }).exec();
-  if (final && decision.credit > 0) {
+  if (final && decision.credit > 0 && balanceUpdate.modifiedCount === 1) {
     await cardGameRepository.log(bet.userId, 'ember', `aviator:${decision.status}:${bet._id}`, {
       source: 'aviator', action: decision.status === 'cashed_out' ? 'payout' : 'refund', betId: String(bet._id), amount: decision.credit,
     });
@@ -172,6 +173,26 @@ async function settleRound(round: AviatorRoundDoc): Promise<void> {
   for (const bet of pending) await cancelPending(bet);
 }
 
+/** Refund bets attached to a round created by an older algorithm. */
+async function refundLegacyBets(round: AviatorRoundDoc): Promise<void> {
+  const bets = await AviatorBet.find({ roundId: String(round._id), status: { $in: ['pending', 'open'] } }).exec();
+  for (const bet of bets) {
+    const player = await playerState(bet.userId);
+    await recordDecision(bet, 'cancelled', hasTicket(player, bet) ? bet.amount : 0, 0);
+  }
+}
+
+/** Retire a round created by an older algorithm before it can accept or settle more bets. */
+async function retireLegacyRound(round: AviatorRoundDoc, now: Date): Promise<void> {
+  const retired = await AviatorRound.findOneAndUpdate(
+    { _id: round._id, activeKey: 'active' },
+    { $set: { phase: 'crashed', settledAt: now }, $unset: { activeKey: 1 } },
+    { new: true },
+  ).select('+serverSeed').exec();
+  if (!retired) return;
+  await refundLegacyBets(retired);
+}
+
 async function autoCashout(round: AviatorRoundDoc, now: Date): Promise<void> {
   const currentCents = multiplierAt(now, round.startAt, round.crashCents);
   const bets = await AviatorBet.find({ roundId: String(round._id), status: 'open', autoCashoutCents: { $ne: null, $lte: currentCents } }).exec();
@@ -195,10 +216,17 @@ async function advanceRound(round: AviatorRoundDoc, now: Date): Promise<AviatorR
 
 async function ensureRound(now: Date): Promise<AviatorRoundDoc> {
   let active = await AviatorRound.findOne({ activeKey: 'active' }).select('+serverSeed').exec();
-  if (active) return advanceRound(active, now);
+  if (active) {
+    if (active.algorithm !== AVIATOR_ALGORITHM) {
+      await retireLegacyRound(active, now);
+    } else {
+      return advanceRound(active, now);
+    }
+  }
   const latest = await AviatorRound.findOne({ phase: 'crashed' }).sort({ settledAt: -1 }).select('+serverSeed').exec();
   if (latest?.settledAt && now.getTime() < latest.settledAt.getTime() + env.aviator.cooldownMs) {
-    await settleRound(latest);
+    if (latest.algorithm !== AVIATOR_ALGORITHM) await refundLegacyBets(latest);
+    else await settleRound(latest);
     return latest;
   }
   const created = await createRound(now);
@@ -257,11 +285,17 @@ export const aviatorService = {
       ensureOnboarded(await playerState(userId));
       const round = await ensureRound(new Date());
       if (String(round._id) !== roundId || round.phase !== 'waiting' || round.activeKey !== 'active') throw locked();
+      const outstanding = await AviatorBet.exists({ userId, roundId, status: { $in: ['pending', 'open'] } });
+      if (outstanding) throw Errors.conflict('Mỗi vòng chỉ nhận một cược đang mở cho mỗi người chơi.');
       try {
-        bet = await AviatorBet.create({ operationId: op.operationId, fingerprint, expectedRevision: op.expectedRevision, userId, roundId, amount, autoCashoutCents, status: 'pending', payout: 0 });
+        bet = await AviatorBet.create({ operationId: op.operationId, fingerprint, expectedRevision: op.expectedRevision, userId, roundId, activeKey: `${userId}:${roundId}`, amount, autoCashoutCents, status: 'pending', payout: 0 });
       } catch (error) {
         if ((error as { code?: number }).code !== 11000) throw error;
         bet = await AviatorBet.findOne({ operationId: op.operationId }).exec();
+        if (!bet) {
+          const activeBet = await AviatorBet.findOne({ userId, roundId, status: { $in: ['pending', 'open'] } }).exec();
+          if (activeBet) throw Errors.conflict('Mỗi vòng chỉ nhận một cược đang mở cho mỗi người chơi.');
+        }
         if (!bet) throw error;
       }
     }

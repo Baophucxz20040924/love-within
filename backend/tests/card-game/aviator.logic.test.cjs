@@ -33,6 +33,8 @@ test('Aviator crash point is deterministic and committed before reveal', () => {
   assert.equal(first, repeat);
   assert.notEqual(first, otherRound);
   assert(first >= 100 && first <= 1_000_000);
+  const lowRoll = logic.deriveCrashCents('0'.repeat(64), 'round-low', 0, 100, 1_000_000);
+  assert(lowRoll >= 100 && lowRoll < 1_000, `low roll should stay in a normal range, got ${lowRoll}`);
 });
 
 test('Aviator multiplier grows from 1.00x and never crosses the crash point', () => {

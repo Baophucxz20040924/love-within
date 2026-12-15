@@ -17,6 +17,7 @@ export interface AviatorBetDoc extends Document {
   expectedRevision: number;
   userId: Types.ObjectId;
   roundId: string;
+  activeKey?: string;
   amount: number;
   autoCashoutCents: number | null;
   status: AviatorBetStatus;
@@ -40,6 +41,7 @@ const schema = new Schema<AviatorBetDoc>({
   expectedRevision: { type: Number, required: true, min: 0 },
   userId: { type: Schema.Types.ObjectId, required: true, index: true },
   roundId: { type: String, required: true, index: true },
+  activeKey: { type: String, unique: true, sparse: true },
   amount: { type: Number, required: true, min: 1 },
   autoCashoutCents: { type: Number, default: null, min: 101 },
   status: { type: String, enum: ['pending', 'open', 'cashed_out', 'lost', 'cancelled'], required: true, index: true },
