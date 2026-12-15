@@ -91,7 +91,8 @@ async function createRound(now: Date): Promise<AviatorRoundDoc> {
     }) as unknown as AviatorRoundDoc;
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
-    const active = await AviatorRound.findOne({ activeKey: 'active' }).select('+serverSeed').exec();
+    const active = await AviatorRound.findOne({ activeKey: 'active' })
+      .sort({ createdAt: 1, _id: 1 }).select('+serverSeed').exec();
     if (active) return active;
     throw error;
   }
@@ -215,7 +216,11 @@ async function advanceRound(round: AviatorRoundDoc, now: Date): Promise<AviatorR
 }
 
 async function ensureRound(now: Date): Promise<AviatorRoundDoc> {
-  let active = await AviatorRound.findOne({ activeKey: 'active' }).select('+serverSeed').exec();
+  // `activeKey` is a sparse unique index in normal operation. The sort keeps
+  // recovery deterministic if an index was added after older duplicate rows
+  // were written or if a replica briefly exposes more than one candidate.
+  let active = await AviatorRound.findOne({ activeKey: 'active' })
+    .sort({ createdAt: 1, _id: 1 }).select('+serverSeed').exec();
   if (active) {
     if (active.algorithm !== AVIATOR_ALGORITHM) {
       await retireLegacyRound(active, now);
@@ -223,7 +228,8 @@ async function ensureRound(now: Date): Promise<AviatorRoundDoc> {
       return advanceRound(active, now);
     }
   }
-  const latest = await AviatorRound.findOne({ phase: 'crashed' }).sort({ settledAt: -1 }).select('+serverSeed').exec();
+  const latest = await AviatorRound.findOne({ phase: 'crashed' })
+    .sort({ settledAt: -1, _id: -1 }).select('+serverSeed').exec();
   if (latest?.settledAt && now.getTime() < latest.settledAt.getTime() + env.aviator.cooldownMs) {
     if (latest.algorithm !== AVIATOR_ALGORITHM) await refundLegacyBets(latest);
     else await settleRound(latest);
