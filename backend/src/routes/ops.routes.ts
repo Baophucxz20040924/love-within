@@ -5,6 +5,7 @@ import { validate } from '../middleware/validate.js';
 import { apiNoStore, requireOpsKey } from '../middleware/security.js';
 import { opsKeyLimiter } from '../middleware/rateLimit.js';
 import { addEmber, resetPlayer } from '../services/opsCardGame.service.js';
+import { slotService } from '../services/slot.service.js';
 import { ok } from '../utils/response.js';
 
 /**
@@ -28,4 +29,9 @@ opsRouter.post('/add-ember', validate({ body: addEmberSchema }), asyncHandler(as
 opsRouter.post('/reset-player', validate({ body: resetPlayerSchema }), asyncHandler(async (req, res) => {
   const { email: target } = req.body as z.infer<typeof resetPlayerSchema>;
   ok(res, await resetPlayer(target));
+}));
+
+/** GET /api/ops/slot/stats?days=14 — Ember Slot daily wagered, paid and realised RTP (plan/EMBER_SLOT.md §5.1). */
+opsRouter.get('/slot/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
+  ok(res, await slotService.dailyStats(Number(req.query.days)));
 }));

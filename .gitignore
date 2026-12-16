@@ -39,6 +39,9 @@ coverage/
 backend/scripts/*
 !backend/scripts/bootstrap-admin.ts
 !backend/scripts/measure-daily-activities.cjs
+# Ember Slot math tooling: the simulator reproduces the published RTP and the strips generator the frozen reels.
+!backend/scripts/slot-sim.ts
+!backend/scripts/slot-strips.ts
 backend/README.md
 frontend/README.md
 

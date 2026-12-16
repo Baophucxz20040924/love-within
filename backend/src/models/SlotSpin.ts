@@ -1,0 +1,56 @@
+import { Schema, model, type Document, type Types } from 'mongoose';
+
+export type SlotSpinStatus = 'pending' | 'settled' | 'void';
+
+/**
+ * One Ember Slot spin. Created `pending` with its full script before the single atomic Ember write, then
+ * `settled` once the player's balance, revision and seed nonce moved together, or `void` when that write lost
+ * (stale revision, not enough Ember, nonce taken). Kept 90 days; CardGameLog is the long-term Ember trail.
+ */
+export interface SlotSpinDoc extends Document {
+  _id: Types.ObjectId;
+  userId: Types.ObjectId;
+  operationId: string;
+  fingerprint: string;
+  expectedRevision: number;
+  seedId: Types.ObjectId;
+  nonce: number;
+  bet: number;
+  payout: number;
+  maxMultiplier: number;
+  freeSpins: number;
+  capped: boolean;
+  mathVersion: string;
+  mathHash: string;
+  /** SlotSpinResult from services/slot/engine.ts, stored as-is. */
+  script: unknown;
+  status: SlotSpinStatus;
+  createdAt: Date;
+  settledAt: Date | null;
+}
+
+const schema = new Schema<SlotSpinDoc>({
+  userId: { type: Schema.Types.ObjectId, required: true, index: true },
+  operationId: { type: String, required: true, unique: true },
+  fingerprint: { type: String, required: true },
+  expectedRevision: { type: Number, required: true, min: 0 },
+  seedId: { type: Schema.Types.ObjectId, required: true },
+  nonce: { type: Number, required: true, min: 0 },
+  bet: { type: Number, required: true, min: 1 },
+  payout: { type: Number, required: true, min: 0 },
+  maxMultiplier: { type: Number, required: true, min: 0 },
+  freeSpins: { type: Number, required: true, min: 0 },
+  capped: { type: Boolean, required: true, default: false },
+  mathVersion: { type: String, required: true },
+  mathHash: { type: String, required: true },
+  script: { type: Schema.Types.Mixed, required: true },
+  status: { type: String, enum: ['pending', 'settled', 'void'], required: true, index: true },
+  settledAt: { type: Date, default: null },
+}, { timestamps: { createdAt: true, updatedAt: false }, versionKey: false, minimize: false });
+
+/** One nonce per seed: two concurrent spins can never both claim the same random stream. Void spins free their nonce. */
+schema.index({ seedId: 1, nonce: 1 }, { unique: true, partialFilterExpression: { status: { $in: ['pending', 'settled'] } } });
+schema.index({ userId: 1, createdAt: -1 });
+schema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 3600 });
+
+export const SlotSpin = model<SlotSpinDoc>('SlotSpin', schema);

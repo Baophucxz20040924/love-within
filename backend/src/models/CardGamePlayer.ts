@@ -38,6 +38,12 @@ export interface AviatorTicket {
   autoCashoutCents: number | null;
   acceptedAt: Date;
 }
+/**
+ * Ember Slot seed pointer. `nonce` moves in the same write as the Ember balance, so it is the durable proof that a
+ * spin was applied. Every write to this field also bumps `revision`, which keeps the whole-document CAS of the card
+ * service from overwriting it with a stale copy.
+ */
+export interface SlotPointer { seedId: string; nonce: number }
 /** One bounded document per friends member. All writes go through the revision fence (CAS). No couple wallet link. */
 export interface CardPlayer {
   _id: Types.ObjectId;
@@ -63,6 +69,8 @@ export interface CardPlayer {
   sportsTickets?: SportsTicket[];
   /** Funded Aviator wagers stay here until cashout, crash settlement or refund. */
   aviatorTickets?: AviatorTicket[];
+  /** Ember Slot: active seed and next nonce. Absent until the player opens the slot. */
+  slot?: SlotPointer;
 }
 
 const schema = new Schema<CardPlayer>({
@@ -92,6 +100,7 @@ const schema = new Schema<CardPlayer>({
     betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
     roundId: { type: String, required: true }, amount: { type: Number, required: true }, autoCashoutCents: { type: Number, default: null }, acceptedAt: { type: Date, required: true },
   }, { _id: false })], default: undefined },
+  slot: { type: new Schema<SlotPointer>({ seedId: { type: String, required: true }, nonce: { type: Number, required: true, min: 0 } }, { _id: false }), default: undefined },
 }, { versionKey: false, minimize: false });
 schema.index({ ruleVersion: 1, 'stats.wins': -1, _id: 1 });
 export const CardGamePlayer = model<CardPlayer>('CardGamePlayer', schema);

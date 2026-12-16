@@ -55,6 +55,11 @@ export function CardsHubPage() {
               <strong>Ember Aviator</strong>
               <span className="cards-tile__desc">Cash out trước khi máy bay rơi</span>
             </Link>
+            <Link to="/friends/cards/slot" className="cards-tile cards-tile--slot">
+              <span className="cards-tile__icon" aria-hidden="true">🎰</span>
+              <strong>Ember Slot</strong>
+              <span className="cards-tile__desc">Rơi tầng, hệ số gấp đôi tới ×1024</span>
+            </Link>
             <Link to="/friends/cards/collection" className="cards-tile">
               <span className="cards-tile__icon" aria-hidden="true">🗂️</span>
               <strong>Bộ sưu tập</strong>

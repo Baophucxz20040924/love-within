@@ -36,6 +36,18 @@ function asBool(value: string, name: string): boolean {
   throw new Error(`Environment variable ${name} must be true or false`);
 }
 
+/** Comma-separated increasing integers, each within bounds and a multiple of `step`. */
+function asIntList(value: string, name: string, min: number, max: number, step = 1): readonly number[] {
+  const items = value.split(',').map(part => part.trim()).filter(Boolean);
+  if (items.length === 0 || items.length > 12) throw new Error(`Environment variable ${name} must list 1 to 12 integers`);
+  const numbers = items.map(item => asInt(item, name, min, max));
+  for (let i = 0; i < numbers.length; i++) {
+    if (numbers[i] % step !== 0) throw new Error(`Environment variable ${name}: ${numbers[i]} is not a multiple of ${step}`);
+    if (i > 0 && numbers[i] <= numbers[i - 1]) throw new Error(`Environment variable ${name} must be strictly increasing`);
+  }
+  return numbers;
+}
+
 export const env = {
   nodeEnv: asEnum(optional('NODE_ENV', 'development'), 'NODE_ENV', ['development', 'test', 'production']),
   port: asInt(optional('PORT', '4000'), 'PORT', 1, 65535),
@@ -136,6 +148,17 @@ export const env = {
     maxBet: asInt(optional('AVIATOR_MAX_BET', '100000'), 'AVIATOR_MAX_BET', 1, 1_000_000),
     maxPayout: asInt(optional('AVIATOR_MAX_PAYOUT', '10000000'), 'AVIATOR_MAX_PAYOUT', 1, 2_147_483_647),
     maxMultiplierCents: asInt(optional('AVIATOR_MAX_MULTIPLIER_CENTS', '10000000'), 'AVIATOR_MAX_MULTIPLIER_CENTS', 100, 2_147_483_647),
+  },
+
+  /**
+   * Ember Slot (plan/EMBER_SLOT.md). Bet levels are multiples of 10 so every payout of the 0.1x paytable is an
+   * integer. `maxPayout` is a hard stop on one spin's credit on top of the math's own 5 000x cap.
+   */
+  slot: {
+    enabled: asBool(optional('SLOT_ENABLED', 'true'), 'SLOT_ENABLED'),
+    betLevels: asIntList(optional('SLOT_BET_LEVELS', '10,20,50,100,200'), 'SLOT_BET_LEVELS', 10, 1_000_000, 10),
+    maxPayout: asInt(optional('SLOT_MAX_PAYOUT', '1000000'), 'SLOT_MAX_PAYOUT', 1, 2_147_483_647),
+    maxWinMultiplier: asInt(optional('SLOT_MAX_WIN_MULTIPLIER', '5000'), 'SLOT_MAX_WIN_MULTIPLIER', 1, 100_000),
   },
 } as const;
 
