@@ -244,11 +244,109 @@ button.avx-pill:hover { filter: brightness(1.25); }
   animation: avx-spin .9s linear infinite;
 }
 
+/* ---- crowd: parachute jumps and flags for everyone who cashed out */
+.avx-jumps { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.avx-jump {
+  --flag: #ff8a3d;
+  --flag-ink: #2a1300;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  will-change: transform;
+}
+.avx-jump--me { --flag: #ffc24a; }
+.avx-jump--anon { --flag: #56627f; --flag-ink: #e6ecfa; }
+.avx-jump__dot {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--flag);
+  box-shadow: 0 0 0 3px rgba(4, 8, 18, .55), 0 0 10px var(--flag);
+}
+.avx-jump__flag { --lane: 0; position: absolute; bottom: 0; left: 0; transform-origin: 0 100%; animation: avx-flag-in .38s cubic-bezier(.2, 1.4, .4, 1) both; }
+.avx-jump__pole {
+  position: absolute;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  height: calc(30px + var(--lane) * 22px);
+  border-radius: 2px;
+  background: linear-gradient(180deg, #f4f7ff, rgba(244, 247, 255, .3));
+}
+.avx-jump__cloth {
+  position: absolute;
+  bottom: calc(10px + var(--lane) * 22px);
+  left: 1px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  max-width: 156px;
+  padding: 0 8px 0 3px;
+  border-radius: 0 10px 10px 0;
+  background: var(--flag);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+  color: var(--flag-ink);
+  font-size: .68rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.avx-jump--anon .avx-jump__cloth { padding-left: 7px; }
+.avx-jump__cloth b { font-variant-numeric: tabular-nums; }
+.avx-jump__avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .22);
+  color: #fff;
+  font-size: .56rem;
+}
+.avx-jump__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avx-jump__name { min-width: 0; max-width: 84px; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+/* No room above the curve: the pole hangs down and the label sits under the curve. */
+.avx-jump__flag.is-below .avx-jump__pole { top: 0; bottom: auto; background: linear-gradient(0deg, #f4f7ff, rgba(244, 247, 255, .3)); }
+.avx-jump__flag.is-below .avx-jump__cloth { top: calc(10px + var(--lane) * 22px); bottom: auto; }
+.avx-jump__flag.is-tucked .avx-jump__pole,
+.avx-jump__flag.is-tucked .avx-jump__cloth { display: none; }
+.avx-jump__chute { position: absolute; top: -48px; left: -15px; width: 30px; height: 41px; opacity: 0; will-change: transform, opacity; }
+.avx-chute { display: block; overflow: visible; transform-origin: 50% 22%; animation: avx-sway 1.5s ease-in-out infinite alternate; }
+.avx-chute__canopy { fill: var(--flag); }
+.avx-chute__panels { stroke: rgba(255, 255, 255, .55); }
+.avx-chute__lines { stroke: rgba(230, 236, 250, .85); }
+.avx-chute__body { fill: #f4f7ff; }
+
+.avx-stage__crowd {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--avx-line);
+  border-radius: 999px;
+  background: rgba(7, 11, 22, .72);
+  color: #c8d3ee;
+  font-size: .72rem;
+  font-weight: 700;
+}
+
 .avx-stage__offline {
   position: absolute;
   top: 12px;
   right: 12px;
-  z-index: 4;
+  z-index: 5;
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(255, 77, 94, .18);
@@ -259,9 +357,9 @@ button.avx-pill:hover { filter: brightness(1.25); }
 
 .avx-win {
   position: absolute;
-  top: 14px;
+  top: 44px;
   left: 50%;
-  z-index: 4;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -524,6 +622,28 @@ button.avx-pill:hover { filter: brightness(1.25); }
 .avx-table__row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .avx-table__row > span:last-child { text-align: right; }
 .avx-table--rounds .avx-table__row { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; }
+.avx-table--crowd .avx-table__row { grid-template-columns: minmax(0, 1fr) auto; }
+.avx-table__row.is-me { border-color: rgba(255, 194, 74, .4); background: rgba(80, 58, 16, .35); }
+.avx-table__row.is-anon { color: var(--avx-muted); }
+.avx-person { display: flex; align-items: center; gap: 8px; }
+.avx-person__avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #ff9a3c, #d4521a);
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 800;
+}
+.is-anon .avx-person__avatar { background: #2a3550; color: var(--avx-muted); }
+.is-me .avx-person__avatar { background: linear-gradient(160deg, #ffd36b, #ff9a1f); color: #2a1300; }
+.avx-person__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avx-person__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.avx-side__note { margin: 0; color: var(--avx-muted); font-size: .7rem; line-height: 1.5; }
 .avx-table__row small { display: block; color: var(--avx-muted); font-size: .66rem; }
 .avx-table__row--head { min-height: 0; padding-block: 2px; background: none; color: var(--avx-muted); font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .avx-table__row.is-win { border-color: rgba(47, 210, 122, .28); background: rgba(24, 90, 56, .28); }
@@ -636,6 +756,8 @@ button.avx-pill:hover { filter: brightness(1.25); }
 @keyframes avx-glow { to { box-shadow: 0 10px 38px rgba(255, 138, 31, .65), inset 0 1px rgba(255, 255, 255, .45); } }
 @keyframes avx-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
 @keyframes avx-pop { from { opacity: 0; transform: translateX(var(--avx-pop-x, 0)) scale(.9); } }
+@keyframes avx-flag-in { from { transform: scale(0); } }
+@keyframes avx-sway { from { transform: rotate(-10deg); } to { transform: rotate(10deg); } }
 .avx-win { --avx-pop-x: -50%; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -645,6 +767,8 @@ button.avx-pill:hover { filter: brightness(1.25); }
   .avx-main--cashout,
   .avx-stage__crash .avx-stage__multiplier,
   .avx-win,
+  .avx-jump__flag,
+  .avx-chute,
   .avx-dialog[open] { animation: none; }
   .avx-stage__spinner { animation-duration: 2.4s; }
   .avx-main { transition: none; }

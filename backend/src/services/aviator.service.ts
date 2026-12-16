@@ -5,8 +5,10 @@ import { CardGamePlayer, type AviatorTicket, type CardPlayer } from '../models/C
 import { AviatorBet, type AviatorBetDecisionStatus, type AviatorBetDoc } from '../models/AviatorBet.js';
 import { AviatorRound, type AviatorRoundDoc, type AviatorRoundPhase } from '../models/AviatorRound.js';
 import { cardGameRepository } from '../repositories/cardGame.repository.js';
+import { friendshipRepository, pairKeyOf } from '../repositories/friendship.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { AVIATOR_ALGORITHM, commitServerSeed, crashDurationMs, deriveCrashCents, multiplierAt, newServerSeed, payoutFor } from './aviator/logic.js';
+import { profileOf, profileService, type PublicProfile } from './profile.service.js';
 
 export interface AviatorOperation {
   operationId: string;
@@ -38,11 +40,36 @@ interface BetView {
   settledAt: string | null;
 }
 
-const disabled = () => new AppError(503, 'AVIATOR_DISABLED', 'Ember Aviator đang tạm dừng.');
+/**
+ * Someone who cashed out in the shared round. Like the Ember Duel leaderboard, a name and photo are
+ * shown only for the viewer and accepted, unblocked friends; everyone else stays anonymous
+ * (player: null). Stakes and payouts are never shared.
+ */
+interface CashoutView {
+  id: string;
+  multiplier: number;
+  at: string;
+  me: boolean;
+  player: PublicProfile | null;
+}
+
+interface CrowdView {
+  /** Bets in the round that were not cancelled, from every player. */
+  players: number;
+  cashouts: CashoutView[];
+}
+
+interface CrowdRow { betId: string; userId: Types.ObjectId; cents: number; at: Date }
+
+const disabled =() => new AppError(503, 'AVIATOR_DISABLED', 'Ember Aviator đang tạm dừng.');
 const locked = () => new AppError(409, 'AVIATOR_BET_LOCKED', 'Vòng này đã đóng cược.');
 const crashed = () => new AppError(409, 'AVIATOR_CRASHED', 'Máy bay đã rơi trước khi cash out.');
 const notStarted = () => new AppError(409, 'AVIATOR_NOT_STARTED', 'Máy bay chưa cất cánh.');
 const PENDING_DEBIT_TIMEOUT_MS = 60_000;
+/** Every player polls the state about once a second; share the round's raw crowd for a moment. */
+const CROWD_CACHE_MS = 400;
+const MAX_CROWD_CASHOUTS = 60;
+let crowdCache: { roundId: string; at: number; players: number; rows: CrowdRow[] } | null = null;
 
 function assertEnabled(): void {
   if (!env.aviator.enabled) throw disabled();
@@ -260,6 +287,47 @@ async function recoverUserBets(userId: Types.ObjectId, now: Date): Promise<void>
   }
 }
 
+/** Cash outs and player count of a round, shared by every viewer for CROWD_CACHE_MS. */
+async function roundCrowd(roundId: string): Promise<{ players: number; rows: CrowdRow[] }> {
+  const now = Date.now();
+  if (crowdCache?.roundId === roundId && now - crowdCache.at < CROWD_CACHE_MS) return crowdCache;
+  const [cashed, players] = await Promise.all([
+    AviatorBet.find({ roundId, status: 'cashed_out' }).sort({ settledAt: -1, _id: -1 }).limit(MAX_CROWD_CASHOUTS)
+      .select('_id userId cashoutMultiplierCents settledAt')
+      .lean<Pick<AviatorBetDoc, '_id' | 'userId' | 'cashoutMultiplierCents' | 'settledAt'>[]>().exec(),
+    AviatorBet.countDocuments({ roundId, status: { $ne: 'cancelled' } }).exec(),
+  ]);
+  const rows = cashed.reverse().map(bet => ({ betId: String(bet._id), userId: bet.userId, cents: bet.cashoutMultiplierCents ?? 100, at: bet.settledAt ?? new Date(now) }));
+  crowdCache = { roundId, at: now, players, rows };
+  return crowdCache;
+}
+
+/** The round's crowd as one viewer may see it: names only for themselves and their friends. */
+async function crowdView(viewer: Types.ObjectId, roundId: string, ownBets: AviatorBetDoc[]): Promise<CrowdView> {
+  const crowd = await roundCrowd(roundId);
+  const viewerId = String(viewer);
+  const rows = [...crowd.rows];
+  // The viewer's own cash out may be newer than the shared snapshot.
+  for (const bet of ownBets) {
+    if (bet.status === 'cashed_out' && !rows.some(row => row.betId === String(bet._id))) {
+      rows.push({ betId: String(bet._id), userId: bet.userId, cents: bet.cashoutMultiplierCents ?? 100, at: bet.settledAt ?? new Date() });
+    }
+  }
+  rows.sort((a, b) => a.at.getTime() - b.at.getTime());
+  const others = [...new Set(rows.map(row => String(row.userId)).filter(id => id !== viewerId))];
+  const friends = others.length ? await friendshipRepository.acceptedUnblockedPairKeys(others.map(id => [viewer, id] as const)) : new Set<string>();
+  const known = (userId: Types.ObjectId) => String(userId) === viewerId || friends.has(pairKeyOf(viewer, userId));
+  const named = rows.filter(row => known(row.userId)).map(row => row.userId);
+  const profiles = named.length ? await profileService.load(named) : new Map<string, PublicProfile>();
+  return {
+    players: Math.max(crowd.players, ownBets.filter(bet => bet.status !== 'cancelled').length),
+    cashouts: rows.map(row => ({
+      id: row.betId, multiplier: row.cents / 100, at: row.at.toISOString(), me: String(row.userId) === viewerId,
+      player: known(row.userId) ? profileOf(profiles, row.userId) : null,
+    })),
+  };
+}
+
 export const aviatorService = {
   async state(userId: Types.ObjectId, now = new Date()) {
     assertEnabled();
@@ -268,9 +336,9 @@ export const aviatorService = {
     const round = await ensureRound(now);
     await recoverUserBets(userId, now);
     const bets = await AviatorBet.find({ userId, roundId: String(round._id) }).sort({ createdAt: 1 }).exec();
-    const currentPlayer = await playerState(userId);
+    const [currentPlayer, crowd] = await Promise.all([playerState(userId), crowdView(userId, String(round._id), bets)]);
     ensureOnboarded(currentPlayer);
-    return { round: roundView(round, now), bets: bets.map(betView), ember: currentPlayer.ember, revision: currentPlayer.revision };
+    return { round: roundView(round, now), bets: bets.map(betView), crowd, ember: currentPlayer.ember, revision: currentPlayer.revision };
   },
 
   async history(userId: Types.ObjectId, limit = 20) {

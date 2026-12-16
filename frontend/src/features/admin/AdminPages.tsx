@@ -418,14 +418,15 @@ export function AdminCardUserPage({ request }: { request: AdminRequest }) {
         catalog ? Promise.resolve(catalog) : request<CardBalanceResult>('/cards/balance'),
       ]);
       if (!current()) return;
-      setData(user); setCatalog(balances); setEmber(String(user.ember));
+      const userData = { ...user, packs: Array.isArray(user.packs) ? user.packs : [] };
+      setData(userData); setCatalog(balances); setEmber(String(userData.ember));
       const first = balances.cards.find(card => !card.token)?.id ?? '';
       setCardId(previous => previous || first);
-      const currentCard = user.collection.find(row => row.cardId === (cardId || first));
+      const currentCard = userData.collection.find(row => row.cardId === (cardId || first));
       setCount(String(userCardCount(currentCard, Number(level))));
-      const firstPack = user.packs[0]?.packId ?? '';
+      const firstPack = userData.packs[0]?.packId ?? '';
       setPackId(previous => previous || firstPack);
-      const currentPack = user.packs.find(row => row.packId === (packId || firstPack));
+      const currentPack = userData.packs.find(row => row.packId === (packId || firstPack));
       setPackCount(String(currentPack?.count ?? 0));
       if (announce) setFeedback({ kind: 'status', message: 'Đã tải lại số dư và bộ sưu tập hiện tại.' });
     } catch (cause) {

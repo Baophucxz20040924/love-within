@@ -13,7 +13,7 @@ import {
   estimatePayout, flightFrame, formatEmber, formatMultiplier, isActiveBet, multiplierTone, seedMatchesCommit,
   type AviatorSnapshot, type FlightPhase,
 } from './aviatorFlight';
-import type { AviatorBet, AviatorRound, AviatorState } from './aviatorTypes';
+import type { AviatorBet, AviatorCashout, AviatorRound, AviatorState } from './aviatorTypes';
 // The dark Ember Duel shell lives in cards.css; import it so a direct visit or refresh matches the hub.
 import './cards.css';
 import './aviator.css';
@@ -24,7 +24,8 @@ const quickAmounts = [10, 25, 50, 100];
 const MIN_AUTO_CASHOUT = 1.01;
 
 type HistoryRound = AviatorRound & { bets: AviatorBet[] };
-type SideTab = 'mine' | 'rounds';
+type SideTab = 'live' | 'mine' | 'rounds';
+const NO_CASHOUTS: AviatorCashout[] = [];
 interface QueuedBet { amount: number; autoCashout: number | null; afterRoundId: string }
 interface WinFlash { betId: string; multiplier: number; payout: number }
 
@@ -71,7 +72,7 @@ export function AviatorPage() {
   const [busy, setBusy] = useState(false);
   const [queued, setQueued] = useState<QueuedBet | null>(null);
   const [win, setWin] = useState<WinFlash | null>(null);
-  const [sideTab, setSideTab] = useState<SideTab>('mine');
+  const [sideTab, setSideTab] = useState<SideTab>('live');
   const [helpOpen, setHelpOpen] = useState(false);
   const [fairRound, setFairRound] = useState<AviatorRound | null>(null);
   const [stripOpen, setStripOpen] = useState(false);
@@ -221,6 +222,7 @@ export function AviatorPage() {
   });
 
   const rounds = history.data?.rounds ?? [];
+  const cashouts = data?.crowd?.cashouts ?? NO_CASHOUTS;
   const announce = phase === 'waiting' ? 'Đang mở cược cho vòng mới.' : phase === 'running' ? 'Máy bay đã cất cánh.' : phase === 'crashed' && round ? `Máy bay đã rơi tại ${formatMultiplier(round.crashMultiplier ?? round.currentMultiplier)}.` : 'Đang chuẩn bị vòng mới.';
   const headerActions = <>
     <button type="button" className="avx-icon-btn" aria-label="Cách chơi" onClick={() => setHelpOpen(true)}><Icon name="helpCircle" size={20} /></button>
@@ -256,6 +258,7 @@ export function AviatorPage() {
             </button>
           </div>
           <AviatorStage round={round} clockOffset={clockOffset} phase={phase} reducedMotion={reducedMotion}
+            cashouts={cashouts} players={data.crowd?.players ?? 0}
             waitingHint={activeBet ? `Đã đặt ${formatEmber(activeBet.amount)} Ember · chờ cất cánh` : queued ? 'Cược của bạn đang được gửi…' : 'Đặt cược ngay'}>
             {win && <div className="avx-win" role="status">
               <span>Cash out thành công</span>
@@ -286,11 +289,14 @@ export function AviatorPage() {
         <SegmentedControl<SideTab>
           mode="tabs" ariaLabel="Danh sách" value={sideTab} onChange={setSideTab}
           options={[
-            { value: 'mine', label: 'Cược của tôi', id: 'avx-tab-mine', panelId: 'avx-panel-mine' },
-            { value: 'rounds', label: 'Lịch sử vòng', id: 'avx-tab-rounds', panelId: 'avx-panel-rounds' },
+            { value: 'live', label: 'Vòng này', id: 'avx-tab-live', panelId: 'avx-panel-live' },
+            { value: 'mine', label: 'Của tôi', id: 'avx-tab-mine', panelId: 'avx-panel-mine' },
+            { value: 'rounds', label: 'Lịch sử', id: 'avx-tab-rounds', panelId: 'avx-panel-rounds' },
           ]}
         />
-        {sideTab === 'mine'
+        {sideTab === 'live'
+          ? <LiveCrowd id="avx-panel-live" labelledBy="avx-tab-live" phase={phase} players={data.crowd?.players ?? 0} cashouts={cashouts} />
+          : sideTab === 'mine'
           ? <MyBets id="avx-panel-mine" labelledBy="avx-tab-mine" rounds={rounds} current={round} currentBets={data.bets} loading={history.isLoading} />
           : <RoundList id="avx-panel-rounds" labelledBy="avx-tab-rounds" rounds={rounds} loading={history.isLoading} onVerify={setFairRound} />}
       </aside>
@@ -302,6 +308,7 @@ export function AviatorPage() {
         <li><strong>Theo dõi</strong><span>Khi máy bay cất cánh, hệ số tăng dần từ 1.00x. Mọi người chơi cùng một vòng.</span></li>
         <li><strong>Cash out</strong><span>Bấm Cash out trước khi máy bay rơi để nhận số Ember đã cược nhân hệ số. Bật Auto cash out để hệ thống tự chốt tại mốc bạn chọn.</span></li>
       </ol>
+      <p className="avx-dialog__note">Khi ai đó cash out, một người nhảy dù rời máy bay và cắm cờ ghi hệ số ngay tại điểm đó trên đường bay. Bạn bè của bạn trong Dark Within hiện tên, người chơi khác được ẩn danh.</p>
       <p className="avx-dialog__note">Mỗi vòng nhận một cược cho mỗi người chơi. Kết quả do máy chủ quyết định: seed hash được công bố trước vòng, seed được mở sau khi vòng kết thúc để bạn tự kiểm chứng.</p>
       <p className="avx-dialog__note">Ember chỉ là tiền trong Ember Duel, không quy đổi thành tiền thật.</p>
     </Dialog>
@@ -441,6 +448,38 @@ function LivePayout({ amount, round, clockOffset }: { amount: number; round: Avi
     return () => cancelAnimationFrame(raf);
   }, []);
   return <span ref={ref} className="avx-tabular">{formatEmber(amount)}</span>;
+}
+
+/** Who has parachuted out of the shared round so far, highest multiplier first. */
+function LiveCrowd({ id, labelledBy, phase, players, cashouts }: { id: string; labelledBy: string; phase: FlightPhase; players: number; cashouts: AviatorCashout[] }) {
+  const rows = [...cashouts].sort((a, b) => b.multiplier - a.multiplier);
+  const empty = phase === 'waiting' ? 'Vòng mới sắp cất cánh. Ai cash out sẽ nhảy dù và hiện ở đây.'
+    : phase === 'running' ? 'Chưa ai nhảy dù trong vòng này.'
+      : 'Vòng này không ai kịp nhảy dù.';
+  return <div id={id} role="tabpanel" aria-labelledby={labelledBy} className="avx-side__panel">
+    <div className="avx-summary">
+      <div><span>Người chơi</span><strong>{players}</strong></div>
+      <div><span>Đã nhảy dù</span><strong className={cashouts.length ? 'is-win' : undefined}>{cashouts.length}</strong></div>
+      <small>Trong vòng đang diễn ra</small>
+    </div>
+    <div className="avx-table avx-table--crowd" role="table" aria-label="Người chơi đã cash out trong vòng này">
+      <div className="avx-table__row avx-table__row--head" role="row">
+        <span role="columnheader">Người chơi</span><span role="columnheader">Nhảy tại</span>
+      </div>
+      {rows.length === 0 && <p className="avx-empty">{empty}</p>}
+      {rows.map(cashout => {
+        const name = cashout.me ? 'Bạn' : cashout.player?.displayName ?? 'Người chơi khác';
+        return <div key={cashout.id} role="row" className={`avx-table__row${cashout.me ? ' is-me' : ''}${cashout.player ? '' : ' is-anon'}`}>
+          <span role="cell" className="avx-person">
+            <span className="avx-person__avatar" aria-hidden="true">{cashout.player?.avatarUrl ? <img src={cashout.player.avatarUrl} alt="" /> : cashout.player ? name.slice(0, 1).toUpperCase() : '?'}</span>
+            <span className="avx-person__name">{name}</span>
+          </span>
+          <span role="cell"><span className={`avx-pill avx-pill--sm avx-pill--${multiplierTone(cashout.multiplier)}`}>{formatMultiplier(cashout.multiplier)}</span></span>
+        </div>;
+      })}
+    </div>
+    <p className="avx-side__note">Chỉ hiện tên bạn bè của bạn trong Dark Within. Người chơi khác được ẩn danh và không ai thấy số Ember đã cược.</p>
+  </div>;
 }
 
 function MyBets({ id, labelledBy, rounds, current, currentBets, loading }: { id: string; labelledBy: string; rounds: HistoryRound[]; current: AviatorRound; currentBets: AviatorBet[]; loading: boolean }) {
