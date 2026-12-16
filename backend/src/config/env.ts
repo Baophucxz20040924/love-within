@@ -156,8 +156,8 @@ export const env = {
    */
   slot: {
     enabled: asBool(optional('SLOT_ENABLED', 'true'), 'SLOT_ENABLED'),
-    betLevels: asIntList(optional('SLOT_BET_LEVELS', '10,20,50,100,200'), 'SLOT_BET_LEVELS', 10, 1_000_000, 10),
-    maxPayout: asInt(optional('SLOT_MAX_PAYOUT', '1000000'), 'SLOT_MAX_PAYOUT', 1, 2_147_483_647),
+    betLevels: asIntList(optional('SLOT_BET_LEVELS', '10,20,50,100,200,500,1000,2000'), 'SLOT_BET_LEVELS', 10, 1_000_000, 10),
+    maxPayout: asInt(optional('SLOT_MAX_PAYOUT', '10000000'), 'SLOT_MAX_PAYOUT', 1, 2_147_483_647),
     maxWinMultiplier: asInt(optional('SLOT_MAX_WIN_MULTIPLIER', '5000'), 'SLOT_MAX_WIN_MULTIPLIER', 1, 100_000),
   },
 } as const;

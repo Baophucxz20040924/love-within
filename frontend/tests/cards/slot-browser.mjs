@@ -75,7 +75,8 @@ function findRareSpin(predicate, bet = 10, limit = 3_000_000) {
 const fixtures = {
   chain: findSpin(r => r.free.length === 0 && r.maxMultiplier >= 64),
   wild: findSpin(r => r.free.length === 0 && r.base.steps.some(s => s.wilds.length) && r.base.steps.length >= 3),
-  free: findSpin(r => r.free.length >= 10 && r.totalWin >= 100),
+  // Two Moons among the first three columns, so the remaining columns land one by one, blazing.
+  free: findSpin(r => r.free.length >= 10 && r.totalWin >= 100 && r.base.steps[0].grid.slice(0, 12).filter(v => v === 9).length >= 2),
   // A real chain that climbs the whole ladder to x1024 (inside a free spin feature), played at fast speed.
   top: findRareSpin(r => r.maxMultiplier >= 1024 && r.freeSpinsTotal <= 20),
 };
@@ -228,12 +229,11 @@ try {
     // Bet stepper reaches the lowest and highest level.
     await page.getByRole('button', { name: 'Giảm mức cược' }).click();
     assert.equal((await page.locator('.slot-bet__value strong').textContent()).replace(/\D/g, ''), '10');
-    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Tăng mức cược' }).click();
+    for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Tăng mức cược' }).click();
     assert.equal(await page.getByRole('button', { name: 'Tăng mức cược' }).isDisabled(), true, 'the top level disables +');
-    assert.equal((await page.locator('.slot-bet__value strong').textContent()).replace(/\D/g, ''), '200');
-    await page.getByRole('button', { name: 'Giảm mức cược' }).click();
-    await page.getByRole('button', { name: 'Giảm mức cược' }).click();
-    await page.getByRole('button', { name: 'Giảm mức cược' }).click();
+    assert.equal((await page.locator('.slot-bet__value strong').textContent()).replace(/\D/g, ''), '2000');
+    for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Giảm mức cược' }).click();
+    assert.equal((await page.locator('.slot-bet__value strong').textContent()).replace(/\D/g, ''), '20');
 
     // Menu → paytable, rules.
     await page.getByRole('button', { name: 'Menu' }).click();
@@ -288,7 +288,8 @@ try {
     await page.getByRole('button', { name: /Tự động quay/ }).click();
     const auto = page.getByRole('dialog', { name: 'Tự động quay' });
     await auto.waitFor();
-    await auto.getByRole('button', { name: '10', exact: true }).click();
+    await auto.getByRole('button', { name: '10 lượt' }).click();
+    assert.equal(await auto.getByRole('button', { name: 'Vô hạn' }).count(), 1, 'infinite auto play is offered');
     await shot('09-auto');
     await auto.getByRole('button', { name: /Bắt đầu 10 lượt/ }).click();
     await page.waitForFunction(() => document.querySelector('.slot-spin.is-auto') !== null, null, { timeout: 10_000 });
@@ -341,9 +342,17 @@ try {
       await page.waitForTimeout(1200);
       await shot(`${label}-landing`);
       if (label === 'free') {
-        await page.locator('.slot-overlay--freeIntro').waitFor({ timeout: 30_000 });
+        // Two Moons are down early in this fixture: the remaining columns land one by one, each blazing first.
+        await page.locator('.slot-col.is-blazing').first().waitFor({ timeout: 10_000 });
+        assert.equal(await page.locator('.slot-col.is-blazing').count(), 1, 'exactly one column blazes at a time');
+        await shot(`${label}-blaze`);
+        await page.locator('.slot-overlay--freeIntro').waitFor({ timeout: 60_000 });
         await shot(`${label}-intro`);
-        await page.locator('.slot-overlay--freeIntro').click();
+        // The banner waits for the player: nothing moves until Quay ngay is pressed.
+        await page.waitForTimeout(2500);
+        assert.equal(await page.locator('.slot-free-counter.is-visible').count(), 0, 'free spins do not start before Quay ngay');
+        assert.equal(await page.locator('.slot-overlay--freeIntro').count(), 1, 'the banner stays up');
+        await page.getByRole('button', { name: 'Quay ngay' }).click();
         await page.locator('.slot-free-counter.is-visible').waitFor({ timeout: 20_000 });
         await page.waitForTimeout(2500);
         await shot(`${label}-spinning`);
@@ -353,6 +362,8 @@ try {
         await shot(`${label}-multiplier`);
       }
       if (label === 'max') {
+        await page.locator('.slot-overlay--freeIntro').waitFor({ timeout: 60_000 });
+        await page.getByRole('button', { name: 'Quay ngay' }).click();
         await page.locator('.slot-overlay--maxWin').waitFor({ timeout: 240_000 });
         await shot(`${label}-overlay`);
       } else if (label === 'free') {
@@ -363,7 +374,7 @@ try {
         await shot(`${label}-celebration`);
       } else if (label === 'top') {
         await page.locator('.slot-overlay--freeIntro').waitFor({ timeout: 60_000 });
-        await page.locator('.slot-overlay--freeIntro').click();
+        await page.getByRole('button', { name: 'Quay ngay' }).click();
         await page.locator('.slot-mult__step:nth-child(11).is-active').waitFor({ timeout: 300_000 });
         await shot(`${label}-x1024`);
         await page.locator('.slot-overlay--freeOutro, .slot-overlay--maxWin, .slot-overlay--celebration').first().waitFor({ timeout: 300_000 });

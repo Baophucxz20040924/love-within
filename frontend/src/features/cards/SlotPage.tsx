@@ -20,9 +20,11 @@ import './slot.css';
 const slotKey = ['friends', 'cards', 'slot'] as const;
 const historyKey = [...slotKey, 'history'] as const;
 const STORAGE = { bet: 'lw.slot.bet', fast: 'lw.slot.fast', haptics: 'lw.slot.haptics', viewed: 'lw.slot.viewed' } as const;
-const AUTO_COUNTS = [10, 25, 50, 100] as const;
+const AUTO_COUNTS = [10, 25, 50, 100, 200, Infinity] as const;
 const AUTO_WIN_STOPS = [0, 10, 25, 50] as const;
-const AUTO_LOSS_STOPS = [0, 100, 500, 1000] as const;
+/** Loss stops as multiples of the bet, so they scale with the level. */
+const AUTO_LOSS_STOPS = [0, 10, 50, 200] as const;
+const autoCountLabel = (count: number) => (Number.isFinite(count) ? String(count) : '∞');
 
 type DialogName = 'menu' | 'paytable' | 'rules' | 'fairness' | 'history' | 'auto' | null;
 interface AutoPlan { remaining: number; stopOnWinX: number; stopOnLoss: number; lossSoFar: number }
@@ -218,7 +220,7 @@ export function SlotPage() {
         plan.lossSoFar += stake - response.spin.payout;
         if (response.spin.freeSpins > 0) { stopAuto('Tự động quay dừng vì vào vòng miễn phí.'); outcome = 'stopped'; }
         else if (plan.stopOnWinX > 0 && response.spin.payout >= stake * plan.stopOnWinX) { stopAuto(`Tự động quay dừng: thắng ${formatEmber(response.spin.payout)} Ember.`); outcome = 'stopped'; }
-        else if (plan.stopOnLoss > 0 && plan.lossSoFar >= plan.stopOnLoss) { stopAuto(`Tự động quay dừng: đã lỗ ${formatEmber(plan.lossSoFar)} Ember.`); outcome = 'stopped'; }
+        else if (plan.stopOnLoss > 0 && plan.lossSoFar >= plan.stopOnLoss * stake) { stopAuto(`Tự động quay dừng: đã lỗ ${formatEmber(plan.lossSoFar)} Ember.`); outcome = 'stopped'; }
       }
     } catch (error) {
       outcome = 'stopped';
@@ -357,13 +359,13 @@ export function SlotPage() {
             <div className="slot-bet__value"><span>Cược</span><strong className="slot-tabular">{formatEmber(bet)}</strong><span>Ember</span></div>
             <button type="button" className="slot-bet__btn" aria-label="Tăng mức cược" disabled={busy || betIndex >= data.config.betLevels.length - 1} onClick={() => setBetIndex(index => Math.min(data.config.betLevels.length - 1, index + 1))}>+</button>
           </div>
-          <button type="button" className={`slot-spin${busy ? ' is-busy' : ''}${auto ? ' is-auto' : ''}`} disabled={!auto && !canSpin} onClick={onSpinButton} aria-label={auto ? `Dừng tự động quay, còn ${auto.remaining} lượt` : 'Quay'}>
+          <button type="button" className={`slot-spin${busy ? ' is-busy' : ''}${auto ? ' is-auto' : ''}`} disabled={!auto && !canSpin} onClick={onSpinButton} aria-label={auto ? `Dừng tự động quay, còn ${autoCountLabel(auto.remaining)} lượt` : 'Quay'}>
             <span className="slot-spin__ring" aria-hidden="true" />
-            {auto ? <><span className="slot-spin__count">{auto.remaining}</span><span className="slot-spin__label">Dừng</span></> : <span className="slot-spin__label">Quay</span>}
+            {auto ? <><span className="slot-spin__count">{autoCountLabel(auto.remaining)}</span><span className="slot-spin__label">Dừng</span></> : <span className="slot-spin__label">Quay</span>}
           </button>
           <div className="slot-toggles">
             <button type="button" className={`slot-round${fast ? ' is-on' : ''}`} aria-pressed={fast} aria-label="Quay nhanh" onClick={() => setFast(value => !value)}><Icon name="zap" size={18} /><small>Nhanh</small></button>
-            <button type="button" className={`slot-round${auto ? ' is-on' : ''}`} disabled={busy && !auto} aria-label={auto ? `Dừng tự động, còn ${auto.remaining} lượt` : 'Tự động quay'} onClick={() => (auto ? stopAuto() : setDialog('auto'))}><Icon name="refresh" size={18} /><small>{auto ? auto.remaining : 'Tự động'}</small></button>
+            <button type="button" className={`slot-round${auto ? ' is-on' : ''}`} disabled={busy && !auto} aria-label={auto ? `Dừng tự động, còn ${autoCountLabel(auto.remaining)} lượt` : 'Tự động quay'} onClick={() => (auto ? stopAuto() : setDialog('auto'))}><Icon name="refresh" size={18} /><small>{auto ? autoCountLabel(auto.remaining) : 'Tự động'}</small></button>
           </div>
           {data.ember < bet && !busy && <p className="slot-hint" role="status">Không đủ Ember cho mức cược này (còn {formatEmber(data.ember)}).</p>}
         </section>
@@ -416,8 +418,10 @@ export function SlotPage() {
 
 function SlotOverlay({ overlay, onDone, reducedMotion }: { overlay: Overlay; onDone: () => void; reducedMotion: boolean }) {
   const amountRef = useRef<HTMLElement>(null);
+  /** Zero duration: the banner waits for the player's button instead of timing out or tapping through. */
+  const manual = overlay.durationMs <= 0;
   useEffect(() => {
-    const timer = window.setTimeout(onDone, overlay.durationMs);
+    const timer = manual ? 0 : window.setTimeout(onDone, overlay.durationMs);
     let raf = 0;
     if (overlay.amount > 0 && amountRef.current) {
       const node = amountRef.current;
@@ -431,17 +435,25 @@ function SlotOverlay({ overlay, onDone, reducedMotion }: { overlay: Overlay; onD
       };
       raf = requestAnimationFrame(tick);
     }
-    return () => { window.clearTimeout(timer); cancelAnimationFrame(raf); };
-  }, [overlay, onDone, reducedMotion]);
+    return () => { if (timer) window.clearTimeout(timer); cancelAnimationFrame(raf); };
+  }, [overlay, onDone, reducedMotion, manual]);
   const multiple = overlay.bet ? overlay.amount / overlay.bet : 0;
   const title = overlay.kind === 'freeIntro' ? 'Vòng quay miễn phí' : overlay.kind === 'freeOutro' ? 'Kết thúc vòng miễn phí' : overlay.kind === 'maxWin' ? 'Thắng tối đa' : overlay.tier === 'super' ? 'Siêu thắng' : overlay.tier === 'mega' ? 'Thắng rất lớn' : 'Thắng lớn';
+  if (overlay.kind === 'freeIntro') {
+    return <div className="slot-overlay slot-overlay--freeIntro is-manual" role="dialog" aria-label={title}>
+      <span className="slot-overlay__eyebrow">Ba Trăng Dark Within</span>
+      <strong className="slot-overlay__title">{title}</strong>
+      <span className="slot-overlay__big">Bạn nhận được <b>{overlay.spins}</b> lượt</span>
+      <span className="slot-overlay__multiple">Mỗi lượt bắt đầu ở ×8 · khung lửa xuất hiện nhiều hơn</span>
+      <button type="button" className="slot-overlay__cta" onClick={onDone} autoFocus>Quay ngay</button>
+      {!manual && <span className="slot-overlay__hint">Chạm để tiếp tục</span>}
+    </div>;
+  }
   return <button type="button" className={`slot-overlay slot-overlay--${overlay.kind}${overlay.tier ? ` slot-overlay--${overlay.tier}` : ''}`} onClick={onDone} aria-label={`${title}. Chạm để tiếp tục`}>
-    <span className="slot-overlay__eyebrow">{overlay.kind === 'freeIntro' ? 'Trăng Dark Within' : overlay.kind === 'freeOutro' ? `${overlay.spins} lượt` : 'Ember Slot'}</span>
+    <span className="slot-overlay__eyebrow">{overlay.kind === 'freeOutro' ? `${overlay.spins} lượt` : 'Ember Slot'}</span>
     <strong className="slot-overlay__title">{title}</strong>
-    {overlay.kind === 'freeIntro'
-      ? <span className="slot-overlay__big"><b>{overlay.spins}</b> lượt · bắt đầu ×8</span>
-      : <span className="slot-overlay__big"><b ref={amountRef} className="slot-tabular">0</b> Ember</span>}
-    {overlay.kind !== 'freeIntro' && multiple >= 1 && <span className="slot-overlay__multiple">×{multiple.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tiền cược</span>}
+    <span className="slot-overlay__big"><b ref={amountRef} className="slot-tabular">0</b> Ember</span>
+    {multiple >= 1 && <span className="slot-overlay__multiple">×{multiple.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tiền cược</span>}
     <span className="slot-overlay__hint">Chạm để tiếp tục</span>
   </button>;
 }
@@ -551,12 +563,13 @@ function AutoForm({ bet, onStart }: { bet: number; onStart: (count: number, stop
   const [count, setCount] = useState<number>(25);
   const [winStop, setWinStop] = useState<number>(0);
   const [lossStop, setLossStop] = useState<number>(0);
+  const infinite = !Number.isFinite(count);
   return <div className="slot-auto">
-    <fieldset><legend>Số lượt</legend><div className="slot-choice">{AUTO_COUNTS.map(value => <button key={value} type="button" className={count === value ? 'is-on' : ''} aria-pressed={count === value} onClick={() => setCount(value)}>{value}</button>)}</div></fieldset>
+    <fieldset><legend>Số lượt</legend><div className="slot-choice">{AUTO_COUNTS.map(value => <button key={value} type="button" className={count === value ? 'is-on' : ''} aria-pressed={count === value} aria-label={Number.isFinite(value) ? `${value} lượt` : 'Vô hạn'} onClick={() => setCount(value)}>{autoCountLabel(value)}</button>)}</div></fieldset>
     <fieldset><legend>Dừng khi một lượt thắng từ</legend><div className="slot-choice">{AUTO_WIN_STOPS.map(value => <button key={value} type="button" className={winStop === value ? 'is-on' : ''} aria-pressed={winStop === value} onClick={() => setWinStop(value)}>{value === 0 ? 'Không' : `${value}×`}</button>)}</div></fieldset>
-    <fieldset><legend>Dừng khi lỗ quá</legend><div className="slot-choice">{AUTO_LOSS_STOPS.map(value => <button key={value} type="button" className={lossStop === value ? 'is-on' : ''} aria-pressed={lossStop === value} onClick={() => setLossStop(value)}>{value === 0 ? 'Không' : `${formatEmber(value)}`}</button>)}</div></fieldset>
-    <p className="slot-dialog__note">Luôn tự dừng khi vào vòng miễn phí, khi không đủ Ember hoặc khi bạn rời trang. Tổng cược tối đa {formatEmber(count * bet)} Ember.</p>
-    <button type="button" className="slot-btn slot-btn--primary" onClick={() => onStart(count, winStop, lossStop)}>Bắt đầu {count} lượt · {formatEmber(bet)} Ember mỗi lượt</button>
+    <fieldset><legend>Dừng khi lỗ quá</legend><div className="slot-choice">{AUTO_LOSS_STOPS.map(value => <button key={value} type="button" className={lossStop === value ? 'is-on' : ''} aria-pressed={lossStop === value} onClick={() => setLossStop(value)}>{value === 0 ? 'Không' : formatEmber(value * bet)}</button>)}</div></fieldset>
+    <p className="slot-dialog__note">Luôn tự dừng khi vào vòng miễn phí, khi không đủ Ember hoặc khi bạn rời trang. {infinite ? 'Vô hạn: quay đến khi bạn bấm Dừng hoặc một điều kiện dừng xảy ra.' : `Tổng cược tối đa ${formatEmber(count * bet)} Ember.`}</p>
+    <button type="button" className="slot-btn slot-btn--primary" onClick={() => onStart(count, winStop, lossStop)}>{infinite ? 'Bắt đầu quay vô hạn' : `Bắt đầu ${count} lượt`} · {formatEmber(bet)} Ember mỗi lượt</button>
   </div>;
 }
 

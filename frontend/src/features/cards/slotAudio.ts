@@ -186,6 +186,15 @@ export class SlotAudio {
     for (let i = 0; i < 6; i++) this.tone(330 + i * 40, now + i * 0.12, 0.14, { type: 'triangle', gain: 0.08 });
   }
 
+  /** A column blazes before it lands: low roar rising with the column index. */
+  blaze(column: number): void {
+    const context = this.ready();
+    if (!context) return;
+    const now = context.currentTime;
+    this.noise(now, 0.9, { filter: 'bandpass', frequency: 220 + column * 40, sweepTo: 900 + column * 80, q: 1.1, gain: 0.16 });
+    this.tone(110 + column * 18, now, 0.9, { type: 'sawtooth', gain: 0.05, slideTo: 220 + column * 30 });
+  }
+
   /** A winning step; `step` is the multiplier ladder index, so longer chains ring higher. */
   win(step: number): void {
     const context = this.ready();

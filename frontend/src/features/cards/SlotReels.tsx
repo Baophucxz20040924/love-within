@@ -17,8 +17,10 @@ export interface ReelsHandle {
   setGrid(grid: number[]): void;
   /** Hide the cells and start every column turning. */
   beginSpin(options: ReelOptions): void;
-  /** Mark columns still turning as the ones that could complete a scatter trigger. */
-  setAnticipation(columns: number[], on: boolean): void;
+  /** Two Moons are down: the column about to land blazes while the ones after it keep turning. */
+  setBlazing(column: number | null): void;
+  /** Viewport box of a column window, for effects along it. */
+  columnBox(column: number): { x: number; top: number; bottom: number };
   /** Land a column on its final cells; resolves when it has come to rest. */
   landColumn(column: number, cells: number[], options: ReelOptions): Promise<void>;
   /** Light the winning cells and dim the rest. */
@@ -282,7 +284,7 @@ export const SlotReels = memo(forwardRef<ReelsHandle, Props>(function SlotReels(
       stripRefs.current.forEach(strip => { if (strip) strip.style.display = 'none'; });
       loops.current.forEach(loop => loop?.cancel());
       loops.current = [];
-      columnRefs.current.forEach(column => column?.classList.remove('is-spinning', 'is-anticipating', 'is-landed'));
+      columnRefs.current.forEach(column => column?.classList.remove('is-spinning', 'is-blazing', 'is-landed'));
     },
 
     beginSpin(options) {
@@ -299,7 +301,7 @@ export const SlotReels = memo(forwardRef<ReelsHandle, Props>(function SlotReels(
         // and only the top `height` nodes change when the column lands. Fewer <use> swaps keep style work small.
         strip.style.display = 'block';
         columnNode.classList.add('is-spinning');
-        columnNode.classList.remove('is-landed', 'is-anticipating');
+        columnNode.classList.remove('is-landed', 'is-blazing');
         columnNode.classList.toggle('is-blur', !options.reducedMotion);
         loops.current[column]?.cancel();
         const from = -(SPIN_NODES + height) * size;
@@ -313,12 +315,21 @@ export const SlotReels = memo(forwardRef<ReelsHandle, Props>(function SlotReels(
       });
     },
 
-    setAnticipation(columns, on) {
-      for (const column of columns) {
-        columnRefs.current[column]?.classList.toggle('is-anticipating', on);
-        const loop = loops.current[column];
-        if (loop) loop.playbackRate = on ? 0.55 : 1;
-      }
+    setBlazing(column) {
+      columnRefs.current.forEach((node, index) => {
+        if (!node) return;
+        const on = index === column;
+        node.classList.toggle('is-blazing', on);
+        const loop = loops.current[index];
+        if (loop && node.classList.contains('is-spinning')) loop.playbackRate = on ? 0.6 : 1;
+      });
+    },
+
+    columnBox(column) {
+      const window = columnRefs.current[column]?.querySelector('.slot-col__window');
+      if (!window) return { x: 0, top: 0, bottom: 0 };
+      const rect = window.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, top: rect.top, bottom: rect.bottom };
     },
 
     async landColumn(column, cells, options) {
@@ -331,7 +342,7 @@ export const SlotReels = memo(forwardRef<ReelsHandle, Props>(function SlotReels(
       for (let row = 0; row < height; row++) setSymbol(nodes[row] as HTMLElement, cells[row]);
       loops.current[column]?.cancel();
       loops.current[column] = null;
-      columnNode.classList.remove('is-blur', 'is-anticipating');
+      columnNode.classList.remove('is-blur', 'is-blazing');
       if (options.reducedMotion) {
         strip.style.transform = 'translateY(0px)';
         await run(strip, [{ opacity: 0.4 }, { opacity: 1 }], { duration: 120 });
@@ -548,6 +559,7 @@ export const SlotReels = memo(forwardRef<ReelsHandle, Props>(function SlotReels(
       {columnHeights.map((height, column) => <div key={column} ref={node => { columnRefs.current[column] = node; }} className="slot-col" data-col={column} style={{ '--h': height, '--pad': (rows - height) / 2 } as React.CSSProperties}>
         {rows - height >= 2 && <svg className="slot-col__lamp" aria-hidden="true"><use href="#slot-lamp" /></svg>}
         <div className="slot-col__window">
+          <span className="slot-col__blaze" aria-hidden="true" />
           <div ref={node => { stripRefs.current[column] = node; }} className="slot-strip" style={{ display: 'none' }} aria-hidden="true">
             {Array.from({ length: height + SPIN_NODES + height }, (_, i) => <div key={i} className="slot-strip__item"><svg viewBox="0 0 100 100" className="slot-cell__art"><use href={symbolHref(FILLER[((i < height ? i : i < height + SPIN_NODES ? i - height : i - height - SPIN_NODES) + column * 3) % SPIN_NODES])} /></svg></div>)}
           </div>

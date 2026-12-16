@@ -18,7 +18,7 @@ export interface Overlay {
   bet: number;
   tier?: CelebrationTier;
   spins?: number;
-  /** Auto-dismiss after this many ms; a tap dismisses earlier. */
+  /** Auto-dismiss after this many ms; a tap dismisses earlier. 0 means it waits for the player's button. */
   durationMs: number;
 }
 
@@ -45,8 +45,9 @@ export interface PlaybackDeps {
 
 export class PlaybackCancelled extends Error { constructor() { super('playback cancelled'); this.name = 'PlaybackCancelled'; } }
 
+/** Normal / fast, in ms. Column stops are deliberately unhurried in normal mode; the blaze hold is the suspense beat per column once two Moons are down. */
 const T = {
-  minSpin: [600, 200], stagger: [120, 40], anticipation: [800, 400], freeMinSpin: [450, 160], freeStagger: [90, 30],
+  minSpin: [900, 220], stagger: [240, 55], blazeHold: [1100, 480], freeMinSpin: [650, 180], freeStagger: [180, 45],
   showWin: [600, 300], multiplier: [300, 150], beat: [250, 100], freeGap: [500, 200],
 } as const;
 
@@ -86,35 +87,53 @@ export async function playSpin(result: SlotSpinResult, deps: PlaybackDeps): Prom
   const freeStart = math.multiplierSteps.indexOf(math.freeStartMultiplier);
   let total = 0;
 
+  /** Embers rise along a blazing column while it holds. */
+  async function blazeEmbers(column: number, holdMs: number): Promise<void> {
+    if (deps.reducedMotion) { await wait(holdMs, signal); return; }
+    const box = reels.columnBox(column);
+    const steps = Math.max(1, Math.floor(holdMs / 110));
+    for (let i = 0; i < steps; i++) {
+      reels.emit({ x: box.x + (Math.random() - 0.5) * 24, y: box.bottom - 6 }, 'ember', 3);
+      if (i % 3 === 0) reels.emit({ x: box.x + (Math.random() - 0.5) * 30, y: box.top + (box.bottom - box.top) * Math.random() }, 'spark', 2);
+      await wait(holdMs / steps, signal);
+    }
+  }
+
   async function land(grid: number[], minSpin: number, stagger: number, startedAt: number): Promise<void> {
     const columns = columnsOf(math, grid);
+    const offsets = columnOffsets(math.columnHeights);
     const elapsed = performance.now() - startedAt;
     if (elapsed < minSpin) await wait(minSpin - elapsed, signal);
     const landings: Promise<void>[] = [];
     let scattersSeen = 0;
-    let anticipating = false;
+    let sequential = false;
+    const settle = (column: number, cells: number[]) => reels.landColumn(column, cells, options).then(() => {
+      audio.reelStop(column);
+      const scatterCells = cells.map((value, row) => (value === SCATTER ? offsets[column] + row : -1)).filter(index => index >= 0);
+      if (scatterCells.length) { reels.pulseScatters(scatterCells); audio.scatter(); }
+    });
     for (let column = 0; column < columns.length; column++) {
       check();
       const cells = columns[column];
-      // Two Moons on the landed columns: the rest slow down and glow. Only when the grid really shows them.
-      if (!anticipating && scattersSeen >= math.scatter.trigger - 1 && column < columns.length) {
-        anticipating = true;
-        const rest: number[] = [];
-        for (let c = column; c < columns.length; c++) rest.push(c);
-        reels.setAnticipation(rest, true);
+      // Two Moons already down: from here every column lands on its own, blazing while it holds, the ones after
+      // it still turning. Only when the grid really shows two Moons, in both speed modes.
+      if (!sequential && scattersSeen >= math.scatter.trigger - 1) {
+        sequential = true;
+        await Promise.all(landings);
         audio.anticipation();
-        await wait(T.anticipation[speed] / Math.max(1, rest.length), signal);
-      } else if (anticipating) {
-        await wait(T.anticipation[speed] / columns.length, signal);
       }
-      const landing = reels.landColumn(column, cells, options).then(() => {
-        audio.reelStop(column);
-        const scatterCells = cells.map((value, row) => (value === SCATTER ? columnOffsets(math.columnHeights)[column] + row : -1)).filter(index => index >= 0);
-        if (scatterCells.length) { reels.pulseScatters(scatterCells); audio.scatter(); }
-      });
-      landings.push(landing);
+      if (sequential) {
+        reels.setBlazing(column);
+        audio.blaze(column);
+        await blazeEmbers(column, T.blazeHold[speed]);
+        check();
+        await settle(column, cells);
+        reels.setBlazing(null);
+      } else {
+        landings.push(settle(column, cells));
+        if (column < columns.length - 1) await wait(stagger, signal);
+      }
       scattersSeen += cells.filter(value => value === SCATTER).length;
-      if (column < columns.length - 1) await wait(stagger, signal);
     }
     await Promise.all(landings);
     audio.stopReel();
@@ -170,7 +189,8 @@ export async function playSpin(result: SlotSpinResult, deps: PlaybackDeps): Prom
     audio.freeSpinsIntro();
     vibrate([30, 40, 30], deps.haptics);
     await wait(T.beat[speed], signal);
-    await deps.overlay({ kind: 'freeIntro', amount: 0, bet: result.bet, spins: result.base.awarded, durationMs: deps.fast ? 1500 : 2600 });
+    // The feature waits for the player: the banner stays until they press Quay ngay.
+    await deps.overlay({ kind: 'freeIntro', amount: 0, bet: result.bet, spins: result.base.awarded, durationMs: 0 });
     check();
     reels.setFreeMode(true);
     bar.setMode('free');
