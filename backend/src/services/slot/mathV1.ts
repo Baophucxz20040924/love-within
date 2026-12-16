@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto';
 import { BASE_STRIPS, FREE_STRIPS } from './stripsV1.js';
+import { describeTable, withHash, type SymbolMeta } from './table.js';
 
 /**
  * Ember Slot math, version `ember-slot-v1`. Frozen: changing any number here changes `MATH_HASH`, which every spin
- * script records. Tune a copy as v2 instead (plan/EMBER_SLOT.md §3.5). Figures: plan/EMBER_SLOT_MATH_v1.md.
+ * script records. v2 lives in mathV2.ts (plan/EMBER_SLOT.md §3.5). Figures: plan/EMBER_SLOT_MATH_v1.md.
  */
 export const MATH_VERSION = 'ember-slot-v1';
 
@@ -26,7 +26,7 @@ export const PAYING_SYMBOLS = 8;
 /** A cell value `>= FRAME` is a fire-framed symbol: `cell - FRAME` is the symbol underneath. */
 export const FRAME = 10;
 
-export interface SymbolMeta { id: number; key: string; name: string; group: 'high' | 'low' | 'wild' | 'scatter' }
+export type { SymbolMeta };
 export const SYMBOLS: readonly SymbolMeta[] = [
   { id: 0, key: 'fireBowl', name: 'Bát lửa Than hồng', group: 'high' },
   { id: 1, key: 'lantern', name: 'Đèn lồng', group: 'high' },
@@ -97,36 +97,19 @@ export const PUBLISHED_STATS = {
   volatility: 'high' as const,
 };
 
-function hashContent(): string {
-  const content = JSON.stringify({
-    MATH_VERSION, COLUMN_HEIGHTS, PAYTABLE, MIN_MATCH_COLUMNS, BASE_STRIPS, FREE_STRIPS, FRAME_COLUMNS, FRAME_DENOMINATOR,
-    FRAME_CHANCE_BASE, FRAME_CHANCE_FREE, MULTIPLIER_STEPS, FREE_START_STEP, SCATTER_TRIGGER, FREE_SPINS_BASE,
-    FREE_SPINS_PER_EXTRA_SCATTER, FREE_SPINS_RETRIGGER, FREE_SPINS_MAX, MAX_WIN_MULTIPLIER,
-  });
-  return createHash('sha256').update(content).digest('hex');
-}
-/** SHA-256 of every tunable above. Stored on each spin so a script can always be replayed against the right math. */
-export const MATH_HASH = hashContent();
 
-/** Public description of the math for the paytable dialog. Strips are included so players can replay a spin. */
+/** The v1 table. New spins use the current table (math.ts); v1 stays to replay and verify spins made with it. */
+export const MATH_V1 = withHash({
+  version: MATH_VERSION, columnHeights: COLUMN_HEIGHTS, symbols: SYMBOLS, paytable: PAYTABLE, minMatchColumns: MIN_MATCH_COLUMNS,
+  baseStrips: BASE_STRIPS, freeStrips: FREE_STRIPS, frameColumns: FRAME_COLUMNS, frameDenominator: FRAME_DENOMINATOR,
+  frameChanceBase: FRAME_CHANCE_BASE, frameChanceFree: FRAME_CHANCE_FREE, multiplierSteps: MULTIPLIER_STEPS, freeStartStep: FREE_START_STEP,
+  scatterTrigger: SCATTER_TRIGGER, freeSpinsBase: FREE_SPINS_BASE, freeSpinsPerExtraScatter: FREE_SPINS_PER_EXTRA_SCATTER,
+  freeSpinsRetrigger: FREE_SPINS_RETRIGGER, freeSpinsMax: FREE_SPINS_MAX, maxWinMultiplier: MAX_WIN_MULTIPLIER, stats: PUBLISHED_STATS,
+});
+/** SHA-256 of every tunable above. Stored on each spin so a script can always be replayed against the right math. */
+export const MATH_HASH = MATH_V1.hash;
+
+/** Public description of the v1 math. */
 export function describeMath() {
-  return {
-    version: MATH_VERSION,
-    hash: MATH_HASH,
-    columnHeights: COLUMN_HEIGHTS,
-    ways: WAYS,
-    symbols: SYMBOLS,
-    paytable: PAYTABLE,
-    minMatchColumns: MIN_MATCH_COLUMNS,
-    frameColumns: FRAME_COLUMNS,
-    frameDenominator: FRAME_DENOMINATOR,
-    frameWeights: { base: FRAME_CHANCE_BASE, free: FRAME_CHANCE_FREE },
-    frameChance: { base: FRAME_CHANCE_BASE / FRAME_DENOMINATOR, free: FRAME_CHANCE_FREE / FRAME_DENOMINATOR },
-    multiplierSteps: MULTIPLIER_STEPS,
-    freeStartMultiplier: MULTIPLIER_STEPS[FREE_START_STEP],
-    scatter: { trigger: SCATTER_TRIGGER, spins: FREE_SPINS_BASE, perExtra: FREE_SPINS_PER_EXTRA_SCATTER, retrigger: FREE_SPINS_RETRIGGER, max: FREE_SPINS_MAX },
-    maxWinMultiplier: MAX_WIN_MULTIPLIER,
-    stats: PUBLISHED_STATS,
-    strips: { base: BASE_STRIPS, free: FREE_STRIPS },
-  };
+  return describeTable(MATH_V1);
 }

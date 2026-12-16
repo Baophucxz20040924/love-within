@@ -50,7 +50,7 @@ test('state creates the seed pair lazily, bumps the revision once and never expo
   assert.equal(state.last, null);
   assert.equal(state.ember, 1000);
   assert.equal(state.revision, 1);
-  assert.equal(state.math.version, 'ember-slot-v1');
+  assert.equal(state.math.version, 'ember-slot-v2', 'new spins use the current table');
   assert.deepEqual(plain(state.config.betLevels), [10, 20, 50, 100, 200]);
   assert(!JSON.stringify(state).includes(SERVER_SEED), 'server seed stays hidden while the pair is active');
   const again = await service.state(user);
@@ -201,6 +201,8 @@ test('rotating the seed reveals the old server seed and every earlier spin becom
   assert.equal(history.spins.length, 3);
   assert.equal(history.spins[0].fairness.serverSeed, SERVER_SEED, 'history now carries the revealed seed');
   const detail = await service.spinById(user, history.spins[0].id);
+  assert.equal(detail.math.version, detail.spin.fairness.mathVersion, 'the spin comes with the table it was made with');
+  assert.equal(detail.math.hash, detail.spin.fairness.mathHash);
   const replayed = engine.spin(rng.seedStream(detail.spin.fairness.serverSeed, detail.spin.fairness.clientSeed, detail.spin.fairness.nonce), detail.spin.bet);
   assert.equal(replayed.totalWin, detail.spin.payout);
   assert.deepEqual(plain(replayed), plain(detail.spin.script));

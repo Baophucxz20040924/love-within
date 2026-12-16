@@ -9,6 +9,9 @@ const load = slotLoader();
 const rng = load('services/slot/rng.ts');
 const math = load('services/slot/mathV1.ts');
 const engine = load('services/slot/engine.ts');
+const tables = load('services/slot/math.ts');
+const V1 = math.MATH_V1;
+const V2 = load('services/slot/mathV2.ts').MATH_V2;
 const SEED = 'a'.repeat(64);
 const BET = 10;
 /** VM realm arrays have their own prototype; compare structure only. */
@@ -38,7 +41,7 @@ test('rng: block words are HMAC-SHA256 of clientSeed:nonce:cursor and int() is u
   assert.throws(() => long.int(0), /out of range/);
 });
 
-test('golden vectors: the engine is deterministic for a committed seed, client seed and nonce', () => {
+test('golden vectors (v1 table): the engine is deterministic for a committed seed, client seed and nonce', () => {
   const expected = {
     0: { totalWin: 0, draws: 16, baseGrid: [7, 5, 3, 7, 4, 4, 5, 6, 6, 1, 6, 6, 2, 0, 5, 5, 2, 2, 6, 2, 1, 5, 5, 3], baseSteps: 1 },
     1: { totalWin: 0, draws: 16, baseGrid: [5, 2, 5, 7, 7, 4, 4, 6, 5, 5, 1, 1, 4, 4, 3, 3, 4, 4, 4, 1, 6, 3, 1, 5], baseSteps: 1 },
@@ -46,7 +49,7 @@ test('golden vectors: the engine is deterministic for a committed seed, client s
     3: { totalWin: 0, draws: 16, baseGrid: [2, 4, 4, 0, 1, 5, 5, 2, 7, 7, 4, 4, 6, 0, 3, 6, 6, 4, 4, 1, 2, 5, 5, 3], baseSteps: 1 },
   };
   for (const [nonce, want] of Object.entries(expected)) {
-    const result = engine.spin(rng.seedStream(SEED, 'golden', Number(nonce)), BET);
+    const result = engine.spin(rng.seedStream(SEED, 'golden', Number(nonce)), BET, V1);
     assert.equal(result.totalWin, want.totalWin, `nonce ${nonce} win`);
     assert.equal(result.draws, want.draws, `nonce ${nonce} draws`);
     assert.deepEqual(plain(result.base.steps[0].grid), want.baseGrid, `nonce ${nonce} grid`);
@@ -54,14 +57,14 @@ test('golden vectors: the engine is deterministic for a committed seed, client s
     assert.equal(result.mathVersion, 'ember-slot-v1');
     assert.equal(result.mathHash, math.MATH_HASH);
   }
-  const chain = engine.spin(rng.seedStream(SEED, 'golden', 2), BET);
+  const chain = engine.spin(rng.seedStream(SEED, 'golden', 2), BET, V1);
   assert.deepEqual(plain(chain.base.steps.map(step => step.multiplier)), [1, 2, 4, 8, 16, 32], 'the multiplier doubles on every cascade');
   assert.deepEqual(plain(chain.base.steps.map(step => step.win)), [32, 24, 20, 64, 512, 0]);
   assert.equal(chain.maxMultiplier, 16, 'the last step has no win and does not count');
   assert.deepEqual(plain(chain.base.steps.map(step => step.wilds)), [[], [], [11], [14], [], []], 'framed winning symbols burn into Wilds');
   assert.equal(chain.base.steps[3].grid[11], math.WILD, 'the Wild stays on the grid for the next cascade');
   assert.equal(chain.base.steps[2].grid[11] >= math.FRAME, true, 'the burning cell carried a frame when it won');
-  const feature = engine.spin(rng.seedStream(SEED, 'golden', 403), BET);
+  const feature = engine.spin(rng.seedStream(SEED, 'golden', 403), BET, V1);
   assert.equal(feature.free.length, 10);
   assert.equal(feature.freeSpinsTotal, 10);
   assert.equal(feature.base.awarded, 10);
@@ -97,12 +100,35 @@ test('math v1 is frozen: version, hash, grid shape and the paytable floor', () =
   assert.equal(described.symbols.length, 10);
 });
 
+test('tables: v1 keeps its recorded hash, v2 is current, v2 only raises pays on the same reels', () => {
+  assert.equal(V1.hash, '6aae6bc78884f177fe9080081b183d0d39e5ef7302285786d336a75e1978e091', 'spins made with v1 stay verifiable');
+  assert.equal(V1.hash, math.MATH_HASH);
+  assert.equal(tables.CURRENT_MATH.version, 'ember-slot-v2');
+  assert.equal(tables.CURRENT_MATH.hash, V2.hash);
+  assert.notEqual(V2.hash, V1.hash);
+  assert.equal(tables.mathTable('ember-slot-v1'), V1);
+  assert.equal(tables.mathTable('ember-slot-v2'), V2);
+  assert.equal(tables.mathTable('ember-slot-v0'), null);
+  assert.deepEqual(plain(V2.baseStrips), plain(V1.baseStrips), 'same reels');
+  assert.deepEqual(plain(V2.freeStrips), plain(V1.freeStrips));
+  assert.deepEqual(plain(V2.multiplierSteps), plain(V1.multiplierSteps));
+  assert.equal(V2.maxWinMultiplier, 5000);
+  let raised = 0;
+  V2.paytable.forEach((row, symbol) => row.forEach((pay, index) => {
+    assert(pay >= V1.paytable[symbol][index], `symbol ${symbol} on ${index + 3} columns never pays less than v1`);
+    if (pay > V1.paytable[symbol][index]) raised++;
+  }));
+  assert(raised >= 8, 'the high symbols pay more');
+  assert.equal(engine.spin(rng.seedStream(SEED, 'golden', 0), BET).mathVersion, 'ember-slot-v2', 'new spins use v2');
+  assert.equal(tables.describeCurrentMath().stats.spins, 1_000_000_000);
+});
+
 test('ways: matches per column multiply, counting starts at column 1 and needs three columns', () => {
   const H1 = 0, L4 = 7;
   // H1 on 2 cells of column 0, 1 of column 1, 3 of column 2, none on column 3: 2 x 1 x 3 = 6 ways over 3 columns.
   const grid = gridOf(L4, [[0, 0, H1], [0, 2, H1], [1, 1, H1], [2, 0, H1], [2, 2, H1], [2, 4, H1]]);
   // L4 fills the rest of the grid: every column has some, so it also pays on 6 columns.
-  const wins = engine.evaluate(grid, BET);
+  const wins = engine.evaluate(grid, BET, V1);
   const h1 = wins.find(win => win.symbol === H1);
   assert.deepEqual(plain({ columns: h1.columns, ways: h1.ways, amount: h1.amount }), { columns: 3, ways: 6, amount: math.PAYTABLE[H1][0] * 6 * BET / 10 });
   assert.deepEqual(plain(h1.cells.sort((a, b) => a - b)), [cell(0, 0), cell(0, 2), cell(1, 1), cell(2, 0), cell(2, 2), cell(2, 4)]);
@@ -111,22 +137,22 @@ test('ways: matches per column multiply, counting starts at column 1 and needs t
   assert.equal(l4.ways, 1 * 3 * 2 * 5 * 4 * 3);
   assert.equal(l4.amount, math.PAYTABLE[L4][3] * l4.ways * BET / 10);
   // Two columns only: nothing.
-  assert.deepEqual(plain(engine.evaluate(gridOf(9, [[0, 0, H1], [1, 0, H1]]), BET)), []);
+  assert.deepEqual(plain(engine.evaluate(gridOf(9, [[0, 0, H1], [1, 0, H1]]), BET, V1)), []);
   // Missing column 1 breaks the chain even if columns 2..6 match.
-  assert.deepEqual(plain(engine.evaluate(gridOf(9, [[1, 0, H1], [2, 0, H1], [3, 0, H1], [4, 0, H1], [5, 0, H1]]), BET)), []);
+  assert.deepEqual(plain(engine.evaluate(gridOf(9, [[1, 0, H1], [2, 0, H1], [3, 0, H1], [4, 0, H1], [5, 0, H1]]), BET, V1)), []);
   // A gap stops the count: columns 1, 2, 3 then nothing on 4 means 3 columns even with matches on 5 and 6.
-  const gap = engine.evaluate(gridOf(9, [[0, 0, H1], [1, 0, H1], [2, 0, H1], [4, 0, H1], [5, 0, H1]]), BET);
+  const gap = engine.evaluate(gridOf(9, [[0, 0, H1], [1, 0, H1], [2, 0, H1], [4, 0, H1], [5, 0, H1]]), BET, V1);
   assert.equal(gap[0].columns, 3);
 });
 
 test('wild substitutes every paying symbol at once, never the scatter; framed cells count as their symbol', () => {
   const H1 = 0, H2 = 1, W = math.WILD, S = math.SCATTER, F = math.FRAME;
   const grid = gridOf(S, [[0, 0, H1], [0, 1, H2], [1, 0, H1 + F], [1, 1, H2], [2, 0, W], [2, 1, W]]);
-  const wins = engine.evaluate(grid, BET);
+  const wins = engine.evaluate(grid, BET, V1);
   assert.deepEqual(plain(wins.map(win => [win.symbol, win.columns, win.ways]).sort()), [[H1, 3, 2], [H2, 3, 2]], 'both symbols reach column 3 through the two Wilds');
   assert(wins.every(win => win.cells.every(index => grid[index] !== S)), 'scatters never take part in a win');
   // Scatters alone, even many, never pay through evaluate.
-  assert.deepEqual(plain(engine.evaluate(gridOf(S, []), BET)), []);
+  assert.deepEqual(plain(engine.evaluate(gridOf(S, []), BET, V1)), []);
   // Frames are only ever rolled on columns 3 and 4.
   assert.deepEqual(plain(math.FRAME_COLUMNS), [2, 3]);
 });

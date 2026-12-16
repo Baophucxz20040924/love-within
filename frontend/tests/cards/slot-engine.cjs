@@ -36,8 +36,13 @@ function backend(relative) {
 const serverRng = backend('services/slot/rng.ts');
 const serverEngine = backend('services/slot/engine.ts');
 const serverMath = backend('services/slot/mathV1.ts');
+const serverTables = backend('services/slot/math.ts');
 const browserEngine = loadModule(path.resolve(frontendSrc, 'features/cards/slotEngine.ts'), () => ({}));
-const math = JSON.parse(JSON.stringify(serverMath.describeMath()));
+/** v1 golden vectors run on the v1 table; the current table (v2) gets the same cross-checks below. */
+const V1 = serverMath.MATH_V1;
+const CURRENT = serverTables.CURRENT_MATH;
+const math = JSON.parse(JSON.stringify(serverTables.describeTable(V1)));
+const currentMath = JSON.parse(JSON.stringify(serverTables.describeTable(CURRENT)));
 const plain = value => JSON.parse(JSON.stringify(value));
 const SEED = 'a'.repeat(64);
 
@@ -48,14 +53,24 @@ function browserStreamFromServerBlocks(nonce, blocks = 64) {
   return browserEngine.blockStream(list);
 }
 
-test('the browser knows the published v1 math hash', () => {
-  assert.equal(browserEngine.KNOWN_MATH_HASHES[math.version], math.hash);
+test('the browser knows every published math hash', () => {
+  for (const table of Object.values(serverTables.MATH_TABLES)) assert.equal(browserEngine.KNOWN_MATH_HASHES[table.version], table.hash, table.version);
   assert.equal(math.hash, serverMath.MATH_HASH);
+  assert.equal(currentMath.version, 'ember-slot-v2');
+});
+
+test('engines agree on the current table over a thousand nonces and every bet level', () => {
+  for (let nonce = 0; nonce < 1000; nonce++) {
+    const bet = [10, 20, 50, 100, 200, 500, 1000, 2000][nonce % 8];
+    const expected = serverEngine.spin(serverRng.seedStream(SEED, 'golden', nonce), bet, CURRENT);
+    const actual = browserEngine.spin(currentMath, browserStreamFromServerBlocks(nonce), bet);
+    assert.deepEqual(plain(actual), plain(expected), `v2 nonce ${nonce} bet ${bet}`);
+  }
 });
 
 test('engines agree on every golden nonce, including cascades, Wilds and a free spin feature', () => {
   for (const nonce of [0, 1, 2, 3, 17, 403]) {
-    const expected = serverEngine.spin(serverRng.seedStream(SEED, 'golden', nonce), 10);
+    const expected = serverEngine.spin(serverRng.seedStream(SEED, 'golden', nonce), 10, V1);
     const actual = browserEngine.spin(math, browserStreamFromServerBlocks(nonce), 10);
     assert.deepEqual(plain(actual), plain(expected), `nonce ${nonce}`);
   }
@@ -69,7 +84,7 @@ test('engines agree on every golden nonce, including cascades, Wilds and a free 
 test('engines agree over a thousand consecutive nonces and other bets', async () => {
   for (let nonce = 0; nonce < 1000; nonce++) {
     const bet = [10, 20, 50, 100, 200][nonce % 5];
-    const expected = serverEngine.spin(serverRng.seedStream(SEED, 'golden', nonce), bet);
+    const expected = serverEngine.spin(serverRng.seedStream(SEED, 'golden', nonce), bet, V1);
     const actual = browserEngine.spin(math, browserStreamFromServerBlocks(nonce), bet);
     assert.deepEqual(plain(actual), plain(expected), `nonce ${nonce} bet ${bet}`);
   }
@@ -77,8 +92,11 @@ test('engines agree over a thousand consecutive nonces and other bets', async ()
 
 test('replaySpin recomputes a spin with Web Crypto HMAC and matches the server, growing the block budget as needed', async () => {
   for (const nonce of [0, 2, 403]) {
-    const expected = serverEngine.spin(serverRng.seedStream(SEED, 'golden', nonce), 10);
+    const expected = serverEngine.spin(serverRng.seedStream(SEED, 'golden', nonce), 10, V1);
     const actual = await browserEngine.replaySpin(math, SEED, 'golden', nonce, 10);
+    assert.deepEqual(plain(actual), plain(expected), `v1 nonce ${nonce}`);
+    const expectedV2 = serverEngine.spin(serverRng.seedStream(SEED, 'golden', nonce), 10, CURRENT);
+    assert.deepEqual(plain(await browserEngine.replaySpin(currentMath, SEED, 'golden', nonce, 10)), plain(expectedV2), `v2 nonce ${nonce}`);
     assert.deepEqual(plain(actual), plain(expected), `nonce ${nonce}`);
     assert(browserEngine.sameScript(actual, plain(expected)));
   }

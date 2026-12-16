@@ -7,9 +7,10 @@ import type { SlotMath, SlotRound, SlotSpinResult, SlotStep, SlotWin } from './s
  * frontend/tests/cards/slot-engine.cjs pin it to the server.
  */
 
-/** SHA-256 of the v1 math as published by the server; a different hash means the server runs other numbers. */
+/** SHA-256 of each frozen math table as published by the server; a different hash means the server runs other numbers. */
 export const KNOWN_MATH_HASHES: Record<string, string> = {
   'ember-slot-v1': '6aae6bc78884f177fe9080081b183d0d39e5ef7302285786d336a75e1978e091',
+  'ember-slot-v2': '21224874c318701566c325023fa8485d974c92cab741a4a945c5da5ec327ee15',
 };
 
 export const WILD = 8;

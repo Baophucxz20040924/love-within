@@ -1,34 +1,37 @@
 import type { SeedStream } from './rng.js';
-import {
-  BASE_STRIPS, CELL_COUNT, COLUMN_HEIGHTS, COLUMN_OFFSETS, COLUMNS, FRAME, FRAME_CHANCE_BASE, FRAME_CHANCE_FREE, FRAME_COLUMNS,
-  FRAME_DENOMINATOR, FREE_SPINS_BASE, FREE_SPINS_MAX, FREE_SPINS_PER_EXTRA_SCATTER, FREE_SPINS_RETRIGGER, FREE_START_STEP, FREE_STRIPS,
-  MATH_HASH, MATH_VERSION, MAX_CASCADES, MAX_WIN_MULTIPLIER, MIN_MATCH_COLUMNS, MULTIPLIER_STEPS, PAYING_SYMBOLS, PAYTABLE, SCATTER,
-  SCATTER_TRIGGER, WILD,
-} from './mathV1.js';
+import { CURRENT_MATH } from './math.js';
+import type { HashedMathTable } from './table.js';
 
 /**
  * Ember Slot engine: one call resolves a whole spin, including the free spin feature it may open. Pure and
- * deterministic: the same seed stream and bet always give the same script. The browser replays the script and can
- * recompute it with the revealed seed (frontend/src/features/cards/slotEngine.ts mirrors this file).
+ * deterministic: the same seed stream, bet and math table always give the same script. The browser replays the
+ * script and can recompute it with the revealed seed (frontend/src/features/cards/slotEngine.ts mirrors this file).
  *
  * Random draws, in order, per spin: for each column left to right, one stop position on that column's strip, then
  * one frame roll for every landing cell on a frame column that is not a scatter. Each cascade draws one frame roll
  * per new cell on a frame column (top to bottom) in the same way. Nothing else consumes randomness.
  */
 
+/** Wild and Scatter ids, and the frame marker: a cell value `>= FRAME` is a fire-framed symbol. Same in every table. */
+export const WILD = 8;
+export const SCATTER = 9;
+export const FRAME = 10;
+/** Safety bound on cascades within a spin. Real chains end long before this; it only guards the loop. */
+const MAX_CASCADES = 64;
+
 export interface SlotWin {
   symbol: number;
   /** Matching columns counted from the left (3..6). */
   columns: number;
   ways: number;
-  /** Cell indexes (column-major, see COLUMN_OFFSETS) that take part in this win. */
+  /** Cell indexes (column-major) that take part in this win. */
   cells: number[];
   /** Ember before the step multiplier. */
   amount: number;
 }
 
 export interface SlotStep {
-  /** The 24 cells evaluated in this step. `cell % FRAME` is the symbol, `cell >= FRAME` means a fire frame. */
+  /** The cells evaluated in this step. `cell % FRAME` is the symbol, `cell >= FRAME` means a fire frame. */
   grid: number[];
   multiplier: number;
   wins: SlotWin[];
@@ -62,73 +65,81 @@ export interface SlotSpinResult {
   draws: number;
 }
 
+interface Layout { heights: readonly number[]; offsets: number[]; cells: number; columns: number; frameColumn: boolean[] }
 interface Mode { strips: readonly (readonly number[])[]; frameChance: number; startStep: number }
-const BASE_MODE: Mode = { strips: BASE_STRIPS, frameChance: FRAME_CHANCE_BASE, startStep: 0 };
-const FREE_MODE: Mode = { strips: FREE_STRIPS, frameChance: FRAME_CHANCE_FREE, startStep: FREE_START_STEP };
-const IS_FRAME_COLUMN = COLUMN_HEIGHTS.map((_, column) => FRAME_COLUMNS.includes(column));
-
 interface Budget { cap: number; total: number; capped: boolean }
 
-function land(stream: SeedStream, mode: Mode, column: number, symbol: number): number {
-  if (!IS_FRAME_COLUMN[column] || symbol === SCATTER) return symbol;
-  return stream.int(FRAME_DENOMINATOR) < mode.frameChance ? symbol + FRAME : symbol;
+const layouts = new WeakMap<HashedMathTable, Layout>();
+function layoutOf(math: HashedMathTable): Layout {
+  let layout = layouts.get(math);
+  if (!layout) {
+    const offsets: number[] = [];
+    let cells = 0;
+    for (const height of math.columnHeights) { offsets.push(cells); cells += height; }
+    layout = { heights: math.columnHeights, offsets, cells, columns: math.columnHeights.length, frameColumn: math.columnHeights.map((_, column) => math.frameColumns.includes(column)) };
+    layouts.set(math, layout);
+  }
+  return layout;
+}
+
+function land(stream: SeedStream, math: HashedMathTable, layout: Layout, mode: Mode, column: number, symbol: number): number {
+  if (!layout.frameColumn[column] || symbol === SCATTER) return symbol;
+  return stream.int(math.frameDenominator) < mode.frameChance ? symbol + FRAME : symbol;
 }
 
 /** Ways evaluation of one grid. Exported for tests; `spin` is the only entry point the service uses. */
-export function evaluate(grid: number[], bet: number): SlotWin[] {
+export function evaluate(grid: number[], bet: number, math: HashedMathTable = CURRENT_MATH): SlotWin[] {
+  const { heights, offsets, columns: columnCount } = layoutOf(math);
   const wins: SlotWin[] = [];
-  const count = new Array<number>(COLUMNS);
-  for (let symbol = 0; symbol < PAYING_SYMBOLS; symbol++) {
+  for (let symbol = 0; symbol < math.paytable.length; symbol++) {
     let columns = 0;
     let ways = 1;
-    for (let column = 0; column < COLUMNS; column++) {
-      const offset = COLUMN_OFFSETS[column];
-      const height = COLUMN_HEIGHTS[column];
+    for (let column = 0; column < columnCount; column++) {
       let matches = 0;
-      for (let row = 0; row < height; row++) {
-        const value = grid[offset + row] % FRAME;
+      for (let row = 0; row < heights[column]; row++) {
+        const value = grid[offsets[column] + row] % FRAME;
         if (value === symbol || value === WILD) matches++;
       }
       if (matches === 0) break;
-      count[column] = matches;
       columns++;
       ways *= matches;
     }
-    if (columns < MIN_MATCH_COLUMNS) continue;
+    if (columns < math.minMatchColumns) continue;
     const cells: number[] = [];
     for (let column = 0; column < columns; column++) {
-      const offset = COLUMN_OFFSETS[column];
-      for (let row = 0; row < COLUMN_HEIGHTS[column]; row++) {
-        const value = grid[offset + row] % FRAME;
-        if (value === symbol || value === WILD) cells.push(offset + row);
+      for (let row = 0; row < heights[column]; row++) {
+        const value = grid[offsets[column] + row] % FRAME;
+        if (value === symbol || value === WILD) cells.push(offsets[column] + row);
       }
     }
-    const pay = PAYTABLE[symbol][columns - MIN_MATCH_COLUMNS];
+    const pay = math.paytable[symbol][columns - math.minMatchColumns];
     wins.push({ symbol, columns, ways, cells, amount: (pay * ways * bet) / 10 });
   }
   return wins;
 }
 
-function playRound(stream: SeedStream, bet: number, mode: Mode, budget: Budget): SlotRound {
-  const grid = new Array<number>(CELL_COUNT);
-  const cursor = new Array<number>(COLUMNS);
-  for (let column = 0; column < COLUMNS; column++) {
+function playRound(stream: SeedStream, bet: number, math: HashedMathTable, mode: Mode, budget: Budget): SlotRound {
+  const layout = layoutOf(math);
+  const { heights, offsets, cells, columns } = layout;
+  const grid = new Array<number>(cells);
+  const cursor = new Array<number>(columns);
+  for (let column = 0; column < columns; column++) {
     const strip = mode.strips[column];
     const stop = stream.int(strip.length);
     cursor[column] = stop;
-    const offset = COLUMN_OFFSETS[column];
-    for (let row = 0; row < COLUMN_HEIGHTS[column]; row++) {
-      grid[offset + row] = land(stream, mode, column, strip[(stop + row) % strip.length]);
+    for (let row = 0; row < heights[column]; row++) {
+      grid[offsets[column] + row] = land(stream, math, layout, mode, column, strip[(stop + row) % strip.length]);
     }
   }
 
   const steps: SlotStep[] = [];
   let roundWin = 0;
   let stepIndex = mode.startStep;
-  const removed = new Array<boolean>(CELL_COUNT);
+  const ladder = math.multiplierSteps;
+  const removed = new Array<boolean>(cells);
   for (let cascade = 0; cascade < MAX_CASCADES; cascade++) {
-    const multiplier = MULTIPLIER_STEPS[Math.min(stepIndex, MULTIPLIER_STEPS.length - 1)];
-    const wins = budget.capped ? [] : evaluate(grid, bet);
+    const multiplier = ladder[Math.min(stepIndex, ladder.length - 1)];
+    const wins = budget.capped ? [] : evaluate(grid, bet, math);
     const step: SlotStep = { grid: grid.slice(), multiplier, wins, wilds: [], win: 0 };
     steps.push(step);
     if (wins.length === 0) break;
@@ -162,11 +173,10 @@ function playRound(stream: SeedStream, bet: number, mode: Mode, budget: Budget):
 
     if (budget.capped) break;
 
-    for (let column = 0; column < COLUMNS; column++) {
-      const offset = COLUMN_OFFSETS[column];
-      const height = COLUMN_HEIGHTS[column];
-      let write = height - 1;
-      for (let row = height - 1; row >= 0; row--) {
+    for (let column = 0; column < columns; column++) {
+      const offset = offsets[column];
+      let write = heights[column] - 1;
+      for (let row = heights[column] - 1; row >= 0; row--) {
         if (removed[offset + row]) continue;
         grid[offset + write] = grid[offset + row];
         write--;
@@ -174,20 +184,20 @@ function playRound(stream: SeedStream, bet: number, mode: Mode, budget: Budget):
       const strip = mode.strips[column];
       for (let row = write; row >= 0; row--) {
         cursor[column] = (cursor[column] - 1 + strip.length) % strip.length;
-        grid[offset + row] = land(stream, mode, column, strip[cursor[column]]);
+        grid[offset + row] = land(stream, math, layout, mode, column, strip[cursor[column]]);
       }
     }
     stepIndex++;
   }
 
   let scatters = 0;
-  for (let cell = 0; cell < CELL_COUNT; cell++) if (grid[cell] === SCATTER) scatters++;
+  for (let cell = 0; cell < cells; cell++) if (grid[cell] === SCATTER) scatters++;
   return { steps, win: roundWin, scatters, awarded: 0 };
 }
 
-function freeSpinsFor(scatters: number, retrigger: boolean): number {
-  if (scatters < SCATTER_TRIGGER) return 0;
-  return (retrigger ? FREE_SPINS_RETRIGGER : FREE_SPINS_BASE) + FREE_SPINS_PER_EXTRA_SCATTER * (scatters - SCATTER_TRIGGER);
+function freeSpinsFor(math: HashedMathTable, scatters: number, retrigger: boolean): number {
+  if (scatters < math.scatterTrigger) return 0;
+  return (retrigger ? math.freeSpinsRetrigger : math.freeSpinsBase) + math.freeSpinsPerExtraScatter * (scatters - math.scatterTrigger);
 }
 
 function maxMultiplierOf(rounds: SlotRound[]): number {
@@ -196,22 +206,24 @@ function maxMultiplierOf(rounds: SlotRound[]): number {
   return max;
 }
 
-export function spin(stream: SeedStream, bet: number): SlotSpinResult {
+export function spin(stream: SeedStream, bet: number, math: HashedMathTable = CURRENT_MATH): SlotSpinResult {
   if (!Number.isSafeInteger(bet) || bet <= 0 || bet % 10 !== 0) throw new RangeError('bet must be a positive multiple of 10');
-  const budget: Budget = { cap: bet * MAX_WIN_MULTIPLIER, total: 0, capped: false };
-  const base = playRound(stream, bet, BASE_MODE, budget);
-  base.awarded = freeSpinsFor(base.scatters, false);
+  const budget: Budget = { cap: bet * math.maxWinMultiplier, total: 0, capped: false };
+  const baseMode: Mode = { strips: math.baseStrips, frameChance: math.frameChanceBase, startStep: 0 };
+  const freeMode: Mode = { strips: math.freeStrips, frameChance: math.frameChanceFree, startStep: math.freeStartStep };
+  const base = playRound(stream, bet, math, baseMode, budget);
+  base.awarded = freeSpinsFor(math, base.scatters, false);
   const free: SlotRound[] = [];
-  let freeSpinsTotal = Math.min(FREE_SPINS_MAX, base.awarded);
+  let freeSpinsTotal = Math.min(math.freeSpinsMax, base.awarded);
   for (let index = 0; index < freeSpinsTotal && !budget.capped; index++) {
-    const round = playRound(stream, bet, FREE_MODE, budget);
-    const added = Math.min(FREE_SPINS_MAX - freeSpinsTotal, freeSpinsFor(round.scatters, true));
+    const round = playRound(stream, bet, math, freeMode, budget);
+    const added = Math.min(math.freeSpinsMax - freeSpinsTotal, freeSpinsFor(math, round.scatters, true));
     round.awarded = added;
     freeSpinsTotal += added;
     free.push(round);
   }
   return {
-    bet, mathVersion: MATH_VERSION, mathHash: MATH_HASH, base, free, freeSpinsTotal,
+    bet, mathVersion: math.version, mathHash: math.hash, base, free, freeSpinsTotal,
     totalWin: budget.total, maxMultiplier: maxMultiplierOf([base, ...free]), capped: budget.capped, draws: stream.drawn,
   };
 }

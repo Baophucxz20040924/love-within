@@ -155,7 +155,7 @@ try {
   await api('/onboard', { operationId: randomUUID(), expectedRevision: initial.revision });
   const slotState = await api('/slot/state');
   assert.equal(slotState.ember, 5000);
-  assert.equal(slotState.math.version, 'ember-slot-v1');
+  assert.equal(slotState.math.version, 'ember-slot-v2');
   assert(!JSON.stringify(slotState).includes('serverSeed":"'), 'server seed never leaves the API while active');
 
   browser = await chromium.launch({ executablePath, headless: process.env.LW_HEADED !== '1' });

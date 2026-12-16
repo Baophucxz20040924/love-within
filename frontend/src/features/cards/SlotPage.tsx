@@ -603,12 +603,13 @@ function Fairness({ state, spins, knownMath, busy, onRotated }: { state: SlotSta
     if (!spin.fairness.serverSeed) return;
     setChecks(current => ({ ...current, [spin.id]: 'checking' }));
     try {
-      const [{ spin: full }, replayed] = await Promise.all([
-        cardsApi.slotSpinById(spin.id),
-        replaySpin(state.math, spin.fairness.serverSeed, spin.fairness.clientSeed, spin.fairness.nonce, spin.bet),
-      ]);
+      const { spin: full, math } = await cardsApi.slotSpinById(spin.id);
+      // A spin is recomputed with the table it was made with; older spins may predate the current math.
+      const table = math ?? state.math;
+      const replayed = await replaySpin(table, spin.fairness.serverSeed, spin.fairness.clientSeed, spin.fairness.nonce, spin.bet);
       const commitOk = (await sha256Hex(spin.fairness.serverSeed)) === spin.fairness.commit;
-      setChecks(current => ({ ...current, [spin.id]: commitOk && sameScript(replayed, full.script) && replayed.totalWin === full.script.totalWin ? 'match' : 'mismatch' }));
+      const tableOk = KNOWN_MATH_HASHES[table.version] === table.hash && table.hash === spin.fairness.mathHash;
+      setChecks(current => ({ ...current, [spin.id]: commitOk && tableOk && sameScript(replayed, full.script) && replayed.totalWin === full.script.totalWin ? 'match' : 'mismatch' }));
     } catch {
       setChecks(current => ({ ...current, [spin.id]: 'error' }));
     }

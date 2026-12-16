@@ -8,7 +8,7 @@ import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { spin as runEngine, type SlotSpinResult } from './slot/engine.js';
-import { MATH_HASH, MATH_VERSION, describeMath } from './slot/mathV1.js';
+import { CURRENT_MATH, describeCurrentMath, describeTable, mathTable } from './slot/math.js';
 import { SLOT_ALGORITHM, commitServerSeed, newClientSeed, newServerSeed, seedStream } from './slot/rng.js';
 
 /**
@@ -194,7 +194,7 @@ function fingerprintOf(op: SlotOperation, bet: number): string {
 }
 
 function config() {
-  return { betLevels: env.slot.betLevels, maxPayout: env.slot.maxPayout, maxWinMultiplier: Math.min(env.slot.maxWinMultiplier, describeMath().maxWinMultiplier) };
+  return { betLevels: env.slot.betLevels, maxPayout: env.slot.maxPayout, maxWinMultiplier: Math.min(env.slot.maxWinMultiplier, CURRENT_MATH.maxWinMultiplier) };
 }
 
 async function stateOf(userId: Types.ObjectId) {
@@ -208,7 +208,7 @@ async function stateOf(userId: Types.ObjectId) {
   const last = await SlotSpin.findOne({ userId, status: 'settled' }).sort({ createdAt: -1, _id: -1 }).exec();
   const seeds = last ? await seedsFor([last]) : new Map<string, SlotSeedDoc>();
   return {
-    config: config(), math: describeMath(), seed: seedView(ensured.seed, pointer.nonce),
+    config: config(), math: describeCurrentMath(), seed: seedView(ensured.seed, pointer.nonce),
     last: last ? viewOf(last, seeds.get(String(last.seedId))) : null, ember: current.ember, revision: current.revision,
   };
 }
@@ -257,7 +257,7 @@ export const slotService = {
         spin = await SlotSpin.create({
           userId, operationId: op.operationId, fingerprint, expectedRevision: op.expectedRevision, seedId: seed._id, nonce: pointer.nonce,
           bet, payout, maxMultiplier: result.maxMultiplier, freeSpins: result.freeSpinsTotal, capped: result.capped || payout < result.totalWin,
-          mathVersion: MATH_VERSION, mathHash: MATH_HASH, script: result, status: 'pending',
+          mathVersion: result.mathVersion, mathHash: result.mathHash, script: result, status: 'pending',
         });
       } catch (error) {
         if ((error as { code?: number }).code !== 11000) throw error;
@@ -299,7 +299,9 @@ export const slotService = {
     const spin = await SlotSpin.findOne({ _id: spinId, userId, status: 'settled' }).exec();
     if (!spin) throw Errors.notFound('Lượt quay không tồn tại.');
     const seeds = await seedsFor([spin]);
-    return { spin: viewOf(spin, seeds.get(String(spin.seedId))) };
+    // The table the spin was made with, so the browser can recompute spins from before a math change.
+    const table = mathTable(spin.mathVersion);
+    return { spin: viewOf(spin, seeds.get(String(spin.seedId))), math: table ? describeTable(table) : null };
   },
 
   /** Reveal the current server seed and start a new pair. The old seed's spins stay verifiable through history. */
@@ -340,7 +342,7 @@ export const slotService = {
       { $sort: { _id: -1 } },
     ]).option({ maxTimeMS: 5000 }).exec();
     return {
-      mathVersion: MATH_VERSION, mathHash: MATH_HASH,
+      mathVersion: CURRENT_MATH.version, mathHash: CURRENT_MATH.hash,
       days: rows.map(row => ({ day: row._id, spins: row.spins, players: row.players, wagered: row.wagered, paid: row.paid, rtp: row.wagered ? Number((row.paid / row.wagered).toFixed(4)) : null, maxPayout: row.maxPayout })),
     };
   },

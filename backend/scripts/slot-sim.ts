@@ -2,7 +2,7 @@
  * Ember Slot Monte Carlo. Spreads N spins over worker threads and prints RTP (with a 95% confidence interval),
  * hit rate, free spin frequency, win distribution, cascade length distribution and cap hits.
  *
- *   npx tsx scripts/slot-sim.ts [spins=200000000] [workers=cpus] [--json out.json]
+ *   npx tsx scripts/slot-sim.ts [spins=200000000] [workers=cpus] [--math ember-slot-v1] [--md out.md] [--json out.json]
  *
  * The simulation uses the xoshiro stream, not HMAC, so it measures the math, not the seed scheme.
  */
@@ -12,7 +12,14 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { simulationStream } from '../src/services/slot/rng.js';
 import { spin } from '../src/services/slot/engine.js';
-import { MATH_HASH, MATH_VERSION, MULTIPLIER_STEPS } from '../src/services/slot/mathV1.js';
+import { CURRENT_MATH, mathTable } from '../src/services/slot/math.js';
+
+/** `--math ember-slot-v1` simulates an older table; workers read the same choice from workerData. */
+const mathArg = process.argv.indexOf('--math');
+const chosenVersion = (isMainThread ? (mathArg >= 0 ? process.argv[mathArg + 1] : CURRENT_MATH.version) : (workerData as { version: string }).version);
+const MATH = mathTable(chosenVersion);
+if (!MATH) throw new Error(`unknown math version ${chosenVersion}`);
+const { version: MATH_VERSION, hash: MATH_HASH, multiplierSteps: MULTIPLIER_STEPS } = MATH;
 
 const BET = 10;
 /** Win bands as multiples of the bet, upper bounds exclusive. */
@@ -64,7 +71,7 @@ function run(spins: number, seed: number): Tally {
   const tally = emptyTally();
   const stream = simulationStream(seed);
   for (let i = 0; i < spins; i++) {
-    const result = spin(stream, BET);
+    const result = spin(stream, BET, MATH);
     const win = result.totalWin;
     const multiple = win / BET;
     tally.spins++; tally.wagered += BET; tally.won += win; tally.wonSq += multiple * multiple;
@@ -149,10 +156,12 @@ function report(tally: Tally, elapsedMs: number): string {
 }
 
 if (!isMainThread) {
-  const { spins, seed } = workerData as { spins: number; seed: number };
+  const { spins, seed } = workerData as { spins: number; seed: number; version: string };
   parentPort!.postMessage(run(spins, seed));
 } else {
   const args = process.argv.slice(2);
+  const mathIndex = args.indexOf('--math');
+  if (mathIndex >= 0) args.splice(mathIndex, 2);
   const jsonIndex = args.indexOf('--json');
   const jsonPath = jsonIndex >= 0 ? args.splice(jsonIndex, 2)[1] : null;
   const mdIndex = args.indexOf('--md');
@@ -165,7 +174,7 @@ if (!isMainThread) {
   let pending = workers;
   const file = fileURLToPath(import.meta.url);
   for (let w = 0; w < workers; w++) {
-    const worker = new Worker(file, { workerData: { spins: perWorker, seed: 0x1234_5678 + w * 7919 }, execArgv: process.execArgv });
+    const worker = new Worker(file, { workerData: { spins: perWorker, seed: 0x1234_5678 + w * 7919, version: MATH_VERSION }, execArgv: process.execArgv });
     worker.on('message', (partial: Tally) => {
       merge(tally, partial);
       pending--;

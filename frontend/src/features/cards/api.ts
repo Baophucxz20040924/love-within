@@ -1,7 +1,7 @@
 import { apiRequest } from '../../lib/apiClient';
 import type { Action, Board, BuyResult, Catalog, Difficulty, EmberDuelInbox, MatchResult, OpenResult, PlayerView, PvpChallengeList, PvpMatchView, RandomPackResult, UpgradeResult, WriteResult } from './types';
 import type { AviatorState, AviatorBet, AviatorRound } from './aviatorTypes';
-import type { SlotHistoryResponse, SlotRotateResponse, SlotSpinResponse, SlotSpinView, SlotState } from './slotTypes';
+import type { SlotHistoryResponse, SlotMath, SlotRotateResponse, SlotSpinResponse, SlotSpinView, SlotState } from './slotTypes';
 
 const base = '/friends/cards';
 export const cardsKey = (userId: string) => ['friends', 'cards', userId] as const;
@@ -45,6 +45,6 @@ export const cardsApi = {
   slotState: (signal?: AbortSignal) => apiRequest<SlotState>(`${base}/slot/state`, { signal, timeoutMs: 15_000 }),
   slotSpin: (op: Operation, bet: number) => apiRequest<SlotSpinResponse>(`${base}/slot/spins`, { method: 'POST', body: { ...op, bet }, timeoutMs: 20_000 }),
   slotHistory: (limit = 30, signal?: AbortSignal) => apiRequest<SlotHistoryResponse>(`${base}/slot/history?limit=${limit}`, { signal, timeoutMs: 15_000 }),
-  slotSpinById: (spinId: string, signal?: AbortSignal) => apiRequest<{ spin: SlotSpinView }>(`${base}/slot/spins/${encodeURIComponent(spinId)}`, { signal, timeoutMs: 15_000 }),
+  slotSpinById: (spinId: string, signal?: AbortSignal) => apiRequest<{ spin: SlotSpinView; math: SlotMath | null }>(`${base}/slot/spins/${encodeURIComponent(spinId)}`, { signal, timeoutMs: 15_000 }),
   slotRotateSeed: (clientSeed: string | null) => apiRequest<SlotRotateResponse>(`${base}/slot/seed/rotate`, { method: 'POST', body: { clientSeed }, timeoutMs: 15_000 }),
 };
