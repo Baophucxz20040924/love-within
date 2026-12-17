@@ -19,7 +19,7 @@ import './slot.css';
 
 const slotKey = ['friends', 'cards', 'slot'] as const;
 const historyKey = [...slotKey, 'history'] as const;
-const STORAGE = { bet: 'lw.slot.bet', fast: 'lw.slot.fast', haptics: 'lw.slot.haptics', viewed: 'lw.slot.viewed' } as const;
+const STORAGE = { bet: 'lw.slot.bet', fast: 'lw.slot.fast', haptics: 'lw.slot.haptics', viewed: 'lw.slot.viewed', calm: 'lw.slot.calm' } as const;
 const AUTO_COUNTS = [10, 25, 50, 100, 200, Infinity] as const;
 const AUTO_WIN_STOPS = [0, 10, 25, 50] as const;
 /** Loss stops as multiples of the bet, so they scale with the level. */
@@ -66,7 +66,12 @@ export function SlotPage() {
   const [dialog, setDialog] = useState<DialogName>(null);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [reducedMotion, setReducedMotion] = useState(reducedMotionQuery);
-  const [calm] = useState(() => calmDevice() || read('lw.slot.calm', '0') === '1');
+  // Background effects: on by default, except on iPhone/iPad where they start off (some models stall with them).
+  // The player can switch them either way from the menu; the choice is remembered per device.
+  const [calm, setCalm] = useState(() => {
+    const stored = read(STORAGE.calm, '');
+    return stored === '1' ? true : stored === '0' ? false : calmDevice();
+  });
 
   const reels = useRef<ReelsHandle>(null);
   const bar = useRef<MultiplierBarHandle>(null);
@@ -396,6 +401,7 @@ export function SlotPage() {
         <label><Switch checked={!muted} onChange={() => toggleMute()} ariaLabel="Âm thanh" /><span>Âm thanh</span></label>
         <label><Switch checked={haptics} onChange={setHaptics} ariaLabel="Rung khi thắng lớn" /><span>Rung khi thắng lớn</span></label>
         <label><Switch checked={fast} onChange={setFast} ariaLabel="Quay nhanh" /><span>Quay nhanh</span></label>
+        <label><Switch checked={!calm} onChange={on => { setCalm(!on); write(STORAGE.calm, on ? '0' : '1'); }} ariaLabel="Hiệu ứng nền" /><span>Hiệu ứng nền<small>Tro bay, đèn lồng đung đưa, than hồng nhấp nháy. Tắt nếu máy bị giật hoặc bấm Quay không phản hồi.</small></span></label>
       </div>
       <p className="slot-dialog__note">Ember chỉ là tiền trong Ember Duel, không nạp và không quy đổi ra tiền thật.</p>
     </SlotDialog>

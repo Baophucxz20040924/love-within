@@ -509,6 +509,8 @@
 .slot-menu button:hover { border-color: rgba(255, 194, 74, .7); }
 .slot-menu__switches { display: grid; gap: 10px; padding: 4px 2px; }
 .slot-menu__switches label { display: flex; align-items: center; gap: 10px; font-size: .9rem; }
+.slot-menu__switches label > span { display: grid; gap: 2px; }
+.slot-menu__switches small { color: var(--sl-muted); font-size: .74rem; line-height: 1.4; }
 .slot-btn { min-height: 44px; padding: 0 16px; border: 2px solid transparent; border-radius: 12px; background: rgba(5, 7, 15, .6) padding-box, linear-gradient(160deg, #8a6a3a, #3a2410) border-box; color: var(--sl-text); font: inherit; font-weight: 800; cursor: pointer; }
 .slot-btn--primary { background: linear-gradient(180deg, #ffe9a8, #ffc24a 60%, #ff9a2a) padding-box, linear-gradient(160deg, #fff6d2, #c47a12) border-box; color: #2b1407; }
 .slot-btn--ghost { background: transparent; }

@@ -239,6 +239,17 @@ try {
     await page.getByRole('button', { name: 'Menu' }).click();
     await page.getByRole('dialog').waitFor();
     await shot('04-menu');
+    // Background effects: on by default on this (non-iOS) profile; switching off adds the calm class and is remembered.
+    const effects = page.getByRole('switch', { name: 'Hiệu ứng nền' });
+    assert.equal(await effects.isChecked(), true, 'background effects start on outside iOS');
+    assert.equal(await page.locator('.slot-page.is-calm').count(), 0);
+    await effects.evaluate(input => input.click());
+    await page.locator('.slot-page.is-calm').waitFor({ timeout: 5_000 });
+    assert.equal(await page.evaluate(() => localStorage.getItem('lw.slot.calm')), '1');
+    assert.equal(await page.locator('.slot-forge__ash').isVisible(), false, 'ash hidden while effects are off');
+    await effects.evaluate(input => input.click());
+    await page.waitForFunction(() => !document.querySelector('.slot-page.is-calm'), null, { timeout: 5_000 });
+    assert.equal(await page.evaluate(() => localStorage.getItem('lw.slot.calm')), '0');
     await page.getByRole('button', { name: 'Bảng trả thưởng' }).click();
     await page.getByRole('dialog', { name: 'Bảng trả thưởng' }).waitFor();
     await shot('05-paytable');
