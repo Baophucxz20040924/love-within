@@ -9,6 +9,9 @@
 
 const MUTE_KEY = 'lw.aviator.muted';
 const MASTER_GAIN = 0.7;
+/** Engine level at take-off and the extra it gains by 100x. Kept well under the other sounds so it sits in the background. */
+const JET_LEVEL = 0.11;
+const JET_CLIMB = 0.05;
 
 export class AviatorAudio {
   private context?: AudioContext;
@@ -213,7 +216,7 @@ export class AviatorAudio {
     const now = context.currentTime;
     const gain = context.createGain();
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.32, now + 1.2);
+    gain.gain.exponentialRampToValueAtTime(JET_LEVEL, now + 1.2);
     gain.connect(this.master);
     // Roar: noise through a band that opens as the plane climbs.
     const roar = this.noiseSource(context);
@@ -258,7 +261,7 @@ export class AviatorAudio {
     hiss.connect(hissFilter).connect(hissGain).connect(gain);
     for (const source of [roar, rumble, whine, hiss]) source.start(now);
     // Take-off thrust.
-    this.burst(now, 1.4, { type: 'lowpass', from: 300, to: 1800, gain: 0.25, attack: 0.25 });
+    this.burst(now, 1.4, { type: 'lowpass', from: 300, to: 1800, gain: 0.09, attack: 0.25 });
     this.jet = {
       sources: [roar, rumble, whine, hiss],
       nodes: [gain, roarFilter, roarGain, rumbleFilter, rumbleGain, whineFilter, whineGain, hissFilter, hissGain],
@@ -277,7 +280,7 @@ export class AviatorAudio {
     jet.whineFilter.frequency.setTargetAtTime(1500 + level * 2600, now, 0.25);
     jet.whine.frequency.setTargetAtTime(1500 + level * 2600, now, 0.25);
     jet.rumble.frequency.setTargetAtTime(68 + level * 70, now, 0.3);
-    jet.gain.gain.setTargetAtTime(0.32 + level * 0.14, now, 0.3);
+    jet.gain.gain.setTargetAtTime(JET_LEVEL + level * JET_CLIMB, now, 0.3);
   }
 
   stopJet(immediate = false): void {
