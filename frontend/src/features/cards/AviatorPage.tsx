@@ -14,6 +14,7 @@ import {
   type AviatorSnapshot, type FlightPhase,
 } from './aviatorFlight';
 import type { AviatorBet, AviatorCashout, AviatorRound, AviatorState } from './aviatorTypes';
+import { AviatorAudio } from './aviatorAudio';
 // The dark Ember Duel shell lives in cards.css; import it so a direct visit or refresh matches the hub.
 import './cards.css';
 import './aviator.css';
@@ -81,6 +82,11 @@ export function AviatorPage() {
   const placingQueued = useRef(false);
   const seenBets = useRef<Set<string> | null>(null);
   const offsetRef = useRef<number | null>(null);
+  const audioRef = useRef<AviatorAudio | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [soundReady, setSoundReady] = useState(false);
+  /** What the sound layer last reacted to, so each beep, take-off, crash and jump plays once. */
+  const soundState = useRef<{ roundId: string | null; phase: FlightPhase | null; beeped: number; jumpRound: string | null; jumps: Set<string> | null }>({ roundId: null, phase: null, beeped: 0, jumpRound: null, jumps: null });
 
   const data = query.data;
   const round = data?.round;
@@ -151,6 +157,87 @@ export function AviatorPage() {
   const autoValid = autoTarget === null || (Number.isFinite(autoTarget) && autoTarget >= MIN_AUTO_CASHOUT);
   const short = Boolean(data && stakeValid && stake > data.ember);
 
+  // ---- sound ----------------------------------------------------------------------------------------------------
+  useEffect(() => {
+    const audio = new AviatorAudio();
+    audioRef.current = audio;
+    setMuted(audio.muted);
+    // Browsers only start audio from a gesture: the first tap or key on the page turns sound on.
+    const unlock = () => {
+      audio.unlock();
+      window.setTimeout(() => setSoundReady(audio.unlocked), 60);
+    };
+    const onVisibility = () => { if (document.hidden) audio.pause(); else audio.recover(); };
+    document.addEventListener('pointerdown', unlock, { passive: true });
+    document.addEventListener('keydown', unlock);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('pointerdown', unlock);
+      document.removeEventListener('keydown', unlock);
+      document.removeEventListener('visibilitychange', onVisibility);
+      audio.dispose();
+      audioRef.current = null;
+    };
+  }, []);
+
+  // Phase sounds: countdown pips in the last five seconds, the engine while flying, the fly-away on crash.
+  const soundPhase = frame?.phase ?? null;
+  const soundRoundId = round?.id ?? null;
+  const countdownSecond = frame && frame.phase === 'waiting' ? Math.ceil(frame.remainingMs / 1000) : 0;
+  const flightMultiplier = frame?.phase === 'running' ? frame.multiplier : 1;
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !soundReady || !soundPhase || !soundRoundId) return;
+    const state = soundState.current;
+    const newRound = state.roundId !== soundRoundId;
+    if (newRound) { state.roundId = soundRoundId; state.beeped = 0; }
+    const previous = newRound ? null : state.phase;
+    state.phase = soundPhase;
+    if (soundPhase === 'waiting') {
+      audio.stopJet(true);
+      if (countdownSecond >= 1 && countdownSecond <= 5 && state.beeped !== countdownSecond) {
+        state.beeped = countdownSecond;
+        audio.countdown(countdownSecond);
+      }
+    } else if (soundPhase === 'running') {
+      // Also covers opening the page mid-flight: the engine joins in without a take-off from the ground.
+      audio.startJet();
+      audio.setJet(flightMultiplier);
+    } else if (soundPhase === 'crashed') {
+      if (previous === 'running') audio.flyAway();
+      else audio.stopJet(true);
+    } else {
+      audio.stopJet(true);
+    }
+  }, [soundReady, soundPhase, soundRoundId, countdownSecond, flightMultiplier]);
+
+  // A parachutist for every new cash out in the shared round; the ones already there when the page opened stay quiet.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !round) return;
+    const state = soundState.current;
+    const cashouts = data?.crowd?.cashouts ?? NO_CASHOUTS;
+    if (state.jumpRound !== round.id || !state.jumps) {
+      const fresh = state.jumpRound !== null && state.jumps !== null;
+      state.jumpRound = round.id;
+      state.jumps = new Set(fresh ? [] : cashouts.map(cashout => cashout.id));
+    }
+    for (const cashout of cashouts) {
+      if (state.jumps.has(cashout.id)) continue;
+      state.jumps.add(cashout.id);
+      if (soundReady) audio.parachute(cashout.me);
+    }
+  }, [data?.crowd?.cashouts, round, soundReady]);
+
+  function toggleMute() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const next = !muted;
+    audio.setMuted(next);
+    if (!next) { audio.unlock(); window.setTimeout(() => setSoundReady(audio.unlocked), 60); }
+    setMuted(next);
+  }
+
   async function place(betAmount: number, autoCashout: number | null) {
     const current = queryClient.getQueryData<AviatorSnapshot>(aviatorKey);
     if (!current || current.round.phase !== 'waiting') return false;
@@ -159,6 +246,7 @@ export function AviatorPage() {
       await queryClient.cancelQueries({ queryKey: aviatorKey, exact: true });
       const next = await timed(() => cardsApi.aviatorBet(operation(current.revision), current.round.id, betAmount, autoCashout));
       queryClient.setQueryData(aviatorKey, next);
+      audioRef.current?.betPlaced();
       return true;
     } catch (error) {
       toast.error(error instanceof ApiRequestError ? error.message : 'Không đặt được cược.');
@@ -225,6 +313,7 @@ export function AviatorPage() {
   const cashouts = data?.crowd?.cashouts ?? NO_CASHOUTS;
   const announce = phase === 'waiting' ? 'Đang mở cược cho vòng mới.' : phase === 'running' ? 'Máy bay đã cất cánh.' : phase === 'crashed' && round ? `Máy bay đã rơi tại ${formatMultiplier(round.crashMultiplier ?? round.currentMultiplier)}.` : 'Đang chuẩn bị vòng mới.';
   const headerActions = <>
+    <button type="button" className={`avx-icon-btn${muted ? ' is-muted' : ''}`} aria-pressed={!muted} aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'} onClick={toggleMute}><SoundIcon muted={muted} /></button>
     <button type="button" className="avx-icon-btn" aria-label="Cách chơi" onClick={() => setHelpOpen(true)}><Icon name="helpCircle" size={20} /></button>
     {data && <span className="avx-balance"><Icon name="coins" size={16} /><strong>{formatEmber(data.ember)}</strong><span>Ember</span></span>}
   </>;
@@ -597,4 +686,14 @@ function Dialog({ open, title, onClose, children }: { open: boolean; title: stri
       {children}
     </div>
   </dialog>;
+}
+
+/** Speaker icon for the mute toggle (the shared Icon set has none). */
+function SoundIcon({ muted }: { muted: boolean }) {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor" fillOpacity=".15" />
+    {muted
+      ? <><line x1="23" y1="9" x2="17" y2="15" /><line x1="17" y1="9" x2="23" y2="15" /></>
+      : <><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M19 5a10 10 0 0 1 0 14" /></>}
+  </svg>;
 }

@@ -33,6 +33,7 @@
   cursor: pointer;
 }
 .avx-icon-btn:hover { border-color: rgba(255, 194, 74, .6); color: var(--avx-gold); }
+.avx-icon-btn.is-muted { color: var(--avx-muted); }
 
 .avx-balance {
   display: inline-flex;
