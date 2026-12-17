@@ -1,5 +1,6 @@
 import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
-import { SlotSymbolSprite, symbolHref, symbolKey } from './slotSymbols';
+import { SlotSymbolSprite, symbolKey } from './slotSymbols';
+import { onSpritesChange, prepareSprites, spriteUrl, symbolSpriteUrl } from './slotSprites';
 import { FRAME, SCATTER, WILD, columnOffsets } from './slotEngine';
 
 /**
@@ -34,6 +35,8 @@ export interface ReelsHandle {
   cascade(next: number[], removed: number[], options: ReelOptions): Promise<void>;
   pulseScatters(cells: number[]): void;
   setFreeMode(on: boolean): void;
+  /** Pauses the decorative loops while a spin plays, so the frame budget goes to the reels. */
+  setBusy(on: boolean): void;
   /** Centre of a cell, in viewport coordinates. */
   cellCenter(cell: number): Point;
   /** Particle effects. Points are viewport coordinates. */
@@ -93,10 +96,20 @@ const wait = (ms: number) => new Promise<void>(resolve => window.setTimeout(reso
 
 function setSymbol(node: HTMLElement, value: number): void {
   const symbol = value % FRAME;
-  const use = node.querySelector('use');
-  use?.setAttribute('href', symbolHref(symbol));
+  const art = node.querySelector<HTMLImageElement>('img.slot-cell__art');
+  const url = symbolSpriteUrl(symbol);
+  if (art && url && art.getAttribute('src') !== url) art.src = url;
   node.dataset.sym = symbolKey(symbol);
+  node.dataset.v = String(symbol);
   node.classList.toggle('has-frame', value >= FRAME);
+}
+
+/** Re-point every symbol image after the bitmaps are ready (SVG data URLs first, then PNGs). */
+function refreshSprites(root: HTMLElement | null): void {
+  if (!root) return;
+  root.querySelectorAll<HTMLElement>('[data-v]').forEach(node => setSymbol(node, Number(node.dataset.v) + (node.classList.contains('has-frame') ? FRAME : 0)));
+  const frame = spriteUrl('frame');
+  if (frame) root.querySelectorAll<HTMLImageElement>('img.slot-cell__frame').forEach(image => { if (image.getAttribute('src') !== frame) image.src = frame; });
 }
 
 /** Memoised: the page re-renders on every spin state change, the forge must not. */
@@ -152,6 +165,15 @@ export const SlotReels = memo(forwardRef<ReelsHandle, Props>(function SlotReels(
 
   useEffect(() => {
     nodeAt.current = cellRefs.current.filter((node): node is HTMLDivElement => Boolean(node));
+  }, []);
+
+  // Symbols are drawn once into bitmaps from the inline sprite; cells show them as <img>.
+  useEffect(() => {
+    const update = () => refreshSprites(root.current);
+    const stop = onSpritesChange(update);
+    prepareSprites(root.current?.querySelector<SVGSVGElement>('svg.slot-sprite') ?? null);
+    update();
+    return () => { stop(); };
   }, []);
 
   // Cell size follows the space inside the housing; everything else derives from the --cell custom property.
@@ -489,6 +511,8 @@ export const SlotReels = memo(forwardRef<ReelsHandle, Props>(function SlotReels(
 
     setFreeMode(on) { root.current?.classList.toggle('is-free', on); },
 
+    setBusy(on) { root.current?.classList.toggle('is-busy', on); },
+
     cellCenter(cell) {
       const node = nodeAt.current[cell];
       if (!node) return { x: 0, y: 0 };
@@ -561,15 +585,15 @@ export const SlotReels = memo(forwardRef<ReelsHandle, Props>(function SlotReels(
         <div className="slot-col__window">
           <span className="slot-col__blaze" aria-hidden="true" />
           <div ref={node => { stripRefs.current[column] = node; }} className="slot-strip" style={{ display: 'none' }} aria-hidden="true">
-            {Array.from({ length: height + SPIN_NODES + height }, (_, i) => <div key={i} className="slot-strip__item"><svg viewBox="0 0 100 100" className="slot-cell__art"><use href={symbolHref(FILLER[((i < height ? i : i < height + SPIN_NODES ? i - height : i - height - SPIN_NODES) + column * 3) % SPIN_NODES])} /></svg></div>)}
+            {Array.from({ length: height + SPIN_NODES + height }, (_, i) => <div key={i} className="slot-strip__item" data-v={FILLER[((i < height ? i : i < height + SPIN_NODES ? i - height : i - height - SPIN_NODES) + column * 3) % SPIN_NODES]}><img className="slot-cell__art" alt="" draggable={false} decoding="async" /></div>)}
           </div>
           {Array.from({ length: height }, (_, row) => {
             const index = cellIndex++;
-            return <div key={row} ref={node => { cellRefs.current[index] = node; }} className="slot-cell" data-i={index} data-row={row} data-sym="gemBlue" style={{ transform: `translateY(calc(${row} * var(--cell)))` }}>
+            return <div key={row} ref={node => { cellRefs.current[index] = node; }} className="slot-cell" data-i={index} data-row={row} data-sym="scatter" data-v={SCATTER} style={{ transform: `translateY(calc(${row} * var(--cell)))` }}>
               <span className="slot-cell__plate" aria-hidden="true" />
               <span className="slot-cell__glow" aria-hidden="true" />
-              <svg viewBox="0 0 100 100" className="slot-cell__art" aria-hidden="true"><use href={symbolHref(SCATTER)} /></svg>
-              <svg viewBox="0 0 100 100" className="slot-cell__frame" aria-hidden="true"><use href="#slot-frame" /></svg>
+              <img className="slot-cell__art" alt="" draggable={false} decoding="async" />
+              <img className="slot-cell__frame" alt="" draggable={false} decoding="async" />
               <span className="slot-cell__flare" aria-hidden="true" />
             </div>;
           })}

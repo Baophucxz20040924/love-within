@@ -32,6 +32,12 @@ interface AutoPlan { remaining: number; stopOnWinX: number; stopOnLoss: number; 
 const read = (key: string, fallback: string) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
 const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* storage off */ } };
 const reducedMotionQuery = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+/**
+ * iPhone and iPad (every iOS browser is WebKit). There, a never-ending decorative loop makes WebKit repaint the whole
+ * forge every frame at 3x density, which starves the reels: a tap on Quay seems to do nothing until the app is
+ * backgrounded. These devices get the calm variant: ambient loops off, spin animations unchanged.
+ */
+const calmDevice = () => typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const timeLabel = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 const shortHash = (hash: string) => `${hash.slice(0, 8)}…${hash.slice(-6)}`;
 
@@ -60,6 +66,7 @@ export function SlotPage() {
   const [dialog, setDialog] = useState<DialogName>(null);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [reducedMotion, setReducedMotion] = useState(reducedMotionQuery);
+  const [calm] = useState(() => calmDevice() || read('lw.slot.calm', '0') === '1');
 
   const reels = useRef<ReelsHandle>(null);
   const bar = useRef<MultiplierBarHandle>(null);
@@ -100,6 +107,7 @@ export function SlotPage() {
   }, []);
 
   useEffect(() => { write(STORAGE.bet, String(betIndex)); }, [betIndex]);
+  useEffect(() => { reels.current?.setBusy(busy); }, [busy]);
   useEffect(() => { write(STORAGE.fast, fast ? '1' : '0'); }, [fast]);
   useEffect(() => { write(STORAGE.haptics, haptics ? '1' : '0'); }, [haptics]);
 
@@ -335,7 +343,7 @@ export function SlotPage() {
   const canSpin = !busy && data.ember >= bet;
   const freeStartIndex = data.math.multiplierSteps.indexOf(data.math.freeStartMultiplier);
 
-  return <Page title="Ember Slot" back="/friends/cards" bell={false} width="wide" className="slot-page" actions={headerActions}>
+  return <Page title="Ember Slot" back="/friends/cards" bell={false} width="wide" className={`slot-page${calm ? ' is-calm' : ''}`} actions={headerActions}>
     <div className={`slot${fast ? ' is-fast' : ''}`}>
       <div className="slot__main">
         <SlotMultiplierBar ref={bar} steps={data.math.multiplierSteps} freeStartIndex={freeStartIndex} />

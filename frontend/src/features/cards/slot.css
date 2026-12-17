@@ -132,7 +132,7 @@
 .slot-scene__moon { position: absolute; top: -10%; left: 2%; width: 34%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(214, 221, 255, .55) 0%, rgba(155, 140, 255, .28) 25%, rgba(124, 92, 255, 0) 65%); }
 .slot-scene__moon::after { content: ''; position: absolute; left: 36%; top: 36%; width: 20%; height: 20%; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #d6ddff 60%, #9b8cff); box-shadow: 0 0 30px rgba(214, 221, 255, .8); }
 .slot-scene__skyline { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 52%; }
-.slot-scene__ground { position: absolute; left: -10%; right: -10%; bottom: -30%; height: 60%; background: radial-gradient(closest-side, rgba(255, 122, 26, .45), rgba(255, 122, 26, .12) 50%, transparent 72%); filter: blur(4px); animation: slot-breathe 4s ease-in-out infinite; }
+.slot-scene__ground { position: absolute; left: -10%; right: -10%; bottom: -30%; height: 60%; background: radial-gradient(closest-side, rgba(255, 122, 26, .45), rgba(255, 122, 26, .12) 50%, rgba(255, 122, 26, 0) 75%); will-change: opacity; animation: slot-breathe 4s ease-in-out infinite; }
 .slot-forge.is-winning .slot-scene__ground { animation-duration: 1.2s; }
 .slot-forge.is-free { background: linear-gradient(180deg, #1f1442 0%, #140f33 40%, #07060f 100%); }
 .slot-forge.is-free .slot-scene__ground { background: radial-gradient(closest-side, rgba(124, 92, 255, .5), rgba(124, 92, 255, .14) 50%, transparent 72%); }
@@ -150,8 +150,15 @@
   animation: slot-ash 26s linear infinite;
   opacity: .9;
 }
-.slot-forge__ash span:nth-child(2) { background-size: 340px 340px; animation-duration: 38s; animation-delay: -9s; opacity: .6; }
-.slot-forge__ash span:nth-child(3) { background-size: 180px 180px; animation-duration: 20s; animation-delay: -4s; opacity: .5; }
+.slot-forge__ash span { will-change: transform; }
+
+/* Calm variant (iPhone, iPad): no endless decorative loops, so WebKit has nothing to repaint while idle and the reels get every frame when they turn. Spin, cascade and win animations are unchanged. */
+.slot-page.is-calm .slot-forge__ash, .slot-page.is-calm .slot-col__pit { display: none; }
+.slot-page.is-calm .slot-scene__ground, .slot-page.is-calm .slot-col__lamp, .slot-page.is-calm .slot-mult__step.is-next::after, .slot-page.is-calm .slot-cell__glow { animation: none; will-change: auto; }
+.slot-page.is-calm .slot-cell[data-sym='wild'] .slot-cell__glow, .slot-page.is-calm .slot-cell[data-sym='scatter'] .slot-cell__glow { opacity: .6; }
+.slot-page.is-calm .slot-cell.is-win .slot-cell__glow { opacity: 1; }
+.slot-page.is-calm .slot-overlay__hint, .slot-page.is-calm .slot-overlay__cta { animation: none; }
+.slot-forge__ash span:nth-child(n+2) { display: none; }
 @keyframes slot-ash { from { transform: translateY(0); } to { transform: translateY(50%); } }
 @keyframes slot-breathe { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
 
@@ -187,9 +194,9 @@
   height: calc(var(--rows) * var(--cell));
 }
 .slot-col { position: relative; width: var(--cell); flex: none; }
-.slot-col__lamp { position: absolute; top: calc(var(--pad) * var(--cell) * -0.1); left: 50%; width: 62%; height: calc(var(--pad) * var(--cell)); transform: translateX(-50%); pointer-events: none; filter: drop-shadow(0 4px 8px rgba(255, 122, 26, .35)); animation: slot-sway 5s ease-in-out infinite; transform-origin: 50% 0; }
+.slot-col__lamp { position: absolute; top: calc(var(--pad) * var(--cell) * -0.1); left: 50%; width: 62%; height: calc(var(--pad) * var(--cell)); transform: translateX(-50%); pointer-events: none; will-change: transform; animation: slot-sway 5s ease-in-out infinite; transform-origin: 50% 0; }
 .slot-col[data-col='5'] .slot-col__lamp { animation-delay: -2.5s; }
-.slot-col__pit { position: absolute; left: 10%; right: 10%; bottom: 6%; height: calc(var(--pad) * var(--cell) * .5); border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 154, 42, .7), rgba(255, 122, 26, .2) 60%, transparent); filter: blur(2px); pointer-events: none; animation: slot-breathe 3s ease-in-out infinite; }
+.slot-col__pit { position: absolute; left: 10%; right: 10%; bottom: 6%; height: calc(var(--pad) * var(--cell) * .5); border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 154, 42, .7), rgba(255, 122, 26, .2) 60%, rgba(255, 122, 26, 0)); pointer-events: none; will-change: opacity; animation: slot-breathe 3s ease-in-out infinite; }
 @keyframes slot-sway { 0%, 100% { transform: translateX(-50%) rotate(-2.5deg); } 50% { transform: translateX(-50%) rotate(2.5deg); } }
 .slot-col__window {
   position: relative;
@@ -203,8 +210,10 @@
 }
 /* Blazing column: the one about to land once two Moons are down. Flames climb from the bottom, the rim glows. */
 .slot-col__blaze { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; border-radius: 10px; background: linear-gradient(0deg, rgba(255, 122, 26, .9) 0%, rgba(255, 154, 42, .55) 22%, rgba(255, 194, 74, .2) 45%, transparent 70%); transition: opacity .25s; }
-.slot-col__blaze::before, .slot-col__blaze::after { content: ''; position: absolute; left: -10%; right: -10%; bottom: -6%; height: 70%; background: radial-gradient(40% 60% at 30% 100%, rgba(255, 230, 150, .85), transparent 70%), radial-gradient(45% 70% at 70% 100%, rgba(255, 140, 40, .8), transparent 70%); filter: blur(3px); animation: slot-flame .5s ease-in-out infinite alternate; }
-.slot-col__blaze::after { animation-duration: .37s; animation-delay: -.2s; left: 0; right: 0; opacity: .8; }
+/* Flames exist and animate only while the column blazes; no filter, so WebKit composites them instead of repainting. */
+.slot-col__blaze::before, .slot-col__blaze::after { content: none; }
+.slot-col.is-blazing .slot-col__blaze::before, .slot-col.is-blazing .slot-col__blaze::after { content: ''; position: absolute; left: -10%; right: -10%; bottom: -6%; height: 70%; background: radial-gradient(40% 60% at 30% 100%, rgba(255, 230, 150, .8), rgba(255, 230, 150, 0) 75%), radial-gradient(45% 70% at 70% 100%, rgba(255, 140, 40, .75), rgba(255, 140, 40, 0) 75%); will-change: transform; animation: slot-flame .5s ease-in-out infinite alternate; }
+.slot-col.is-blazing .slot-col__blaze::after { animation-duration: .37s; animation-delay: -.2s; left: 0; right: 0; opacity: .8; }
 .slot-col.is-blazing .slot-col__blaze { opacity: 1; }
 .slot-col.is-blazing .slot-col__window { box-shadow: inset 0 0 0 2px rgba(255, 227, 161, .95), inset 0 0 30px rgba(255, 122, 26, .7), 0 0 28px rgba(255, 122, 26, .7); animation: slot-anticipate .4s ease-in-out infinite alternate; }
 .slot-col.is-landed .slot-col__window { animation: slot-thud .35s ease-out; }
@@ -213,18 +222,19 @@
 @keyframes slot-thud { 0% { transform: translateY(0); } 35% { transform: translateY(3px); } 100% { transform: translateY(0); } }
 
 .slot-strip { position: absolute; top: 0; left: 0; width: var(--cell); will-change: transform; }
-.slot-col.is-blur .slot-strip { filter: blur(1.4px); }
+.slot-col.is-blur .slot-strip { opacity: .88; }
 .slot-strip__item { position: relative; width: var(--cell); height: var(--cell); }
-.slot-strip__item .slot-cell__art { opacity: .92; }
+.slot-strip__item .slot-cell__art { opacity: .92; filter: none; }
 
-.slot-cell { position: absolute; top: 0; left: 0; width: var(--cell); height: var(--cell); will-change: transform, opacity; }
+/* No permanent will-change: 24 always-on cell layers (plus the overlap layers they force) are what overloads WebKit. Web Animations promote a cell only while it moves. */
+.slot-cell { position: absolute; top: 0; left: 0; width: var(--cell); height: var(--cell); }
 .slot-cell__plate { position: absolute; inset: 3px; border-radius: var(--sl-cell-radius); background: radial-gradient(circle at 50% 30%, rgba(70, 80, 122, .35), rgba(12, 16, 30, .1) 70%); }
-.slot-cell__glow { position: absolute; inset: 3px; border-radius: var(--sl-cell-radius); opacity: 0; pointer-events: none; will-change: opacity; }
-.slot-cell__art { position: absolute; inset: 5%; width: 90%; height: 90%; filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .6)); }
+.slot-cell__glow { position: absolute; inset: 3px; border-radius: var(--sl-cell-radius); opacity: 0; pointer-events: none; }
+.slot-cell__art { position: absolute; inset: 5%; width: 90%; height: 90%; }
 .slot-cell__frame { position: absolute; inset: 0; display: none; width: 100%; height: 100%; pointer-events: none; }
 .slot-cell.has-frame .slot-cell__frame { display: block; }
 .slot-cell.has-frame .slot-cell__plate { background: radial-gradient(circle at 50% 40%, rgba(255, 154, 42, .3), rgba(60, 26, 8, .5) 75%); }
-.slot-frame__flow { animation: slot-frame-flow 2.4s linear infinite; }
+.slot-frame__flow { opacity: .8; }
 @keyframes slot-frame-flow { to { stroke-dashoffset: -40; } }
 .slot-cell[data-sym='wild'] .slot-cell__glow { box-shadow: 0 0 24px rgba(255, 194, 74, .9); animation: slot-glow-pulse 2.2s ease-in-out infinite; }
 .slot-cell[data-sym='scatter'] .slot-cell__glow { box-shadow: 0 0 22px rgba(155, 140, 255, .8); animation: slot-glow-pulse 3s ease-in-out infinite; }
@@ -246,6 +256,7 @@
 @keyframes slot-burn-art { 0% { filter: brightness(1); transform: scale(1); } 50% { filter: brightness(2.2) saturate(1.5); transform: scale(.85) rotate(-6deg); } 100% { filter: brightness(1); transform: scale(1); } }
 
 .slot-fx { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+.slot-forge.is-busy .slot-forge__ash span, .slot-forge.is-busy .slot-scene__ground, .slot-forge.is-busy .slot-col__lamp, .slot-forge.is-busy .slot-col__pit { animation-play-state: paused; }
 
 .slot-free-counter {
   position: absolute;
@@ -423,12 +434,15 @@
 }
 .slot-spin::before { content: ''; position: absolute; inset: -12px; border-radius: 50%; background: repeating-conic-gradient(from 0deg, #c98a3a 0deg 9deg, transparent 9deg 18deg); -webkit-mask: radial-gradient(circle, transparent 60%, #000 61%, #000 72%, transparent 73%); mask: radial-gradient(circle, transparent 60%, #000 61%, #000 72%, transparent 73%); opacity: .9; pointer-events: none; }
 .slot-spin:active { transform: scale(.94); }
-.slot-spin:disabled { filter: saturate(.55) brightness(.8); cursor: default; }
+/* Dimmed with an overlay, not a filter: a filter over the turning ring would repaint the whole button every frame. */
+.slot-spin:disabled { cursor: default; }
+.slot-spin:disabled::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: rgba(8, 10, 20, .35); pointer-events: none; }
 .slot-spin.is-auto { background: radial-gradient(circle at 50% 32%, #e4d6ff 0%, #b48cff 38%, #7c5cff 68%, #3b2a8a 100%); color: #1b0f3a; box-shadow: 0 0 0 5px #2a1c5a, 0 0 0 8px #9b8cff, 0 0 0 9px #3b2a8a, 0 12px 28px rgba(124, 92, 255, .45); }
 .slot-spin__label { font-size: 1.05rem; text-shadow: 0 1px 0 rgba(255, 244, 214, .5); }
 .slot-spin__count { font-size: 1.5rem; line-height: 1; }
-.slot-spin__ring { position: absolute; inset: -12px; border-radius: 50%; opacity: 0; pointer-events: none; background: conic-gradient(from 0deg, transparent 0deg 300deg, #fff6d2 360deg); -webkit-mask: radial-gradient(circle, transparent 60%, #000 61%, #000 72%, transparent 73%); mask: radial-gradient(circle, transparent 60%, #000 61%, #000 72%, transparent 73%); }
-.slot-spin.is-busy .slot-spin__ring { opacity: 1; animation: slot-rotate 1.1s linear infinite; }
+/* Busy ring: a bordered circle with one bright arc. No mask or gradient, so rotating it is a pure compositor transform. */
+.slot-spin__ring { position: absolute; inset: -11px; border: 3px solid transparent; border-top-color: #fff6d2; border-right-color: rgba(255, 246, 210, .45); border-radius: 50%; opacity: 0; pointer-events: none; }
+.slot-spin.is-busy .slot-spin__ring { opacity: 1; will-change: transform; animation: slot-rotate 1.1s linear infinite; }
 @keyframes slot-rotate { to { transform: rotate(360deg); } }
 
 /* ---- side panel (desktop) */
