@@ -13,7 +13,7 @@ const SERVER_SEED = 'a'.repeat(64);
 const code = c => e => { assert.equal(e.code, c, e.message); return true; };
 const plain = value => JSON.parse(JSON.stringify(value));
 
-function fixture({ enabled = true, maxPayout = 1_000_000, ember = 1000 } = {}) {
+function fixture({ enabled = true, mistEnabled = true, maxPayout = 1_000_000, ember = 1000 } = {}) {
   const base = slotLoader();
   const realRng = base('services/slot/rng.ts');
   // Fixed seeds make every spin reproducible: with client seed "golden", nonces 0 and 1 lose and nonce 2 wins 652 on bet 10.
@@ -24,7 +24,7 @@ function fixture({ enabled = true, maxPayout = 1_000_000, ember = 1000 } = {}) {
   CardGamePlayer.rows.push({ _id: user, revision: 0, ruleVersion: 1, onboardedAt: '2026-12-01T00:00:00.000Z', ember, collection: {}, packs: {}, decks: [], receipts: [] });
   const logs = [];
   const load = slotLoader({
-    'config/env.ts': { env: { slot: { enabled, betLevels: [10, 20, 50, 100, 200], maxPayout, maxWinMultiplier: 5000 } } },
+    'config/env.ts': { env: { slot: { enabled, betLevels: [10, 20, 50, 100, 200], maxPayout, maxWinMultiplier: 5000, mist: { enabled: mistEnabled, betLevels: [20, 40, 100, 200] } } } },
     'models/CardGamePlayer.ts': { CardGamePlayer },
     'models/SlotSeed.ts': { SlotSeed },
     'models/SlotSpin.ts': { SlotSpin },
@@ -33,9 +33,10 @@ function fixture({ enabled = true, maxPayout = 1_000_000, ember = 1000 } = {}) {
   });
   const service = load('services/slot.service.ts').slotService;
   const engine = base('services/slot/engine.ts');
+  const mist = base('services/slot/mist/engine.ts');
   const player = () => CardGamePlayer.rows[0];
   const op = extra => ({ operationId: randomUUID(), expectedRevision: player().revision, ...extra });
-  return { service, engine, rng: realRng, op, player, logs, CardGamePlayer, SlotSeed, SlotSpin };
+  return { service, engine, mist, rng: realRng, op, player, logs, CardGamePlayer, SlotSeed, SlotSpin };
 }
 
 test('state creates the seed pair lazily, bumps the revision once and never exposes the server seed', async () => {
@@ -240,4 +241,141 @@ test('a player who has not onboarded cannot open the slot', async () => {
   CardGamePlayer.rows[0].onboardedAt = null;
   await assert.rejects(service.state(user), code('CARD_NOT_ONBOARDED'));
   await assert.rejects(service.spin(user, op(), 10), code('CARD_NOT_ONBOARDED'));
+});
+
+test('two games share one seed line: Lò Rèn and Sương Đen spins take consecutive nonces, each with its own table', async () => {
+  const { service, engine, mist, rng, op, player, logs, SlotSpin } = fixture({ ember: 100_000 });
+  const forgeState = await service.state(user);
+  const mistState = await service.state(user, 'mist');
+  assert.equal(forgeState.config.game, 'forge');
+  assert.deepEqual(plain(forgeState.config.modes), ['base']);
+  assert.equal(mistState.config.game, 'mist');
+  assert.deepEqual(plain(mistState.config.modes), ['base', 'ante', 'buy']);
+  assert.deepEqual(plain(mistState.config.betLevels), [20, 40, 100, 200]);
+  assert.equal(mistState.math.version, 'ember-mist-v1');
+  assert.equal(mistState.seed.id, forgeState.seed.id, 'same seed pair');
+  assert.equal(player().revision, 1, 'opening the second game creates nothing new');
+
+  const a = await service.spin(user, op(), 10);
+  const b = await service.spin(user, op(), 40, 'mist');
+  const c = await service.spin(user, op(), 20, 'mist', 'ante');
+  const d = await service.spin(user, op(), 10, 'forge', 'base');
+  assert.deepEqual([a, b, c, d].map(r => r.spin.fairness.nonce), [0, 1, 2, 3]);
+  assert.deepEqual([a, b, c, d].map(r => [r.spin.game, r.spin.mode, r.spin.bet, r.spin.stake]), [['forge', 'base', 10, 10], ['mist', 'base', 40, 40], ['mist', 'ante', 20, 25], ['forge', 'base', 10, 10]]);
+  assert.equal(b.spin.fairness.mathVersion, 'ember-mist-v1');
+  assert.equal(b.spin.script.game, 'mist');
+  assert.equal(b.spin.script.mode, 'base');
+  const expectedB = mist.spinMist(rng.seedStream(SERVER_SEED, 'golden', 1), 40, 'base');
+  assert.deepEqual(plain(b.spin.script), plain(expectedB), 'the Sương Đen script is exactly the engine result for the shared seed and nonce');
+  const expectedC = mist.spinMist(rng.seedStream(SERVER_SEED, 'golden', 2), 20, 'ante');
+  assert.equal(c.spin.payout, expectedC.totalWin);
+  assert.equal(c.spin.script.stake, 25);
+  const expectedD = engine.spin(rng.seedStream(SERVER_SEED, 'golden', 3), 10);
+  assert.deepEqual(plain(d.spin.script), plain(expectedD), 'Lò Rèn keeps using its own engine on the shared nonce line');
+  const spent = 10 + 40 + 25 + 10;
+  const paid = a.spin.payout + b.spin.payout + c.spin.payout + d.spin.payout;
+  assert.equal(player().ember, 100_000 - spent + paid, 'Ante debits 1.25x the bet');
+  assert.equal(logs[2].payload.game, 'mist');
+  assert.equal(logs[2].payload.mode, 'ante');
+  assert.equal(logs[2].payload.stake, 25);
+  assert.equal(logs[2].payload.net, c.spin.payout - 25);
+  assert.equal(logs[0].payload.net, a.spin.payout - 10);
+
+  // Per-game state and history; the unfiltered history shows both.
+  assert.equal((await service.state(user)).last.id, d.spin.id);
+  assert.equal((await service.state(user, 'mist')).last.id, c.spin.id);
+  assert.deepEqual((await service.history(user, 10, 'mist')).spins.map(s => s.id), [c.spin.id, b.spin.id]);
+  assert.deepEqual((await service.history(user, 10, 'forge')).spins.map(s => s.id), [d.spin.id, a.spin.id]);
+  assert.equal((await service.history(user, 10)).spins.length, 4);
+  const detail = await service.spinById(user, b.spin.id);
+  assert.equal(detail.math.version, 'ember-mist-v1');
+  assert.equal(detail.math.hash, b.spin.fairness.mathHash);
+  assert.equal(detail.math.strips.base.length, 6, 'the mist table comes with its strips for replay');
+  assert.equal(SlotSpin.rows.filter(row => row.game === 'mist').length, 2);
+
+  // Validation.
+  await assert.rejects(service.spin(user, op(), 10, 'mist'), code('SLOT_BET_INVALID'), 'mist bets are multiples of 20');
+  await assert.rejects(service.spin(user, op(), 20, 'mist', 'bonus'), code('SLOT_MODE_INVALID'));
+  await assert.rejects(service.spin(user, op(), 10, 'forge', 'ante'), code('SLOT_MODE_INVALID'), 'Lò Rèn has no Ante');
+  await assert.rejects(service.spin(user, op(), 20, 'temple'), code('SLOT_GAME_INVALID'));
+  await assert.rejects(service.state(user, 'temple'), code('SLOT_GAME_INVALID'));
+  assert.equal(player().slot.nonce, 4, 'rejected spins take no nonce');
+});
+
+test('buying the feature debits 100x the bet, needs that much Ember, and always opens free spins', async () => {
+  const { service, op, player, logs } = fixture({ ember: 2500 });
+  await service.state(user, 'mist');
+  await assert.rejects(service.spin(user, op(), 40, 'mist', 'buy'), code('CARD_INSUFFICIENT_EMBER'), '4 000 Ember needed');
+  assert.equal(player().ember, 2500);
+  const bought = await service.spin(user, op(), 20, 'mist', 'buy');
+  assert.equal(bought.spin.mode, 'buy');
+  assert.equal(bought.spin.stake, 2000);
+  assert(bought.spin.script.base.scatters >= 4);
+  assert(bought.spin.freeSpins >= 15);
+  assert.equal(player().ember, 2500 - 2000 + bought.spin.payout);
+  assert.equal(logs[0].payload.stake, 2000);
+  assert.equal(logs[0].payload.net, bought.spin.payout - 2000);
+  // A replay of the same operation charges nothing more.
+  const replayOp = { operationId: randomUUID(), expectedRevision: player().revision };
+  const emberBefore = player().ember;
+  if (emberBefore >= 2000) {
+    const once = await service.spin(user, replayOp, 20, 'mist', 'buy');
+    const again = await service.spin(user, replayOp, 20, 'mist', 'buy');
+    assert.equal(again.spin.id, once.spin.id);
+    assert.equal(player().ember, emberBefore - 2000 + once.spin.payout);
+    await assert.rejects(service.spin(user, replayOp, 20, 'mist', 'base'), code('CONFLICT'), 'same operation, different mode');
+  }
+});
+
+test('spins from before the lobby (no game, mode or stake) read as Lò Rèn base spins staking the bet', async () => {
+  const { service, engine, rng, op, player, SlotSpin, SlotSeed } = fixture();
+  await service.state(user);
+  const fresh = await service.spin(user, op(), 10);
+  const row = SlotSpin.rows.find(r => String(r._id) === fresh.spin.id);
+  delete row.game; delete row.mode; delete row.stake;
+  // A pending legacy spin (crash between create and the Ember write) is still debited by its bet.
+  const legacyOp = op();
+  const seed = SlotSeed.rows[0];
+  await SlotSpin.create({
+    userId: user, operationId: legacyOp.operationId, fingerprint: 'x', expectedRevision: legacyOp.expectedRevision, seedId: seed._id, nonce: player().slot.nonce,
+    bet: 20, payout: 0, maxMultiplier: 0, freeSpins: 0, capped: false, mathVersion: 'ember-slot-v2', mathHash: 'h', script: { totalWin: 0 }, status: 'pending',
+  });
+  const emberBefore = player().ember;
+  await service.state(user);
+  const legacy = SlotSpin.rows.find(r => r.operationId === legacyOp.operationId);
+  assert.equal(legacy.status, 'void', 'the write never happened, so recovery voids it');
+  assert.equal(player().ember, emberBefore);
+
+  const state = await service.state(user);
+  assert.equal(state.last.id, fresh.spin.id);
+  assert.equal(state.last.game, 'forge');
+  assert.equal(state.last.mode, 'base');
+  assert.equal(state.last.stake, 10);
+  const history = await service.history(user, 10, 'forge');
+  assert.equal(history.spins.length, 1);
+  assert.equal((await service.history(user, 10, 'mist')).spins.length, 0);
+  const detail = await service.spinById(user, fresh.spin.id);
+  assert.equal(detail.math.version, 'ember-slot-v2');
+  const replayed = engine.spin(rng.seedStream(SERVER_SEED, detail.spin.fairness.clientSeed, detail.spin.fairness.nonce), 10);
+  assert.equal(replayed.totalWin, detail.spin.payout);
+  const lobby = await service.lobby(user);
+  assert.deepEqual(plain(lobby.games.map(g => g.id)), ['forge', 'mist']);
+  assert.equal(lobby.games[0].last.id, fresh.spin.id);
+  assert.equal(lobby.games[0].last.stake, 10);
+  assert.equal(lobby.games[1].last, null);
+  assert.equal(lobby.games[1].card.isNew, true);
+  assert.equal(lobby.games[1].enabled, true);
+  assert.equal(lobby.ember, player().ember);
+});
+
+test('SLOT_MIST_ENABLED=false stops Sương Đen only', async () => {
+  const { service, op } = fixture({ mistEnabled: false });
+  await service.state(user);
+  await assert.rejects(service.state(user, 'mist'), code('SLOT_DISABLED'));
+  await assert.rejects(service.spin(user, op(), 20, 'mist'), code('SLOT_DISABLED'));
+  const ok = await service.spin(user, op(), 10);
+  assert.equal(ok.spin.game, 'forge');
+  const lobby = await service.lobby(user);
+  assert.equal(lobby.games[1].enabled, false);
+  assert.equal(lobby.games[0].enabled, true);
 });

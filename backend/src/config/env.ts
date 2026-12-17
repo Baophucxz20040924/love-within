@@ -159,6 +159,14 @@ export const env = {
     betLevels: asIntList(optional('SLOT_BET_LEVELS', '10,20,50,100,200,500,1000,2000'), 'SLOT_BET_LEVELS', 10, 1_000_000, 10),
     maxPayout: asInt(optional('SLOT_MAX_PAYOUT', '10000000'), 'SLOT_MAX_PAYOUT', 1, 2_147_483_647),
     maxWinMultiplier: asInt(optional('SLOT_MAX_WIN_MULTIPLIER', '5000'), 'SLOT_MAX_WIN_MULTIPLIER', 1, 100_000),
+    /**
+     * Sương Đen (plan/EMBER_GATES.md). Bet levels are multiples of 20 so every payout of its 0.25x paytable, the
+     * 1.25x Ante stake and the 100x buy are integers. SLOT_ENABLED=false also stops this game.
+     */
+    mist: {
+      enabled: asBool(optional('SLOT_MIST_ENABLED', 'true'), 'SLOT_MIST_ENABLED'),
+      betLevels: asIntList(optional('SLOT_MIST_BET_LEVELS', '20,40,100,200,500,1000,2000'), 'SLOT_MIST_BET_LEVELS', 20, 1_000_000, 20),
+    },
   },
 } as const;
 

@@ -67,14 +67,21 @@ cardGameRouter.post('/aviator/bets', cardWriteLimiter, validate({ body: base.ext
 cardGameRouter.post('/aviator/bets/:betId/cashout', cardActionLimiter, validate({ params: z.object({ betId: aviatorBetId }), body: base.extend({ roundId: aviatorRoundId }) }),
   asyncHandler(async (req, res) => ok(res, await aviatorService.cashout(me(req), req.body, req.params.betId as string, req.body.roundId))));
 
-/** Ember Slot (plan/EMBER_SLOT.md §5.1). Bet levels come from env, so the body only checks shape; the service checks the level. */
-cardGameRouter.get('/slot/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await slotService.state(me(req)))));
-cardGameRouter.get('/slot/history', expensiveReadLimiter, validate({ query: z.object({ limit: z.coerce.number().int().min(1).max(50).default(20) }) }),
-  asyncHandler(async (req, res) => ok(res, await slotService.history(me(req), Number(req.query.limit)))));
+/**
+ * Ember Slot (plan/EMBER_SLOT.md §5.1, plan/EMBER_GATES.md §6.1). Bet levels come from env, so the body only checks
+ * shape; the service checks the level, the game and the mode. `game` defaults to Lò Rèn and `mode` to a plain spin,
+ * so clients from before the lobby keep working.
+ */
+const slotGame = z.enum(['forge', 'mist']).optional();
+cardGameRouter.get('/slot/lobby', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await slotService.lobby(me(req)))));
+cardGameRouter.get('/slot/state', expensiveReadLimiter, validate({ query: z.object({ game: slotGame }) }),
+  asyncHandler(async (req, res) => ok(res, await slotService.state(me(req), req.query.game as string | undefined))));
+cardGameRouter.get('/slot/history', expensiveReadLimiter, validate({ query: z.object({ limit: z.coerce.number().int().min(1).max(50).default(20), game: slotGame }) }),
+  asyncHandler(async (req, res) => ok(res, await slotService.history(me(req), Number(req.query.limit), req.query.game as string | undefined))));
 cardGameRouter.get('/slot/spins/:spinId', expensiveReadLimiter, validate({ params: z.object({ spinId: mongoId }) }),
   asyncHandler(async (req, res) => ok(res, await slotService.spinById(me(req), req.params.spinId as string))));
-cardGameRouter.post('/slot/spins', slotSpinLimiter, validate({ body: base.extend({ bet: z.number().int().min(10).max(1_000_000) }) }),
-  asyncHandler(async (req, res) => ok(res, await slotService.spin(me(req), req.body, req.body.bet))));
+cardGameRouter.post('/slot/spins', slotSpinLimiter, validate({ body: base.extend({ bet: z.number().int().min(10).max(1_000_000), game: slotGame, mode: z.enum(['base', 'ante', 'buy']).optional() }) }),
+  asyncHandler(async (req, res) => ok(res, await slotService.spin(me(req), req.body, req.body.bet, req.body.game, req.body.mode))));
 cardGameRouter.post('/slot/seed/rotate', cardWriteLimiter, validate({ body: z.object({ clientSeed: z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/).nullable().optional() }) }),
   asyncHandler(async (req, res) => ok(res, await slotService.rotateSeed(me(req), req.body.clientSeed))));
 cardGameRouter.post('/daily/claim-login', cardWriteLimiter, validate({ body: base }),

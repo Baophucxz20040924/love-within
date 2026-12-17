@@ -33,8 +33,9 @@
     "test:moments:browser": "node tests/moments/browser.mjs --local-mock-runtime",
     "test:media": "node tests/post-media/media.cjs && node tests/post-media/upload.cjs && node tests/post-media/player.cjs && node tests/post-media/composer.cjs",
     "test:media:browser": "node tests/post-media/browser.mjs",
-    "test:slot-engine": "node --test tests/cards/slot-engine.cjs",
+    "test:slot-engine": "node --test tests/cards/slot-engine.cjs tests/cards/mist-engine.cjs",
     "test:slot:browser": "node tests/cards/slot-browser.mjs --local-mock-runtime",
+    "test:mist:browser": "node tests/cards/mist-browser.mjs --local-mock-runtime",
     "test:aviator-sound:browser": "node tests/cards/aviator-sound-browser.mjs --local-mock-runtime"
   },
   "dependencies": {

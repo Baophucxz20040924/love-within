@@ -7,13 +7,14 @@ import { SlotSpin, type SlotSpinDoc } from '../models/SlotSpin.js';
 import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
-import { spin as runEngine, type SlotSpinResult } from './slot/engine.js';
-import { CURRENT_MATH, describeCurrentMath, describeTable, mathTable } from './slot/math.js';
+import { SLOT_GAMES, SLOT_GAME_IDS, gameOf, isSlotGameId, isSlotMode, type SlotGame, type SlotGameId, type SlotMode } from './slot/games.js';
 import { SLOT_ALGORITHM, commitServerSeed, newClientSeed, newServerSeed, seedStream } from './slot/rng.js';
 
 /**
- * Ember Slot (plan/EMBER_SLOT.md §5.1). Every spin is resolved on the server from the player's committed seed pair,
- * written to Ember in one atomic update and stored with its full script so the browser only replays it.
+ * Ember Slot (plan/EMBER_SLOT.md §5.1, plan/EMBER_GATES.md §6.1): Lò Rèn and Sương Đen on one seed line. Every spin
+ * is resolved on the server from the player's committed seed pair, written to Ember in one atomic update and stored
+ * with its full script so the browser only replays it. The game decides the outcome and the stake (Ante 1.25x, a
+ * bought feature 100x); the service never looks inside a script.
  *
  * Money path, in order:
  *   1. the same operationId returns the stored outcome;
@@ -39,7 +40,11 @@ export interface SlotFairness {
 
 export interface SlotSpinSummary {
   id: string;
+  game: SlotGameId;
+  mode: SlotMode;
   bet: number;
+  /** Ember debited for the spin. */
+  stake: number;
   payout: number;
   maxMultiplier: number;
   freeSpins: number;
@@ -49,15 +54,17 @@ export interface SlotSpinSummary {
   fairness: SlotFairness;
 }
 
-export interface SlotSpinView extends SlotSpinSummary { script: SlotSpinResult }
+export interface SlotSpinView extends SlotSpinSummary { script: unknown }
 
 export interface SlotSeedView { id: string; commit: string; clientSeed: string; nonce: number; algorithm: string }
 
 const disabled = () => new AppError(503, 'SLOT_DISABLED', 'Ember Slot đang tạm dừng.');
 const CLIENT_SEED = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** Process-local RTP watch: a math or code bug that prints Ember shows up here long before the daily report. */
-const watch = { wagered: 0, paid: 0, spins: 0, warnedAt: 0 };
+/** Process-local RTP watch per game: a math or code bug that prints Ember shows up here long before the daily report. */
+const watch: Record<SlotGameId, { wagered: number; paid: number; spins: number; warnedAt: number }> = {
+  forge: { wagered: 0, paid: 0, spins: 0, warnedAt: 0 }, mist: { wagered: 0, paid: 0, spins: 0, warnedAt: 0 },
+};
 const WATCH_MIN_SPINS = 2_000;
 const WATCH_RTP_LIMIT = 1.5;
 const WATCH_WARN_EVERY_MS = 60 * 60_000;
@@ -65,6 +72,26 @@ const WATCH_WARN_EVERY_MS = 60 * 60_000;
 function assertEnabled(): void {
   if (!env.slot.enabled) throw disabled();
 }
+
+/** The requested game, enabled. Old clients send nothing and get Lò Rèn. */
+function gameFor(id: unknown): SlotGame {
+  if (id !== undefined && id !== null && !isSlotGameId(id)) throw new AppError(422, 'SLOT_GAME_INVALID', 'Game không tồn tại.');
+  const game = gameOf(id as string | undefined);
+  if (!game.enabled()) throw new AppError(503, 'SLOT_DISABLED', `${game.name} đang tạm dừng.`);
+  return game;
+}
+
+function modeFor(game: SlotGame, mode: unknown): SlotMode {
+  if (mode === undefined || mode === null) return 'base';
+  if (!isSlotMode(mode) || !game.modes.includes(mode)) throw new AppError(422, 'SLOT_MODE_INVALID', `${game.name} không có chế độ này.`);
+  return mode;
+}
+
+const spinGame = (spin: Pick<SlotSpinDoc, 'game'>): SlotGameId => (isSlotGameId(spin.game) ? spin.game : 'forge');
+const spinMode = (spin: Pick<SlotSpinDoc, 'mode'>): SlotMode => (isSlotMode(spin.mode) ? spin.mode : 'base');
+const spinStake = (spin: Pick<SlotSpinDoc, 'stake' | 'bet'>): number => spin.stake ?? spin.bet;
+/** Filter for one game's spins; rows from before the lobby have no `game` and are Lò Rèn. */
+const gameFilter = (game: SlotGameId) => (game === 'forge' ? { game: { $in: ['forge', null] } } : { game });
 
 function playerState(userId: Types.ObjectId): Promise<CardPlayer | null> {
   return CardGamePlayer.findById(userId).lean<CardPlayer>().exec();
@@ -88,13 +115,14 @@ function fairnessOf(spin: SlotSpinDoc, seed: Pick<SlotSeedDoc, 'commit' | 'clien
 
 function summaryOf(spin: SlotSpinDoc, seed: SlotSeedDoc | undefined): SlotSpinSummary {
   return {
-    id: String(spin._id), bet: spin.bet, payout: spin.payout, maxMultiplier: spin.maxMultiplier, freeSpins: spin.freeSpins, capped: spin.capped,
+    id: String(spin._id), game: spinGame(spin), mode: spinMode(spin), bet: spin.bet, stake: spinStake(spin), payout: spin.payout,
+    maxMultiplier: spin.maxMultiplier, freeSpins: spin.freeSpins, capped: spin.capped,
     status: spin.status, createdAt: spin.createdAt.toISOString(), fairness: fairnessOf(spin, seed),
   };
 }
 
 function viewOf(spin: SlotSpinDoc, seed: SlotSeedDoc | undefined): SlotSpinView {
-  return { ...summaryOf(spin, seed), script: spin.script as SlotSpinResult };
+  return { ...summaryOf(spin, seed), script: spin.script };
 }
 
 /** Seeds for a set of spins, server seed included where it is already public. */
@@ -145,14 +173,16 @@ async function ensureSeed(player: CardPlayer): Promise<{ seed: SlotSeedDoc; poin
 async function settle(spin: SlotSpinDoc): Promise<SlotSpinDoc> {
   const settled = await SlotSpin.findOneAndUpdate({ _id: spin._id, status: 'pending' }, { $set: { status: 'settled', settledAt: new Date() } }, { new: true }).exec();
   if (!settled) return (await SlotSpin.findById(spin._id).exec()) ?? spin;
+  const game = spinGame(spin), mode = spinMode(spin), stake = spinStake(spin);
   await cardGameRepository.log(spin.userId, 'ember', `slot:spin:${spin.operationId}`, {
-    source: 'slot', action: 'spin', spinId: String(spin._id), bet: spin.bet, payout: spin.payout, net: spin.payout - spin.bet,
+    source: 'slot', action: 'spin', game, mode, spinId: String(spin._id), bet: spin.bet, stake, payout: spin.payout, net: spin.payout - stake,
     seedId: String(spin.seedId), nonce: spin.nonce, maxMultiplier: spin.maxMultiplier, freeSpins: spin.freeSpins, capped: spin.capped, mathVersion: spin.mathVersion,
   });
-  watch.wagered += spin.bet; watch.paid += spin.payout; watch.spins += 1;
-  if (watch.spins >= WATCH_MIN_SPINS && watch.paid > watch.wagered * WATCH_RTP_LIMIT && Date.now() - watch.warnedAt > WATCH_WARN_EVERY_MS) {
-    watch.warnedAt = Date.now();
-    logger.warn('slot RTP above watch limit since boot', { spins: watch.spins, wagered: watch.wagered, paid: watch.paid, rtp: Number((watch.paid / watch.wagered).toFixed(3)) });
+  const tally = watch[game];
+  tally.wagered += stake; tally.paid += spin.payout; tally.spins += 1;
+  if (tally.spins >= WATCH_MIN_SPINS && tally.paid > tally.wagered * WATCH_RTP_LIMIT && Date.now() - tally.warnedAt > WATCH_WARN_EVERY_MS) {
+    tally.warnedAt = Date.now();
+    logger.warn('slot RTP above watch limit since boot', { game, spins: tally.spins, wagered: tally.wagered, paid: tally.paid, rtp: Number((tally.paid / tally.wagered).toFixed(3)) });
   }
   return settled;
 }
@@ -189,15 +219,20 @@ async function recoverPending(userId: Types.ObjectId): Promise<void> {
   for (const spin of pending) await resolvePending(spin);
 }
 
-function fingerprintOf(op: SlotOperation, bet: number): string {
-  return createHash('sha256').update(JSON.stringify([op.expectedRevision, bet])).digest('hex');
+/** Lò Rèn base spins keep the pre-lobby fingerprint, so a spin pending across the deploy still replays. */
+function fingerprintOf(op: SlotOperation, bet: number, game: SlotGameId, mode: SlotMode): string {
+  const content = game === 'forge' && mode === 'base' ? [op.expectedRevision, bet] : [op.expectedRevision, bet, game, mode];
+  return createHash('sha256').update(JSON.stringify(content)).digest('hex');
 }
 
-function config() {
-  return { betLevels: env.slot.betLevels, maxPayout: env.slot.maxPayout, maxWinMultiplier: Math.min(env.slot.maxWinMultiplier, CURRENT_MATH.maxWinMultiplier) };
+function config(game: SlotGame) {
+  return {
+    game: game.id, modes: game.modes, betLevels: game.betLevels(), maxPayout: env.slot.maxPayout,
+    maxWinMultiplier: Math.min(env.slot.maxWinMultiplier, game.current.maxWinMultiplier),
+  };
 }
 
-async function stateOf(userId: Types.ObjectId) {
+async function stateOf(userId: Types.ObjectId, game: SlotGame) {
   const player = await playerState(userId);
   ensureOnboarded(player);
   const ensured = await ensureSeed(player);
@@ -205,10 +240,10 @@ async function stateOf(userId: Types.ObjectId) {
   const current = (await playerState(userId)) ?? ensured.player;
   ensureOnboarded(current);
   const pointer = current.slot ?? ensured.pointer;
-  const last = await SlotSpin.findOne({ userId, status: 'settled' }).sort({ createdAt: -1, _id: -1 }).exec();
+  const last = await SlotSpin.findOne({ userId, status: 'settled', ...gameFilter(game.id) }).sort({ createdAt: -1, _id: -1 }).exec();
   const seeds = last ? await seedsFor([last]) : new Map<string, SlotSeedDoc>();
   return {
-    config: config(), math: describeCurrentMath(), seed: seedView(ensured.seed, pointer.nonce),
+    config: config(game), math: game.describeMath(), seed: seedView(ensured.seed, pointer.nonce),
     last: last ? viewOf(last, seeds.get(String(last.seedId))) : null, ember: current.ember, revision: current.revision,
   };
 }
@@ -225,15 +260,36 @@ async function outcome(userId: Types.ObjectId, spin: SlotSpinDoc) {
 }
 
 export const slotService = {
-  async state(userId: Types.ObjectId) {
+  async state(userId: Types.ObjectId, gameId?: string | null) {
     assertEnabled();
-    return stateOf(userId);
+    return stateOf(userId, gameFor(gameId));
   },
 
-  async spin(userId: Types.ObjectId, op: SlotOperation, bet: number) {
+  /** The lobby: every game, enabled or not, with the player's balance and the last spin of each. */
+  async lobby(userId: Types.ObjectId) {
     assertEnabled();
-    if (!Number.isSafeInteger(bet) || !env.slot.betLevels.includes(bet)) throw new AppError(422, 'SLOT_BET_INVALID', `Mức cược phải là một trong: ${env.slot.betLevels.join(', ')} Ember.`);
-    const fingerprint = fingerprintOf(op, bet);
+    const player = await playerState(userId);
+    ensureOnboarded(player);
+    const games = await Promise.all(SLOT_GAME_IDS.map(async id => {
+      const game = SLOT_GAMES[id];
+      const last = await SlotSpin.findOne({ userId, status: 'settled', ...gameFilter(id) }).sort({ createdAt: -1, _id: -1 }).select('-script').exec();
+      return {
+        id, name: game.name, tagline: game.tagline, enabled: game.enabled(), modes: game.modes, betLevels: game.betLevels(),
+        math: { version: game.current.version, hash: game.current.hash }, card: game.card,
+        last: last ? { id: String(last._id), bet: last.bet, stake: spinStake(last), payout: last.payout, freeSpins: last.freeSpins, createdAt: last.createdAt.toISOString() } : null,
+      };
+    }));
+    return { games, ember: player.ember, revision: player.revision };
+  },
+
+  async spin(userId: Types.ObjectId, op: SlotOperation, bet: number, gameId?: string | null, modeId?: string | null) {
+    assertEnabled();
+    const game = gameFor(gameId);
+    const mode = modeFor(game, modeId);
+    const levels = game.betLevels();
+    if (!Number.isSafeInteger(bet) || !levels.includes(bet)) throw new AppError(422, 'SLOT_BET_INVALID', `Mức cược phải là một trong: ${levels.join(', ')} Ember.`);
+    const stake = game.stakeFor(bet, mode);
+    const fingerprint = fingerprintOf(op, bet, game.id, mode);
 
     let spin: SlotSpinDoc | null = await SlotSpin.findOne({ operationId: op.operationId }).exec();
     if (!spin) {
@@ -244,20 +300,20 @@ export const slotService = {
       const current = await playerState(userId);
       ensureOnboarded(current);
       if (current.revision !== op.expectedRevision) throw Errors.conflict('Dữ liệu Ember đã thay đổi. Hãy tải lại trước khi quay.');
-      if (current.ember < bet) throw new AppError(422, 'CARD_INSUFFICIENT_EMBER', `Cần ${bet} Ember, bạn còn ${current.ember}.`);
+      if (current.ember < stake) throw new AppError(422, 'CARD_INSUFFICIENT_EMBER', `Cần ${stake} Ember, bạn còn ${current.ember}.`);
       const pointer = current.slot;
       if (!pointer) throw Errors.conflict('Hãy tải lại Ember Slot trước khi quay.');
       const seed = await SlotSeed.findOne({ _id: pointer.seedId, userId, status: 'active' }).select('+serverSeed').exec();
       if (!seed) throw Errors.conflict('Hãy tải lại Ember Slot trước khi quay.');
 
-      const result = runEngine(seedStream(seed.serverSeed, seed.clientSeed, pointer.nonce), bet);
+      const result = game.run(seedStream(seed.serverSeed, seed.clientSeed, pointer.nonce), bet, mode);
       const hardCap = Math.min(env.slot.maxPayout, bet * env.slot.maxWinMultiplier);
       const payout = Math.min(result.totalWin, hardCap);
       try {
         spin = await SlotSpin.create({
           userId, operationId: op.operationId, fingerprint, expectedRevision: op.expectedRevision, seedId: seed._id, nonce: pointer.nonce,
-          bet, payout, maxMultiplier: result.maxMultiplier, freeSpins: result.freeSpinsTotal, capped: result.capped || payout < result.totalWin,
-          mathVersion: result.mathVersion, mathHash: result.mathHash, script: result, status: 'pending',
+          game: game.id, mode, bet, stake, payout, maxMultiplier: result.maxMultiplier, freeSpins: result.freeSpinsTotal, capped: result.capped || payout < result.totalWin,
+          mathVersion: result.mathVersion, mathHash: result.mathHash, script: result.script, status: 'pending',
         });
       } catch (error) {
         if ((error as { code?: number }).code !== 11000) throw error;
@@ -270,25 +326,28 @@ export const slotService = {
     if (spin.fingerprint !== fingerprint) throw Errors.conflict('Mã thao tác đã được dùng cho nội dung khác.');
 
     if (spin.status === 'pending') {
+      const debit = spinStake(spin);
       const updated = await CardGamePlayer.updateOne({
-        _id: userId, onboardedAt: { $ne: null }, revision: spin.expectedRevision, ember: { $gte: spin.bet },
+        _id: userId, onboardedAt: { $ne: null }, revision: spin.expectedRevision, ember: { $gte: debit },
         'slot.seedId': String(spin.seedId), 'slot.nonce': spin.nonce,
-      }, { $inc: { ember: spin.payout - spin.bet, revision: 1, 'slot.nonce': 1 } }).exec();
+      }, { $inc: { ember: spin.payout - debit, revision: 1, 'slot.nonce': 1 } }).exec();
       if (updated.modifiedCount === 1) spin = await settle(spin);
       else spin = await resolvePending(spin);
     }
     if (spin.status === 'void') {
       const player = await playerState(userId);
-      if (player && player.ember < spin.bet) throw new AppError(422, 'CARD_INSUFFICIENT_EMBER', `Cần ${spin.bet} Ember, bạn còn ${player.ember}.`);
+      const debit = spinStake(spin);
+      if (player && player.ember < debit) throw new AppError(422, 'CARD_INSUFFICIENT_EMBER', `Cần ${debit} Ember, bạn còn ${player.ember}.`);
       throw new AppError(409, 'SLOT_SPIN_VOID', 'Lượt quay chưa được áp dụng vì dữ liệu Ember đã thay đổi. Hãy tải lại.');
     }
     return outcome(userId, spin);
   },
 
-  async history(userId: Types.ObjectId, limit = 20) {
+  async history(userId: Types.ObjectId, limit = 20, gameId?: string | null) {
     assertEnabled();
     ensureOnboarded(await playerState(userId));
-    const spins = await SlotSpin.find({ userId, status: 'settled' }).sort({ createdAt: -1, _id: -1 }).limit(Math.min(50, Math.max(1, limit))).select('-script').exec();
+    const filter = gameId === undefined || gameId === null ? {} : gameFilter(gameFor(gameId).id);
+    const spins = await SlotSpin.find({ userId, status: 'settled', ...filter }).sort({ createdAt: -1, _id: -1 }).limit(Math.min(50, Math.max(1, limit))).select('-script').exec();
     const seeds = await seedsFor(spins);
     return { spins: spins.map(spin => summaryOf(spin, seeds.get(String(spin.seedId)))) };
   },
@@ -299,9 +358,8 @@ export const slotService = {
     const spin = await SlotSpin.findOne({ _id: spinId, userId, status: 'settled' }).exec();
     if (!spin) throw Errors.notFound('Lượt quay không tồn tại.');
     const seeds = await seedsFor([spin]);
-    // The table the spin was made with, so the browser can recompute spins from before a math change.
-    const table = mathTable(spin.mathVersion);
-    return { spin: viewOf(spin, seeds.get(String(spin.seedId))), math: table ? describeTable(table) : null };
+    // The table of the spin's game and version, so the browser can recompute spins from before a math change.
+    return { spin: viewOf(spin, seeds.get(String(spin.seedId))), math: gameOf(spin.game).describeVersion(spin.mathVersion) };
   },
 
   /** Reveal the current server seed and start a new pair. The old seed's spins stay verifiable through history. */
@@ -332,18 +390,24 @@ export const slotService = {
     };
   },
 
-  /** Daily totals for operators: wagered, paid, realised RTP and the biggest payout. */
+  /** Daily totals for operators, per game and mode: Ember staked, paid, realised RTP and the biggest payout. */
   async dailyStats(days = 14) {
     const since = new Date(Date.now() - Math.min(90, Math.max(1, days)) * 86_400_000);
-    const rows = await SlotSpin.aggregate<{ _id: string; spins: number; wagered: number; paid: number; maxPayout: number; players: number }>([
+    const rows = await SlotSpin.aggregate<{ _id: { day: string; game: string; mode: string }; spins: number; wagered: number; paid: number; maxPayout: number; players: number }>([
       { $match: { status: 'settled', createdAt: { $gte: since } } },
-      { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Ho_Chi_Minh' } }, spins: { $sum: 1 }, wagered: { $sum: '$bet' }, paid: { $sum: '$payout' }, maxPayout: { $max: '$payout' }, players: { $addToSet: '$userId' } } },
+      { $group: {
+        _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Ho_Chi_Minh' } }, game: { $ifNull: ['$game', 'forge'] }, mode: { $ifNull: ['$mode', 'base'] } },
+        spins: { $sum: 1 }, wagered: { $sum: { $ifNull: ['$stake', '$bet'] } }, paid: { $sum: '$payout' }, maxPayout: { $max: '$payout' }, players: { $addToSet: '$userId' },
+      } },
       { $project: { spins: 1, wagered: 1, paid: 1, maxPayout: 1, players: { $size: '$players' } } },
-      { $sort: { _id: -1 } },
+      { $sort: { '_id.day': -1, '_id.game': 1, '_id.mode': 1 } },
     ]).option({ maxTimeMS: 5000 }).exec();
     return {
-      mathVersion: CURRENT_MATH.version, mathHash: CURRENT_MATH.hash,
-      days: rows.map(row => ({ day: row._id, spins: row.spins, players: row.players, wagered: row.wagered, paid: row.paid, rtp: row.wagered ? Number((row.paid / row.wagered).toFixed(4)) : null, maxPayout: row.maxPayout })),
+      games: SLOT_GAME_IDS.map(id => ({ id, enabled: SLOT_GAMES[id].enabled(), mathVersion: SLOT_GAMES[id].current.version, mathHash: SLOT_GAMES[id].current.hash })),
+      rows: rows.map(row => ({
+        day: row._id.day, game: row._id.game, mode: row._id.mode, spins: row.spins, players: row.players, wagered: row.wagered, paid: row.paid,
+        rtp: row.wagered ? Number((row.paid / row.wagered).toFixed(4)) : null, maxPayout: row.maxPayout,
+      })),
     };
   },
 };

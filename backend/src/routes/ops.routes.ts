@@ -31,7 +31,7 @@ opsRouter.post('/reset-player', validate({ body: resetPlayerSchema }), asyncHand
   ok(res, await resetPlayer(target));
 }));
 
-/** GET /api/ops/slot/stats?days=14 — Ember Slot daily wagered, paid and realised RTP (plan/EMBER_SLOT.md §5.1). */
+/** GET /api/ops/slot/stats?days=14 — Ember Slot daily staked, paid and realised RTP per game and mode (plan/EMBER_SLOT.md §5.1, plan/EMBER_GATES.md §6.1). */
 opsRouter.get('/slot/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
   ok(res, await slotService.dailyStats(Number(req.query.days)));
 }));

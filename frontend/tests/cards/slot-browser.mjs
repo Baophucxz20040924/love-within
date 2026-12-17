@@ -199,6 +199,10 @@ try {
     await page.getByRole('link', { name: /Ember Slot/ }).waitFor({ timeout: 30_000 });
     await shot('00-hub-tile');
     await page.getByRole('link', { name: /Ember Slot/ }).click();
+    // The tile opens the lobby; Lò Rèn is the first card.
+    await page.getByRole('link', { name: /Chơi Lò Rèn/ }).waitFor({ timeout: 30_000 });
+    await shot('00b-lobby');
+    await page.getByRole('link', { name: /Chơi Lò Rèn/ }).click();
     await spinButton(page).waitFor({ timeout: 30_000 });
     await page.waitForTimeout(600);
     await shot('01-idle');
@@ -326,7 +330,7 @@ try {
   // ---- fixtures with video on both viewports -----------------------------------------------------------------------
   for (const view of (only ? [{ width: 360, height: 780, mobile: true, name: 'v360' }] : [{ width: 360, height: 780, mobile: true, name: 'v360' }, { width: 1280, height: 800, mobile: false, name: 'v1280' }])) {
     const { context, page, errors, shot } = await session({ ...view, video: true });
-    await page.goto(`${UI}/friends/cards/slot`);
+    await page.goto(`${UI}/friends/cards/slot/forge`);
     await spinButton(page).waitFor({ timeout: 30_000 });
     await page.waitForTimeout(500);
     await shot('idle');
@@ -408,7 +412,7 @@ try {
     const { context, page, errors } = await session({ width: 390, height: 844, mobile: true, video: false, name: 'throttled' });
     const client = await context.newCDPSession(page);
     await client.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-    await page.goto(`${UI}/friends/cards/slot`);
+    await page.goto(`${UI}/friends/cards/slot/forge`);
     await spinButton(page).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(800);
     // Warm-up spin: audio context creation, first-paint caches and lazy code paths stay out of the measurement.

@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../../components/Icon';
 import { Page, Skeleton } from '../../components/StatusViews';
@@ -11,35 +10,21 @@ import { SlotReels, type ReelsHandle } from './SlotReels';
 import { SlotMultiplierBar, type MultiplierBarHandle } from './SlotMultiplierBar';
 import { SlotAudio } from './slotAudio';
 import { KNOWN_MATH_HASHES, replaySpin, sameScript, sha256Hex } from './slotEngine';
+import { AutoForm, Fairness, HistoryList, SlotDialog, autoCountLabel, calmDevice, readStorage as read, reducedMotionQuery, writeStorage as write, type HistoryRow } from './slotShared';
 import { PlaybackCancelled, formatEmber, playSpin, type Overlay } from './slotPlayback';
 import { SYMBOL_NAMES, symbolHref, symbolKey } from './slotSymbols';
-import type { SlotMath, SlotSpinResult, SlotSpinSummary, SlotSpinView, SlotState } from './slotTypes';
+import type { SlotMath, SlotSpinResult, SlotSpinView, SlotState } from './slotTypes';
 import './cards.css';
 import './slot.css';
 
 const slotKey = ['friends', 'cards', 'slot'] as const;
 const historyKey = [...slotKey, 'history'] as const;
 const STORAGE = { bet: 'lw.slot.bet', fast: 'lw.slot.fast', haptics: 'lw.slot.haptics', viewed: 'lw.slot.viewed', calm: 'lw.slot.calm' } as const;
-const AUTO_COUNTS = [10, 25, 50, 100, 200, Infinity] as const;
-const AUTO_WIN_STOPS = [0, 10, 25, 50] as const;
-/** Loss stops as multiples of the bet, so they scale with the level. */
-const AUTO_LOSS_STOPS = [0, 10, 50, 200] as const;
-const autoCountLabel = (count: number) => (Number.isFinite(count) ? String(count) : '∞');
 
 type DialogName = 'menu' | 'paytable' | 'rules' | 'fairness' | 'history' | 'auto' | null;
 interface AutoPlan { remaining: number; stopOnWinX: number; stopOnLoss: number; lossSoFar: number }
 
-const read = (key: string, fallback: string) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
-const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* storage off */ } };
-const reducedMotionQuery = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-/**
- * iPhone and iPad (every iOS browser is WebKit). There, a never-ending decorative loop makes WebKit repaint the whole
- * forge every frame at 3x density, which starves the reels: a tap on Quay seems to do nothing until the app is
- * backgrounded. These devices get the calm variant: ambient loops off, spin animations unchanged.
- */
-const calmDevice = () => typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-const timeLabel = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-const shortHash = (hash: string) => `${hash.slice(0, 8)}…${hash.slice(-6)}`;
+
 
 /** The grid a finished script leaves on screen. */
 function finalGrid(script: SlotSpinResult): number[] {
@@ -298,7 +283,7 @@ export function SlotPage() {
     setDialog(null);
   }
 
-  async function replayHistory(summary: SlotSpinSummary) {
+  async function replayHistory(summary: HistoryRow) {
     const state = queryClient.getQueryData<SlotState>(slotKey);
     if (!state || busyRef.current) return;
     setDialog(null);
@@ -323,6 +308,17 @@ export function SlotPage() {
     }
   }
 
+  /** Recompute a spin with the table it was made with; older spins may predate the current math. */
+  async function verifySpin(spin: HistoryRow): Promise<boolean> {
+    if (!spin.fairness.serverSeed || !data) return false;
+    const { spin: full, math } = await cardsApi.slotSpinById(spin.id);
+    const table = math ?? data.math;
+    const replayed = await replaySpin(table, spin.fairness.serverSeed, spin.fairness.clientSeed, spin.fairness.nonce, spin.bet);
+    const commitOk = (await sha256Hex(spin.fairness.serverSeed)) === spin.fairness.commit;
+    const tableOk = KNOWN_MATH_HASHES[table.version] === table.hash && table.hash === spin.fairness.mathHash;
+    return commitOk && tableOk && sameScript(replayed, full.script) && replayed.totalWin === full.script.totalWin;
+  }
+
   function toggleMute() {
     const next = !muted;
     audio.current?.setMuted(next);
@@ -336,19 +332,19 @@ export function SlotPage() {
   </>;
 
   if (query.isError && !data) {
-    return <Page title="Ember Slot" back="/friends/cards" bell={false} className="slot-page">
+    return <Page title="Lò Rèn" back="/friends/cards/slot" bell={false} className="slot-page">
       <div className="slot-error" role="alert">
         <p>{query.error instanceof ApiRequestError ? query.error.message : 'Không tải được Ember Slot. Hãy thử lại.'}</p>
         <button type="button" className="slot-btn slot-btn--ghost" onClick={() => void query.refetch()}>Thử lại</button>
       </div>
     </Page>;
   }
-  if (!data) return <Page title="Ember Slot" back="/friends/cards" bell={false} width="wide" className="slot-page"><Skeleton height={320} count={2} /></Page>;
+  if (!data) return <Page title="Lò Rèn" back="/friends/cards/slot" bell={false} width="wide" className="slot-page"><Skeleton height={320} count={2} /></Page>;
 
   const canSpin = !busy && data.ember >= bet;
   const freeStartIndex = data.math.multiplierSteps.indexOf(data.math.freeStartMultiplier);
 
-  return <Page title="Ember Slot" back="/friends/cards" bell={false} width="wide" className={`slot-page${calm ? ' is-calm' : ''}`} actions={headerActions}>
+  return <Page title="Lò Rèn" back="/friends/cards/slot" bell={false} width="wide" className={`slot-page${calm ? ' is-calm' : ''}`} actions={headerActions}>
     <div className={`slot${fast ? ' is-fast' : ''}`}>
       <div className="slot__main">
         <SlotMultiplierBar ref={bar} steps={data.math.multiplierSteps} freeStartIndex={freeStartIndex} />
@@ -390,7 +386,7 @@ export function SlotPage() {
       </aside>
     </div>
 
-    <SlotDialog open={dialog === 'menu'} title="Ember Slot" onClose={() => setDialog(null)}>
+    <SlotDialog open={dialog === 'menu'} title="Lò Rèn" onClose={() => setDialog(null)}>
       <ul className="slot-menu">
         <li><button type="button" onClick={() => setDialog('paytable')}><Icon name="list" size={18} /> Bảng trả thưởng</button></li>
         <li><button type="button" onClick={() => setDialog('rules')}><Icon name="bookOpen" size={18} /> Luật chơi</button></li>
@@ -415,7 +411,7 @@ export function SlotPage() {
     </SlotDialog>
 
     <SlotDialog open={dialog === 'fairness'} title="Kiểm chứng công bằng" onClose={() => setDialog(null)} wide>
-      <Fairness state={data} spins={history.data?.spins ?? []} knownMath={knownMath} busy={busy} onRotated={next => { queryClient.setQueryData<SlotState>(slotKey, current => current ? { ...current, seed: next.seed, ember: next.ember, revision: next.revision } : current); void queryClient.invalidateQueries({ queryKey: historyKey }); }} />
+      <Fairness state={data} spins={history.data?.spins ?? []} knownMath={knownMath} busy={busy} verify={verifySpin} onRotated={next => { queryClient.setQueryData<SlotState>(slotKey, current => current ? { ...current, seed: next.seed, ember: next.ember, revision: next.revision } : current); void queryClient.invalidateQueries({ queryKey: historyKey }); }} />
     </SlotDialog>
 
     <SlotDialog open={dialog === 'history'} title="Lịch sử lượt quay" onClose={() => setDialog(null)}>
@@ -474,30 +470,6 @@ function SlotOverlay({ overlay, onDone, reducedMotion }: { overlay: Overlay; onD
 
 // ---- dialogs -------------------------------------------------------------------------------------------------------
 
-function SlotDialog({ open, title, onClose, children, wide = false }: { open: boolean; title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const wanted = useRef(open);
-  const titleId = useId();
-  useEffect(() => {
-    const element = ref.current;
-    wanted.current = open;
-    if (!element) return;
-    if (open && !element.open) element.showModal();
-    if (!open && element.open) element.close();
-  }, [open]);
-  // The native close event also fires when the page closes this dialog to open another; only a user close reports.
-  const onNativeClose = () => { if (wanted.current) onClose(); };
-  return <dialog ref={ref} className={`slot-dialog${wide ? ' slot-dialog--wide' : ''}`} aria-labelledby={titleId} onClose={onNativeClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="slot-dialog__inner">
-      <header className="slot-dialog__head">
-        <h2 id={titleId}>{title}</h2>
-        <button type="button" className="slot-icon-btn" aria-label="Đóng" onClick={onClose}><Icon name="x" size={18} /></button>
-      </header>
-      {open && children}
-    </div>
-  </dialog>;
-}
-
 function SymbolArt({ id, size = 40 }: { id: number; size?: number }) {
   return <svg className="slot-symbol-art" width={size} height={size} viewBox="0 0 100 100" aria-hidden="true"><use href={symbolHref(id)} /></svg>;
 }
@@ -543,119 +515,6 @@ function Rules({ math, maxWin }: { math: SlotMath; maxWin: number }) {
       <li><strong>Trần thắng</strong><span>Tổng thắng một lượt, gồm cả vòng miễn phí, tối đa {maxWin.toLocaleString('vi-VN')}× tiền cược.</span></li>
     </ol>
     <p className="slot-dialog__note">Lối chơi theo thể loại slot rơi tầng với hệ số gấp đôi. Mọi hình, tên và bảng trả thưởng là của Ember Duel. RTP {(math.stats.rtp * 100).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}% (± {(math.stats.rtpConfidence * 100).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%, đo trên {(math.stats.spins / 1e9).toLocaleString('vi-VN')} tỷ lượt mô phỏng), độ biến động cao, tần suất trúng {(math.stats.hitRate * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%, trung bình 1 trong {math.stats.freeSpinOneIn} lượt vào vòng miễn phí.</p>
-  </div>;
-}
-
-function HistoryList({ spins, loading, busy, onReplay, compact = false }: { spins: SlotSpinSummary[]; loading: boolean; busy: boolean; onReplay: (spin: SlotSpinSummary) => void; compact?: boolean }) {
-  const rows = compact ? spins.slice(0, 8) : spins;
-  return <section className={`slot-history${compact ? ' slot-side__card' : ''}`}>
-    {compact && <header><h3>Lượt gần đây</h3></header>}
-    {loading && rows.length === 0 && <p className="slot-empty">Đang tải…</p>}
-    {!loading && rows.length === 0 && <p className="slot-empty">Chưa có lượt quay nào. Bấm Quay để bắt đầu.</p>}
-    <ul className="slot-history__list">
-      {rows.map(spin => {
-        const win = spin.payout > 0;
-        return <li key={spin.id}>
-          <button type="button" disabled={busy} onClick={() => onReplay(spin)} aria-label={`Xem lại lượt lúc ${timeLabel(spin.createdAt)}, cược ${spin.bet}, nhận ${spin.payout}`}>
-            <span className="slot-history__time">{timeLabel(spin.createdAt)}</span>
-            <span className="slot-history__bet slot-tabular">{formatEmber(spin.bet)}</span>
-            <span className={`slot-history__payout slot-tabular${win ? ' is-win' : ''}`}>{win ? `+${formatEmber(spin.payout)}` : '0'}</span>
-            <span className="slot-history__tags">
-              {spin.maxMultiplier > 1 && <em className="slot-tag">×{spin.maxMultiplier}</em>}
-              {spin.freeSpins > 0 && <em className="slot-tag slot-tag--free">{spin.freeSpins} FS</em>}
-              {spin.capped && <em className="slot-tag slot-tag--max">MAX</em>}
-            </span>
-          </button>
-        </li>;
-      })}
-    </ul>
-    {!compact && <p className="slot-dialog__note">Chạm vào một lượt để xem lại kịch bản. Ember đã được cộng lúc quay, xem lại không đổi số dư.</p>}
-  </section>;
-}
-
-function AutoForm({ bet, onStart }: { bet: number; onStart: (count: number, stopOnWinX: number, stopOnLoss: number) => void }) {
-  const [count, setCount] = useState<number>(25);
-  const [winStop, setWinStop] = useState<number>(0);
-  const [lossStop, setLossStop] = useState<number>(0);
-  const infinite = !Number.isFinite(count);
-  return <div className="slot-auto">
-    <fieldset><legend>Số lượt</legend><div className="slot-choice">{AUTO_COUNTS.map(value => <button key={value} type="button" className={count === value ? 'is-on' : ''} aria-pressed={count === value} aria-label={Number.isFinite(value) ? `${value} lượt` : 'Vô hạn'} onClick={() => setCount(value)}>{autoCountLabel(value)}</button>)}</div></fieldset>
-    <fieldset><legend>Dừng khi một lượt thắng từ</legend><div className="slot-choice">{AUTO_WIN_STOPS.map(value => <button key={value} type="button" className={winStop === value ? 'is-on' : ''} aria-pressed={winStop === value} onClick={() => setWinStop(value)}>{value === 0 ? 'Không' : `${value}×`}</button>)}</div></fieldset>
-    <fieldset><legend>Dừng khi lỗ quá</legend><div className="slot-choice">{AUTO_LOSS_STOPS.map(value => <button key={value} type="button" className={lossStop === value ? 'is-on' : ''} aria-pressed={lossStop === value} onClick={() => setLossStop(value)}>{value === 0 ? 'Không' : formatEmber(value * bet)}</button>)}</div></fieldset>
-    <p className="slot-dialog__note">Luôn tự dừng khi vào vòng miễn phí, khi không đủ Ember hoặc khi bạn rời trang. {infinite ? 'Vô hạn: quay đến khi bạn bấm Dừng hoặc một điều kiện dừng xảy ra.' : `Tổng cược tối đa ${formatEmber(count * bet)} Ember.`}</p>
-    <button type="button" className="slot-btn slot-btn--primary" onClick={() => onStart(count, winStop, lossStop)}>{infinite ? 'Bắt đầu quay vô hạn' : `Bắt đầu ${count} lượt`} · {formatEmber(bet)} Ember mỗi lượt</button>
-  </div>;
-}
-
-interface RotateResult { seed: SlotState['seed']; ember: number; revision: number }
-
-function Fairness({ state, spins, knownMath, busy, onRotated }: { state: SlotState; spins: SlotSpinSummary[]; knownMath: boolean; busy: boolean; onRotated: (next: RotateResult) => void }) {
-  const toast = useToast();
-  const [clientSeed, setClientSeed] = useState('');
-  const [rotating, setRotating] = useState(false);
-  const [revealed, setRevealed] = useState<{ serverSeed: string; commit: string; clientSeed: string; nonceEnd: number; ok: boolean | null } | null>(null);
-  const [checks, setChecks] = useState<Record<string, 'checking' | 'match' | 'mismatch' | 'error'>>({});
-  const verifiable = spins.filter(spin => spin.fairness.serverSeed);
-
-  async function rotate() {
-    setRotating(true);
-    try {
-      const result = await cardsApi.slotRotateSeed(clientSeed.trim() || null);
-      onRotated(result);
-      if (result.revealed) {
-        const ok = (await sha256Hex(result.revealed.serverSeed).catch(() => null)) === result.revealed.commit;
-        setRevealed({ ...result.revealed, ok: ok === null ? null : ok });
-      }
-      setClientSeed('');
-      toast.success('Đã đổi seed. Server seed cũ đã được công bố.');
-    } catch (error) {
-      toast.error(error instanceof ApiRequestError ? error.message : 'Không đổi được seed.');
-    } finally { setRotating(false); }
-  }
-
-  async function verify(spin: SlotSpinSummary) {
-    if (!spin.fairness.serverSeed) return;
-    setChecks(current => ({ ...current, [spin.id]: 'checking' }));
-    try {
-      const { spin: full, math } = await cardsApi.slotSpinById(spin.id);
-      // A spin is recomputed with the table it was made with; older spins may predate the current math.
-      const table = math ?? state.math;
-      const replayed = await replaySpin(table, spin.fairness.serverSeed, spin.fairness.clientSeed, spin.fairness.nonce, spin.bet);
-      const commitOk = (await sha256Hex(spin.fairness.serverSeed)) === spin.fairness.commit;
-      const tableOk = KNOWN_MATH_HASHES[table.version] === table.hash && table.hash === spin.fairness.mathHash;
-      setChecks(current => ({ ...current, [spin.id]: commitOk && tableOk && sameScript(replayed, full.script) && replayed.totalWin === full.script.totalWin ? 'match' : 'mismatch' }));
-    } catch {
-      setChecks(current => ({ ...current, [spin.id]: 'error' }));
-    }
-  }
-
-  return <div className="slot-fair">
-    <dl className="slot-facts">
-      <div><dt>Thuật toán</dt><dd><code>{state.seed.algorithm}</code> · HMAC-SHA256(serverSeed, clientSeed:nonce:cursor)</dd></div>
-      <div><dt>Toán học</dt><dd><code>{state.math.version}</code> · <code title={state.math.hash}>{shortHash(state.math.hash)}</code> {knownMath ? <span className="slot-verify slot-verify--match"><Icon name="check" size={14} /> trùng bản đã công bố</span> : <span className="slot-verify slot-verify--mismatch"><Icon name="alert" size={14} /> khác bản trình duyệt biết</span>}</dd></div>
-      <div className="is-block"><dt>Hash server seed hiện tại (SHA-256, công bố trước khi quay)</dt><dd><code>{state.seed.commit}</code></dd></div>
-      <div><dt>Client seed</dt><dd><code>{state.seed.clientSeed}</code></dd></div>
-      <div><dt>Nonce kế tiếp</dt><dd>{state.seed.nonce}</dd></div>
-    </dl>
-    <div className="slot-fair__rotate">
-      <label className="slot-field"><span>Client seed mới (tùy chọn)</span><input className="input" value={clientSeed} maxLength={64} placeholder="để trống để tạo ngẫu nhiên" onChange={event => setClientSeed(event.currentTarget.value.replace(/[^A-Za-z0-9_-]/g, ''))} /></label>
-      <button type="button" className="slot-btn slot-btn--primary" disabled={rotating || busy} onClick={() => void rotate()}>{rotating ? 'Đang đổi…' : 'Đổi seed và công bố seed cũ'}</button>
-    </div>
-    {revealed && <div className="slot-fair__revealed">
-      <strong>Server seed vừa công bố</strong>
-      <code>{revealed.serverSeed}</code>
-      <small>Client seed <code>{revealed.clientSeed}</code> · {revealed.nonceEnd} lượt · {revealed.ok === null ? 'trình duyệt không tự kiểm được hash' : revealed.ok ? 'SHA-256 trùng với hash đã công bố' : 'SHA-256 KHÔNG trùng hash đã công bố'}</small>
-    </div>}
-    <h3>Kiểm lại lượt đã quay</h3>
-    {verifiable.length === 0 && <p className="slot-dialog__note">Lượt quay chỉ kiểm lại được sau khi seed của nó đã được công bố. Hãy đổi seed, rồi các lượt cũ sẽ hiện ở đây.</p>}
-    <ul className="slot-fair__list">
-      {verifiable.slice(0, 15).map(spin => <li key={spin.id}>
-        <span>{timeLabel(spin.createdAt)} · nonce {spin.fairness.nonce}</span>
-        <span className="slot-tabular">{formatEmber(spin.bet)} → {formatEmber(spin.payout)}</span>
-        <button type="button" className="slot-link" disabled={checks[spin.id] === 'checking'} onClick={() => void verify(spin)}>{checks[spin.id] === 'checking' ? 'Đang tính…' : checks[spin.id] === 'match' ? '✓ Khớp' : checks[spin.id] === 'mismatch' ? '✗ Lệch' : checks[spin.id] === 'error' ? 'Lỗi, thử lại' : 'Tính lại'}</button>
-      </li>)}
-    </ul>
-    <p className="slot-dialog__note">Trình duyệt tính lại toàn bộ lượt quay từ server seed, client seed, nonce và bảng toán đã công bố, rồi so với kịch bản đã lưu. Vì hash của server seed được công bố trước khi bạn quay, máy chủ không thể đổi kết quả sau khi biết tiền cược.</p>
   </div>;
 }
 

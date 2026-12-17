@@ -58,7 +58,7 @@ export function CardsHubPage() {
             <Link to="/friends/cards/slot" className="cards-tile cards-tile--slot">
               <span className="cards-tile__icon" aria-hidden="true">🎰</span>
               <strong>Ember Slot</strong>
-              <span className="cards-tile__desc">Rơi tầng, hệ số gấp đôi tới ×1024</span>
+              <span className="cards-tile__desc">Hai máy: Lò Rèn và Sương Đen (mới)</span>
             </Link>
             <Link to="/friends/cards/collection" className="cards-tile">
               <span className="cards-tile__icon" aria-hidden="true">🗂️</span>

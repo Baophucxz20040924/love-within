@@ -42,6 +42,10 @@ backend/scripts/*
 # Ember Slot math tooling: the simulator reproduces the published RTP and the strips generator the frozen reels.
 !backend/scripts/slot-sim.ts
 !backend/scripts/slot-strips.ts
+!backend/scripts/mist-sim.ts
+!backend/scripts/mist-strips.ts
+!backend/scripts/mist-stripkit.ts
+!backend/scripts/mist-tune.ts
 backend/README.md
 frontend/README.md
 

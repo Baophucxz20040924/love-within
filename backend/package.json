@@ -26,7 +26,7 @@
     "test:water-proof": "node --test tests/water/manual-proof.test.cjs",
     "test:card-game": "node --test tests/card-game/*.test.cjs",
     "test:sports-betting": "node --test tests/sports-betting/*.test.cjs",
-    "test:slot": "node --test tests/card-game/slot.logic.test.cjs tests/card-game/slot.service.test.cjs",
+    "test:slot": "node --test tests/card-game/slot.logic.test.cjs tests/card-game/mist.logic.test.cjs tests/card-game/slot.service.test.cjs",
     "slot:sim": "tsx scripts/slot-sim.ts",
     "cards:export": "tsx scripts/export-cards.ts",
     "cards:seed-ember": "tsx scripts/seed-ember.ts",

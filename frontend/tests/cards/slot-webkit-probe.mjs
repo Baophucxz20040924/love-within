@@ -1,7 +1,7 @@
 // Ember Slot on WebKit with the iPhone 14 Pro profile: taps Quay and records, every 100 ms, whether frames are
 // painted (rAF ticks), how far the first strip has moved, the button state and the spin phase. Reproduces "tap does
 // nothing until the app is backgrounded" on Safari-like engines. Diagnostic only.
-// Usage (from repo root): node frontend/tests/cards/slot-webkit-probe.mjs --local-mock-runtime
+// Usage (from repo root): node frontend/tests/cards/slot-webkit-probe.mjs --local-mock-runtime   (LW_PAGE=mist probes Sương Đen)
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -101,7 +101,7 @@ try {
     localStorage.setItem('lw.refreshToken', t.refreshToken);
     localStorage.setItem('lw.space', 'friends');
   }, tokens);
-  await page.goto(`${UI}/friends/cards/slot`);
+  await page.goto(`${UI}/friends/cards/slot/${process.env.LW_PAGE || 'forge'}`);
   await page.locator('.slot-spin').waitFor({ timeout: 60_000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(shots, '00-idle.png') });
@@ -164,7 +164,7 @@ try {
       await page.waitForTimeout(500);
       console.log(`frames/s on ${url} + one small spinner:`, await fps(), await fps());
     }
-    await page.goto(`${UI}/friends/cards/slot`);
+    await page.goto(`${UI}/friends/cards/slot/${process.env.LW_PAGE || 'forge'}`);
     await page.locator('.slot-spin').waitFor({ timeout: 60_000 });
     await page.waitForTimeout(1500);
   }
