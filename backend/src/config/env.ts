@@ -29,6 +29,20 @@ function asEnum<T extends string>(value: string, name: string, allowed: readonly
   return value as T;
 }
 
+/** Decimal in [min, max], for ratios such as a margin. */
+function asFraction(value: string, name: string, min: number, max: number): number {
+  const n = Number(value.trim());
+  if (!Number.isFinite(n) || n < min || n > max) throw new Error(`Environment variable ${name} must be a number between ${min} and ${max}`);
+  return n;
+}
+
+/** Comma-separated names; entries are trimmed and empty ones dropped. */
+function asNameList(value: string, name: string): readonly string[] {
+  const items = value.split(',').map(part => part.trim()).filter(Boolean);
+  if (!items.length) throw new Error(`Environment variable ${name} must list at least one name`);
+  return items;
+}
+
 function asBool(value: string, name: string): boolean {
   const v = value.trim().toLowerCase();
   if (v === 'true' || v === '1') return true;
@@ -136,6 +150,15 @@ export const env = {
     laligaEspnBaseUrl: optional('SPORTS_LALIGA_ESPN_URL', 'https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/scoreboard'),
     laligaSyncDaysAhead: asInt(optional('SPORTS_LALIGA_SYNC_DAYS_AHEAD', optional('SPORTS_EPL_SYNC_DAYS_AHEAD', '7')), 'SPORTS_LALIGA_SYNC_DAYS_AHEAD', 0, 31),
     laligaEspnTimeoutMs: asInt(optional('SPORTS_LALIGA_ESPN_TIMEOUT_MS', optional('SPORTS_EPL_ESPN_TIMEOUT_MS', '10000')), 'SPORTS_LALIGA_ESPN_TIMEOUT_MS', 1000, 120000),
+    /** Valorant uses Polymarket for fixtures, prices and results. Prices are free and need no key. */
+    valorantEnabled: asBool(optional('SPORTS_VALORANT_ENABLED', 'true'), 'SPORTS_VALORANT_ENABLED'),
+    valorantGammaUrl: optional('SPORTS_VALORANT_GAMMA_URL', 'https://gamma-api.polymarket.com'),
+    valorantSeriesId: asInt(optional('SPORTS_VALORANT_SERIES_ID', '10369'), 'SPORTS_VALORANT_SERIES_ID'),
+    valorantTimeoutMs: asInt(optional('SPORTS_VALORANT_TIMEOUT_MS', '10000'), 'SPORTS_VALORANT_TIMEOUT_MS', 1000, 120000),
+    /** House margin taken from every Valorant market. 0.04 means 4%. */
+    valorantMargin: asFraction(optional('SPORTS_VALORANT_MARGIN', '0.04'), 'SPORTS_VALORANT_MARGIN', 0, 0.3),
+    /** Competitions shown to players, matched by name. Use * for every competition Polymarket lists. */
+    valorantLeagues: asNameList(optional('SPORTS_VALORANT_LEAGUES', 'VCT,VCL,Esports World Cup,China National Tournament,Asia Pacific Predator League'), 'SPORTS_VALORANT_LEAGUES'),
   },
 
   /** Ember Duel crash rounds. Ember remains an internal game currency and is never linked to the couple wallet. */

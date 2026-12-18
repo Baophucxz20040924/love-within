@@ -74,9 +74,12 @@ export function FriendsLayout() {
   const scamGame = /^\/friends\/scam\/?$/.test(pathname);
   const cardsGame = /^\/friends\/cards(?:\/|$)/.test(pathname);
   const sportsGame = /^\/friends\/sports(?:\/|$)/.test(pathname);
+  // The Esport lobby and the Valorant room are themed apart from the football room that shares /friends/sports.
+  const esportLobby = /^\/friends\/sports\/?$/.test(pathname);
+  const valorantGame = /^\/friends\/sports\/valorant(?:\/|$)/.test(pathname);
   const immersiveGame = scamGame || cardsGame || sportsGame;
   return (
-    <div className={`app-shell${scamGame ? ' app-shell--scam' : ''}${cardsGame ? ' app-shell--cards' : ''}${sportsGame ? ' app-shell--sports' : ''}`}>
+    <div className={`app-shell${scamGame ? ' app-shell--scam' : ''}${cardsGame ? ' app-shell--cards' : ''}${sportsGame ? ' app-shell--sports' : ''}${esportLobby ? ' app-shell--esport' : ''}${valorantGame ? ' app-shell--valorant' : ''}`}>
       <main className="app-content">
         <Suspense fallback={<Loading />}>
           <Outlet />

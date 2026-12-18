@@ -10,7 +10,16 @@ export const formatDay = (value: string) => day.format(new Date(value));
 export const formatEmber = (value: number) => ember.format(value);
 export const formatOdds = (value: number) => odds.format(value);
 
-export const leagueLabel = (league: SportsLeague): string => league === 'laliga' ? 'La Liga' : 'Premier League';
+export const leagueLabel = (league: SportsLeague): string => league === 'laliga' ? 'La Liga' : league === 'valorant' ? 'Valorant' : 'Premier League';
+
+/** A fresh idempotency key for one bet request. */
+export function newOperationId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 15) | 64;
+  bytes[8] = (bytes[8]! & 63) | 128;
+  const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 /** Keep payout rounding deterministic at the two-decimal odds precision. */
 export function calculatePayout(amount: number, multiplier: number): number {

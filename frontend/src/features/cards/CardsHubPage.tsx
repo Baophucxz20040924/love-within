@@ -46,9 +46,9 @@ export function CardsHubPage() {
           {/* Inside the grid so phones can lift navigation right under the battle card; wide screens pin it below. */}
           <nav className="cards-tiles" aria-label="Các mục của game">
             <Link to="/friends/sports" className="cards-tile cards-tile--gold">
-              <span className="cards-tile__icon" aria-hidden="true">⚽</span>
-              <strong>Cược bóng đá</strong>
-              <span className="cards-tile__desc">Premier League · La Liga · dùng Ember để cược</span>
+              <span className="cards-tile__icon" aria-hidden="true">🎮</span>
+              <strong>Esport</strong>
+              <span className="cards-tile__desc">Cược bóng đá và Valorant bằng Ember</span>
             </Link>
             <Link to="/friends/cards/aviator" className="cards-tile cards-tile--aviator">
               <span className="cards-tile__icon" aria-hidden="true">✈️</span>

@@ -31,7 +31,7 @@ import {
   FriendProfilePage, FriendsBlockedPage, FriendsFeedPage, FriendsInvitesPage, FriendsLayout,
   FriendsMePage, FriendsNotificationSettingsPage, FriendsNotificationsPage, FriendsPeoplePage, InviteLandingPage, ScamGamePage,
   CardsHubPage, CardsInboxPage, CollectionPage, DecksPage, DeckBuilderPage, PacksPage, UpgradePage, BattlePage, PvpBattlePage,
-  SportsBettingPage, AviatorPage, SlotPage, SlotLobbyPage, MistPage,
+  SportsBettingPage, EsportLobbyPage, ValorantPage, AviatorPage, SlotPage, SlotLobbyPage, MistPage,
 } from '../features/friends/lazyPages';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000, refetchOnWindowFocus: false } } });
@@ -140,7 +140,10 @@ function PersonalContent() {
         <Route path="cards/slot" element={<SlotLobbyPage />} />
         <Route path="cards/slot/forge" element={<SlotPage />} />
         <Route path="cards/slot/mist" element={<MistPage />} />
-        <Route path="sports" element={<SportsBettingPage />} />
+        <Route path="sports" element={<EsportLobbyPage />} />
+        <Route path="sports/football" element={<SportsBettingPage />} />
+        <Route path="sports/valorant" element={<ValorantPage />} />
+        <Route path="sports/valorant/:league" element={<ValorantPage />} />
         <Route path="posts/:id" element={<FriendPostPage />} />
         <Route path="events" element={<FriendEventsPage />} />
         <Route path="events/:id" element={<FriendEventPage />} />

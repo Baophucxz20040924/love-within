@@ -1,0 +1,282 @@
+'use strict';
+// Valorant betting end to end on a real MongoDB: Polymarket sync, listing, placing tickets, going live, results,
+// settlement, refunds. Polymarket is replaced by a fake feed built from a capture of real events.
+//
+//   npm run build && node tests/esport/valorant.mongo.cjs --private-mongo=mongodb://127.0.0.1:27555/valorant_test
+//
+// The database name must start with "valorant_test": the run drops it first. Never point this at a shared database.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const mongoose = require('mongoose');
+
+const arg = process.argv.find(item => item.startsWith('--private-mongo='));
+const URI = arg?.slice('--private-mongo='.length);
+if (!URI) throw new Error('Pass --private-mongo=mongodb://host:port/valorant_test...');
+const dbName = new URL(URI).pathname.slice(1);
+if (!/^valorant_test/.test(dbName)) throw new Error('The database name must start with valorant_test');
+
+const root = path.resolve(__dirname, '../../dist');
+const stub = (file, exports) => {
+  const resolved = require.resolve(path.join(root, file));
+  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
+};
+const env = {
+  sports: {
+    eplEnabled: false, laligaEnabled: false, espnBaseUrl: '', syncDaysAhead: 7, espnTimeoutMs: 1000,
+    laligaEspnBaseUrl: '', laligaSyncDaysAhead: 7, laligaEspnTimeoutMs: 1000,
+    valorantEnabled: true, valorantGammaUrl: 'https://gamma.test', valorantSeriesId: 10369, valorantTimeoutMs: 1000,
+    valorantMargin: 0.04, valorantLeagues: ['VCT', 'Project Blender'],
+  },
+};
+stub('config/env.js', { env, isProd: false });
+const warnings = [];
+stub('utils/logger.js', { logger: { info() {}, error() {}, debug() {}, warn: (...args) => warnings.push(args) } });
+
+const { sportsBettingService: service } = require(path.join(root, 'services/sportsBetting.service.js'));
+const { SportsMatch } = require(path.join(root, 'models/SportsMatch.js'));
+const { SportsBet } = require(path.join(root, 'models/SportsBet.js'));
+const { SportsFeedCheckpoint } = require(path.join(root, 'models/SportsFeedCheckpoint.js'));
+const { CardGamePlayer } = require(path.join(root, 'models/CardGamePlayer.js'));
+const fixture = require('./fixtures/polymarket-valorant-2026-12-18.json');
+
+const HOUR = 3_600_000;
+const user = new mongoose.Types.ObjectId();
+const code = c => e => { assert.equal(e.code, c, e.message); return true; };
+
+// ---- fake Polymarket -------------------------------------------------------------------------------------------
+const feed = { open: [], byId: new Map(), requests: [] };
+globalThis.fetch = async url => {
+  const target = new URL(url);
+  feed.requests.push(target.pathname + target.search);
+  const json = async () => {
+    if (target.pathname === '/events') return feed.open;
+    const found = feed.byId.get(target.pathname.split('/').pop());
+    if (!found) throw new Error('unknown event');
+    return found;
+  };
+  return { ok: true, status: 200, json };
+};
+
+/** A copy of a captured event moved to a new start time, with a fresh id so scenarios do not collide. */
+function eventAt(id, startsInMs, overrides = {}) {
+  const raw = structuredClone(fixture.find(item => item.id === id));
+  raw.id = overrides.id ?? id;
+  raw.startTime = new Date(Date.now() + startsInMs).toISOString();
+  Object.assign(raw, overrides.fields);
+  return raw;
+}
+function publish(...events) {
+  feed.open = events;
+  feed.byId = new Map(events.map(event => [event.id, event]));
+}
+async function sync() {
+  await SportsFeedCheckpoint.deleteMany({}); // skip the interval so each call talks to the fake feed
+  return service.syncAndSettle(new Date());
+}
+const player = () => CardGamePlayer.findById(user).lean();
+const op = async extra => ({ operationId: randomUUID(), expectedRevision: (await player()).revision, ...extra });
+const bet = async (match, pickKey, amount, multiplier) => service.placeBet(user, await op(), String(match._id), pickKey, amount, multiplier);
+const row = id => SportsMatch.findOne({ league: 'valorant', espnEventId: id }).exec();
+const oddOf = (match, key) => match.odds.find(item => item.key === key).multiplier;
+
+async function main() {
+  await mongoose.connect(URI, { serverSelectionTimeoutMS: 3000, autoIndex: true });
+  assert.equal(mongoose.connection.name, dbName);
+  await mongoose.connection.dropDatabase();
+  await Promise.all([SportsMatch.init(), SportsBet.init(), CardGamePlayer.init()]);
+  await CardGamePlayer.collection.insertOne({
+    _id: user, revision: 0, ruleVersion: 1, onboardedAt: new Date().toISOString(), ember: 1000, packsSinceLegendary: 0,
+    stats: { wins: 0, losses: 0, draws: 0 }, daily: {}, collection: {}, packs: {}, decks: [], receipts: [],
+  });
+  const results = [];
+  const step = async (name, fn) => { await fn(); results.push(name); console.log('  ok  ' + name); };
+
+  // Frankfurt vs Mandatory carries winner, total and handicap markets; Sharper vs MeatZn has the winner market only.
+  const frankfurt = eventAt('1565744', 2 * HOUR, { id: '9001' });
+  const sharper = eventAt('1577045', 3 * HOUR, { id: '9002' });
+  const spike = eventAt('1569411', 4 * HOUR, { id: '9003' }); // Spike Series is not on the allow-list
+  publish(frankfurt, sharper, spike);
+
+  await step('sync stores allowed matches with priced markets and ignores other competitions', async () => {
+    assert.equal(await sync(), 2);
+    assert.ok(await row('9001'));
+    assert.ok(await row('9002'));
+    assert.equal(await row('9003'), null);
+    const stored = await row('9001');
+    assert.equal(stored.sport, 'valorant');
+    assert.equal(stored.stadium, '');
+    assert.deepEqual(stored.odds.map(item => item.key).sort(), ['big(2.5)', 'hcp_away(-1.5)', 'hcp_home(1.5)', 'home', 'away', 'small(2.5)'].sort());
+    assert.equal(stored.esport.tournament, 'Project Blender');
+    assert.equal(stored.esport.series, 'Phase 3');
+    assert.equal(stored.esport.bestOf, 3);
+    assert.match(stored.esport.homeLogo, /^https:\/\//);
+  });
+
+  await step('one request lists every match, and a second pass inside the interval makes none', async () => {
+    feed.requests.length = 0;
+    await SportsFeedCheckpoint.deleteMany({});
+    await service.syncAndSettle(new Date());
+    assert.equal(feed.requests.length, 1);
+    assert.match(feed.requests[0], /^\/events\?series_id=10369&closed=false&limit=50/);
+    await service.syncAndSettle(new Date());
+    assert.equal(feed.requests.length, 1, 'the checkpoint holds the second pass back');
+  });
+
+  await step('the Valorant room lists them and the football room does not', async () => {
+    const valorant = await service.listMatches(user, new Date(), 'valorant');
+    assert.deepEqual(valorant.matches.map(item => item.espnEventId).sort(), ['9001', '9002']);
+    assert.equal(valorant.matches[0].esport.tournament.length > 0, true);
+    const football = await service.listMatches(user, new Date(), 'all');
+    assert.equal(football.matches.length, 0);
+  });
+
+  const m1 = await row('9001');
+  let ticketHome, ticketBig, ticketHandicap;
+  await step('placing tickets debits Ember and records the multiplier shown', async () => {
+    ticketHome = (await bet(m1, 'home', 100, oddOf(m1, 'home'))).bet;
+    ticketBig = (await bet(m1, 'big(2.5)', 50, oddOf(m1, 'big(2.5)'))).bet;
+    ticketHandicap = (await bet(m1, 'hcp_away(-1.5)', 40, oddOf(m1, 'hcp_away(-1.5)'))).bet;
+    assert.equal((await player()).ember, 1000 - 190);
+    assert.deepEqual([ticketHome.status, ticketBig.status, ticketHandicap.status], ['open', 'open', 'open']);
+    assert.equal(ticketHome.multiplier, oddOf(m1, 'home'));
+  });
+
+  await step('a changed price, a missing pick and a repeated operation id are handled', async () => {
+    await assert.rejects(bet(m1, 'home', 10, oddOf(m1, 'home') + 0.5), code('SPORTS_ODDS_CHANGED'));
+    await assert.rejects(bet(m1, 'draw', 10, 3), code('SPORTS_ODDS_CHANGED'));
+    const body = await op();
+    const first = await service.placeBet(user, body, String(m1._id), 'away', 20, oddOf(m1, 'away'));
+    const again = await service.placeBet(user, body, String(m1._id), 'away', 20, oddOf(m1, 'away'));
+    assert.equal(first.bet.id, again.bet.id);
+    assert.equal((await player()).ember, 1000 - 190 - 20, 'charged once');
+    ticketAway = first.bet;
+  });
+  var ticketAway;
+
+  await step('Valorant tickets stay out of the football history and show in their own', async () => {
+    assert.equal((await service.view(user, new Date(), 'all')).bets.length, 0);
+    const own = await service.view(user, new Date(), 'valorant');
+    assert.equal(own.bets.length, 4);
+    assert.equal(own.bets[0].match.esport.series, 'Phase 3');
+  });
+
+  await step('betting closes five minutes before the start', async () => {
+    const soon = await row('9002');
+    await SportsMatch.updateOne({ _id: soon._id }, { $set: { kickoff: new Date(Date.now() + 4 * 60_000) } });
+    await assert.rejects(bet(soon, 'home', 10, oddOf(soon, 'home')), code('SPORTS_BET_LOCKED'));
+    await SportsMatch.updateOne({ _id: soon._id }, { $set: { kickoff: new Date(Date.now() + 3 * HOUR) } });
+    assert.ok(await bet(soon, 'home', 10, oddOf(soon, 'home')));
+    assert.equal((await player()).ember, 1000 - 190 - 20 - 10);
+  });
+
+  await step('prices older than fifteen minutes are neither listed nor accepted', async () => {
+    const soon = await row('9002');
+    await SportsMatch.updateOne({ _id: soon._id }, { $set: { syncedAt: new Date(Date.now() - 16 * 60_000) } });
+    await assert.rejects(bet(soon, 'home', 10, oddOf(soon, 'home')), code('SPORTS_BET_LOCKED'));
+    assert.deepEqual((await service.listMatches(user, new Date(), 'valorant')).matches.map(item => item.espnEventId), ['9001']);
+    await SportsMatch.updateOne({ _id: soon._id }, { $set: { syncedAt: new Date() } });
+  });
+
+  await step('when the match goes live the row locks, keeps its pre-match prices and shows the map score', async () => {
+    Object.assign(frankfurt, { startTime: new Date(Date.now() - 10 * 60_000).toISOString(), live: true, score: '000-000|1-0|Bo3', period: '1/3' });
+    for (const market of frankfurt.markets) market.bestAsk = '0.99'; // live prices must never overwrite the stored odds
+    await sync();
+    const live = await row('9001');
+    assert.equal(live.isLive, true);
+    assert.equal(live.betLocked, true);
+    assert.deepEqual([live.scoreHome, live.scoreAway], [1, 0]);
+    assert.equal(oddOf(live, 'home'), oddOf(m1, 'home'));
+    await assert.rejects(bet(live, 'home', 10, oddOf(live, 'home')), code('SPORTS_BET_LOCKED'));
+  });
+
+  await step('an ended match with no usable score is not settled: 0-0, and an unfinished series', async () => {
+    for (const score of ['000-000|0-0|Bo3', '000-000|1-0|Bo3']) {
+      Object.assign(frankfurt, { live: false, ended: true, score });
+      await sync();
+      const held = await row('9001');
+      assert.equal(held.status, 'open', score);
+      assert.equal(await SportsBet.countDocuments({ matchId: held._id, status: 'open' }), 4, score);
+    }
+  });
+
+  await step('the result arrives after Polymarket drops the match from its open list', async () => {
+    Object.assign(frankfurt, { ended: true, score: '000-000|2-1|Bo3', closed: true });
+    publish(sharper); // gone from the list, only reachable by id
+    feed.byId.set('9001', frankfurt);
+    feed.requests.length = 0;
+    await sync();
+    assert.ok(feed.requests.includes('/events/9001'), feed.requests.join(' '));
+    const done = await row('9001');
+    assert.equal(done.status, 'closed');
+    assert.deepEqual([done.scoreHome, done.scoreAway], [2, 1]);
+    assert.deepEqual([...done.winnerKeys].sort(), ['big(2.5)', 'hcp_home(1.5)', 'home'].sort());
+  });
+
+  await step('winners are paid at the stored multiplier, losers pay nothing', async () => {
+    const byPick = Object.fromEntries((await SportsBet.find({ matchId: m1._id })).map(item => [item.pickKey, item]));
+    const payout = (stake, multiplier) => Math.floor((stake * Math.round(multiplier * 100) + 50) / 100);
+    assert.equal(byPick.home.status, 'won');
+    assert.equal(byPick.home.payout, payout(100, ticketHome.multiplier));
+    assert.equal(byPick['big(2.5)'].status, 'won');
+    assert.equal(byPick['big(2.5)'].payout, payout(50, ticketBig.multiplier));
+    assert.equal(byPick['hcp_away(-1.5)'].status, 'lost', 'Mandatory lost, so its -1.5 handicap loses');
+    assert.equal(byPick.away.status, 'lost');
+    const expected = 1000 - 190 - 20 - 10 + byPick.home.payout + byPick['big(2.5)'].payout;
+    assert.equal((await player()).ember, expected);
+    assert.equal((await player()).sportsTickets?.filter(item => item.matchId === String(m1._id)).length ?? 0, 0, 'tickets are cleared');
+  });
+
+  await step('syncing again does not pay twice', async () => {
+    const before = (await player()).ember;
+    await sync();
+    await sync();
+    assert.equal((await player()).ember, before);
+  });
+
+  await step('a match that never produces a result is refunded after two weeks', async () => {
+    const m2 = await row('9002');
+    const before = (await player()).ember;
+    await SportsMatch.updateOne({ _id: m2._id }, { $set: { kickoff: new Date(Date.now() - 15 * 24 * HOUR) } });
+    publish();
+    await sync();
+    const voided = await row('9002');
+    assert.equal(voided.status, 'closed');
+    assert.equal(voided.voided, true);
+    const refunded = await SportsBet.findOne({ matchId: m2._id });
+    assert.equal(refunded.status, 'cancelled');
+    assert.equal((await player()).ember, before + 10);
+  });
+
+  await step('the kill switch stops betting and the feed', async () => {
+    const fresh = eventAt('1565744', 5 * HOUR, { id: '9004' });
+    publish(fresh);
+    await sync();
+    const m4 = await row('9004');
+    assert.ok(m4);
+    env.sports.valorantEnabled = false;
+    await assert.rejects(bet(m4, 'home', 10, oddOf(m4, 'home')), code('SPORTS_DISABLED'));
+    feed.requests.length = 0;
+    await sync();
+    assert.equal(feed.requests.length, 0);
+    env.sports.valorantEnabled = true;
+  });
+
+  await step('a Polymarket outage is logged and leaves stored matches alone', async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({ ok: false, status: 503, json: async () => ({}) });
+    warnings.length = 0;
+    assert.equal(await sync(), 0);
+    assert.ok(warnings.some(item => /unavailable/.test(String(item[0]))));
+    globalThis.fetch = realFetch;
+    assert.ok(await row('9004'));
+  });
+
+  console.log(`PASS ${results.length} Valorant betting scenarios on MongoDB`);
+}
+
+main().then(() => mongoose.disconnect(), async error => {
+  console.error(error);
+  await mongoose.disconnect().catch(() => {});
+  process.exitCode = 1;
+});

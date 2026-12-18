@@ -1,0 +1,342 @@
+/*
+ * The selectors repeat .app-shell so they outrank the football room's .app-shell--sports rules, which share these
+ * routes and load after this file when a player visits both rooms in one session.
+ *
+ * Valorant room and the Esport lobby: a deep blue-black base, the signature red, off-white type, uppercase condensed
+ * headings and panels with two diagonal cut corners. The football room's own stylesheet is not loaded on this route,
+ * so the shell theme is defined in full here.
+ */
+.app-shell.app-shell--valorant,
+.app-shell.app-shell--esport {
+  --vlr-bg: #0f1923;
+  --vlr-bg-deep: #0b131b;
+  --vlr-panel: #16222e;
+  --vlr-raised: #1e2f3f;
+  --vlr-line: rgba(236, 232, 225, .14);
+  --vlr-ink: #ece8e1;
+  --vlr-muted: #93a0ad;
+  --vlr-red: #ff4655;
+  --vlr-red-btn: #d9283b;
+  --vlr-win: #46d6a6;
+  --vlr-cut: 12px;
+  --vlr-display: "Tungsten", "Oswald", "Bebas Neue", "Arial Narrow", "Roboto Condensed", Impact, system-ui, sans-serif;
+  --text: var(--vlr-ink);
+  --text-muted: var(--vlr-muted);
+  --surface: var(--vlr-panel);
+  --border: var(--vlr-line);
+  --brand-700: var(--vlr-red);
+  max-width: none;
+  min-height: 100dvh;
+  color: var(--vlr-ink);
+  background: linear-gradient(160deg, #0f1923 0%, #112030 55%, #0b131b 100%);
+}
+
+.app-shell.app-shell--valorant::before,
+.app-shell.app-shell--esport::before {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  content: "";
+  background:
+    radial-gradient(ellipse 60% 38% at 100% 0%, rgba(255, 70, 85, .17), transparent 72%),
+    repeating-linear-gradient(115deg, transparent 0 46px, rgba(255, 70, 85, .045) 46px 48px);
+}
+
+.app-shell.app-shell--valorant .app-content,
+.app-shell.app-shell--esport .app-content {
+  position: relative;
+  z-index: 1;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-shell.app-shell--valorant .page-header,
+.app-shell.app-shell--esport .page-header {
+  min-height: 58px;
+  padding-top: calc(8px + env(safe-area-inset-top, 0px));
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--vlr-red);
+  background: var(--vlr-bg-deep);
+  color: var(--vlr-ink);
+}
+
+.app-shell.app-shell--valorant .page-header__back,
+.app-shell.app-shell--esport .page-header__back { color: var(--vlr-ink); }
+.app-shell.app-shell--valorant .page-header__subtitle,
+.app-shell.app-shell--esport .page-header__subtitle { color: var(--vlr-muted); }
+.app-shell.app-shell--valorant .page-header__title,
+.app-shell.app-shell--esport .page-header__title {
+  font-family: var(--vlr-display);
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+.vlr-page { max-width: 1040px; gap: 0; }
+.vlr-room { display: grid; gap: 14px; padding-top: 14px; }
+
+.vlr-balance {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  background: var(--vlr-panel);
+  color: var(--vlr-ink);
+  font-size: .83rem;
+  box-shadow: inset 0 0 0 1px var(--vlr-line);
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+.vlr-balance strong { font-family: var(--vlr-display); font-size: 1.05rem; letter-spacing: .04em; color: var(--vlr-red); }
+
+/* Hero and generic bits */
+.vlr-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  background: linear-gradient(100deg, rgba(255, 70, 85, .22), rgba(22, 34, 46, .9) 55%);
+  box-shadow: inset 0 0 0 1px var(--vlr-line);
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+}
+.vlr-hero__mark { width: 72px; height: auto; flex: none; }
+.vlr-hero__word { display: block; height: 22px; width: auto; margin-bottom: 6px; }
+.vlr-hero p { margin: 0; color: var(--vlr-muted); font-size: .9rem; }
+
+.vlr-chip {
+  display: inline-block;
+  padding: 3px 9px;
+  background: rgba(236, 232, 225, .09);
+  color: var(--vlr-ink);
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+}
+.vlr-chip--strong { background: var(--vlr-red-btn); color: #fff; }
+.vlr-chip--final { background: rgba(236, 232, 225, .16); }
+
+.vlr-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  background: var(--vlr-red-btn);
+  color: #fff;
+  font-family: var(--vlr-display);
+  font-size: .85rem;
+  letter-spacing: .12em;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+}
+.vlr-live i { width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: vlr-pulse 1.4s ease-in-out infinite; }
+.vlr-live--inline { margin-left: 8px; padding: 1px 8px; font-style: normal; }
+@keyframes vlr-pulse { 50% { opacity: .25; } }
+
+.vlr-note { margin: 0; color: var(--vlr-muted); font-size: .85rem; }
+.vlr-note--warn { color: #ffb4bb; }
+
+/* Tabs and filters */
+.vlr-tabs, .vlr-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.vlr-tabs button, .vlr-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  background: var(--vlr-panel);
+  color: var(--vlr-ink);
+  font-family: var(--vlr-display);
+  font-size: 1rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--vlr-line);
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
+}
+.vlr-tabs button span, .vlr-filters button span { color: var(--vlr-muted); font-size: .85em; }
+.vlr-tabs button[aria-pressed="true"], .vlr-filters button[aria-pressed="true"] { background: var(--vlr-red-btn); color: #fff; box-shadow: none; }
+.vlr-tabs button[aria-pressed="true"] span, .vlr-filters button[aria-pressed="true"] span { color: rgba(255, 255, 255, .85); }
+.vlr-filters button { font-size: .9rem; letter-spacing: .05em; }
+
+/* Competition catalog */
+.vlr-leagues { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 760px) { .vlr-leagues { grid-template-columns: 1fr 1fr; } }
+.vlr-league {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 92px;
+  padding: 14px 16px;
+  background: var(--vlr-panel);
+  color: var(--vlr-ink);
+  text-decoration: none;
+  box-shadow: inset 4px 0 0 var(--vlr-red), inset 0 0 0 1px var(--vlr-line);
+  clip-path: polygon(0 0, calc(100% - var(--vlr-cut)) 0, 100% var(--vlr-cut), 100% 100%, var(--vlr-cut) 100%, 0 calc(100% - var(--vlr-cut)));
+}
+.vlr-league:hover { background: var(--vlr-raised); }
+.vlr-league__icon { display: grid; place-items: center; flex: none; width: 52px; height: 52px; background: rgba(255, 70, 85, .12); }
+.vlr-league__icon img { width: 34px; height: auto; }
+.vlr-league__body { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.vlr-league__name { font-family: var(--vlr-display); font-size: 1.35rem; letter-spacing: .06em; text-transform: uppercase; }
+.vlr-league__count { color: var(--vlr-muted); font-size: .85rem; }
+.vlr-league__series { display: flex; flex-wrap: wrap; gap: 6px; }
+.vlr-league__next { color: var(--vlr-muted); font-size: .8rem; }
+
+/* League room */
+.vlr-league-room { display: grid; gap: 14px; }
+.vlr-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 14px;
+  background: var(--vlr-panel);
+  color: var(--vlr-muted);
+  box-shadow: inset 0 0 0 1px var(--vlr-line);
+}
+.vlr-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--vlr-ink); font: inherit; }
+.vlr-search:focus-within { box-shadow: inset 0 0 0 2px var(--vlr-red); }
+.vlr-day { display: grid; gap: 10px; }
+.vlr-day__heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--vlr-line); }
+.vlr-day__heading h2 { margin: 0; font-family: var(--vlr-display); font-size: 1.1rem; letter-spacing: .08em; text-transform: uppercase; }
+.vlr-day__heading span { color: var(--vlr-muted); font-size: .82rem; }
+.vlr-fixtures { display: grid; gap: 12px; }
+@media (min-width: 900px) { .vlr-fixtures { grid-template-columns: 1fr 1fr; align-items: start; } }
+
+/* Match card */
+.vlr-card {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 12px;
+  padding: 15px;
+  background: var(--vlr-line);
+  clip-path: polygon(0 0, calc(100% - var(--vlr-cut)) 0, 100% var(--vlr-cut), 100% 100%, var(--vlr-cut) 100%, 0 calc(100% - var(--vlr-cut)));
+}
+.vlr-card::before {
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  content: "";
+  background: linear-gradient(180deg, #19293a, var(--vlr-panel));
+  clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 11px, 100% 100%, 11px 100%, 0 calc(100% - 11px));
+}
+.vlr-card[data-phase="live"] { background: var(--vlr-red); }
+.vlr-card[data-phase="final"] { opacity: .92; }
+.vlr-card__top { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.vlr-card__top time { font-family: var(--vlr-display); font-size: 1.15rem; letter-spacing: .06em; margin-right: 2px; }
+
+.vlr-versus { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin: 0; font-weight: 400; }
+.vlr-team { display: grid; justify-items: center; gap: 7px; min-width: 0; text-align: center; }
+.vlr-team__badge {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  background: rgba(236, 232, 225, .08);
+  box-shadow: inset 0 0 0 1px var(--vlr-line);
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
+}
+.vlr-team__badge img { width: 40px; height: 40px; object-fit: contain; }
+.vlr-team__badge b { font-family: var(--vlr-display); font-size: 1.05rem; letter-spacing: .05em; color: var(--vlr-muted); }
+.vlr-team__name { display: block; max-width: 100%; font-weight: 700; font-size: .95rem; line-height: 1.2; overflow-wrap: anywhere; }
+.vlr-versus__mid { display: grid; justify-items: center; gap: 6px; min-width: 64px; }
+.vlr-vs { font-family: var(--vlr-display); font-size: 1.5rem; letter-spacing: .1em; color: var(--vlr-red); }
+.vlr-score { display: inline-flex; align-items: center; gap: 6px; font-family: var(--vlr-display); font-size: 2rem; line-height: 1; }
+.vlr-score i { color: var(--vlr-muted); font-style: normal; }
+.vlr-card[data-phase="live"] .vlr-score b { color: var(--vlr-red); }
+.vlr-versus__pips { display: flex; gap: 10px; }
+.vlr-pips { display: inline-flex; gap: 4px; }
+.vlr-pips i { width: 12px; height: 5px; background: rgba(236, 232, 225, .2); transform: skewX(-24deg); }
+.vlr-pips i.is-won { background: var(--vlr-red); }
+
+/* Markets */
+.vlr-markets { display: grid; gap: 12px; }
+.vlr-market { display: grid; gap: 7px; }
+.vlr-market h3 { margin: 0; color: var(--vlr-muted); font-family: var(--vlr-display); font-size: .85rem; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; }
+.vlr-market__row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vlr-odd {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  min-height: 56px;
+  padding: 9px 12px;
+  border: 0;
+  background: var(--vlr-raised);
+  color: var(--vlr-ink);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--vlr-line);
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
+}
+.vlr-odd:hover:not(:disabled) { background: #26405a; }
+.vlr-odd__label { font-size: .8rem; line-height: 1.2; color: var(--vlr-muted); overflow-wrap: anywhere; }
+.vlr-odd__price { font-family: var(--vlr-display); font-size: 1.35rem; letter-spacing: .04em; }
+.vlr-odd[aria-pressed="true"] { background: var(--vlr-red-btn); box-shadow: none; }
+.vlr-odd[aria-pressed="true"] .vlr-odd__label { color: rgba(255, 255, 255, .9); }
+.vlr-odd:disabled { opacity: .5; cursor: not-allowed; }
+.vlr-market--winner .vlr-odd { min-height: 62px; }
+
+/* Confirm */
+.vlr-confirm { display: grid; gap: 12px; padding: 14px; background: rgba(255, 70, 85, .08); box-shadow: inset 3px 0 0 var(--vlr-red); outline: none; }
+.vlr-confirm__quote { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.vlr-confirm__quote h3 { margin: 0 0 3px; color: var(--vlr-muted); font-family: var(--vlr-display); font-size: .85rem; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; }
+.vlr-confirm__price { font-family: var(--vlr-display); font-size: 1.8rem; color: var(--vlr-red); }
+.vlr-confirm__stake { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+.vlr-field { display: grid; gap: 5px; }
+.vlr-field label { color: var(--vlr-muted); font-size: .8rem; }
+.vlr-field input { min-height: 46px; padding: 0 12px; border: 0; outline: 0; background: var(--vlr-bg-deep); color: var(--vlr-ink); font: inherit; font-size: 1.1rem; box-shadow: inset 0 0 0 1px var(--vlr-line); }
+.vlr-field input:focus { box-shadow: inset 0 0 0 2px var(--vlr-red); }
+.vlr-confirm__payout { display: grid; gap: 2px; }
+.vlr-confirm__payout span, .vlr-confirm__payout small { color: var(--vlr-muted); font-size: .78rem; }
+.vlr-confirm__payout output { font-family: var(--vlr-display); font-size: 1.4rem; color: var(--vlr-win); }
+.vlr-confirm__actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+.vlr-btn {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  background: var(--vlr-red-btn);
+  color: #fff;
+  font-family: var(--vlr-display);
+  font-size: 1.1rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+.vlr-btn--ghost { background: transparent; color: var(--vlr-ink); box-shadow: inset 0 0 0 1px var(--vlr-line); }
+.vlr-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* History, empty, rules, credit */
+.vlr-history { display: grid; gap: 10px; }
+.vlr-history__row { display: flex; justify-content: space-between; gap: 12px; padding: 14px; background: var(--vlr-panel); box-shadow: inset 3px 0 0 var(--vlr-line); }
+.vlr-history__row[data-status="won"] { box-shadow: inset 3px 0 0 var(--vlr-win); }
+.vlr-history__row[data-status="lost"] { box-shadow: inset 3px 0 0 var(--vlr-red); }
+.vlr-history__row time { color: var(--vlr-muted); font-size: .78rem; }
+.vlr-history__row h2 { margin: 3px 0 6px; font-family: var(--vlr-display); font-size: 1.2rem; letter-spacing: .05em; text-transform: uppercase; }
+.vlr-history__row p { margin: 6px 0 0; color: var(--vlr-muted); font-size: .85rem; }
+.vlr-result { align-self: flex-start; font-family: var(--vlr-display); font-size: 1rem; letter-spacing: .06em; text-align: right; text-transform: uppercase; }
+.vlr-result--won { color: var(--vlr-win); }
+.vlr-result--lost { color: var(--vlr-red); }
+.vlr-empty { display: grid; justify-items: center; gap: 8px; padding: 36px 16px; color: var(--vlr-muted); text-align: center; background: var(--vlr-panel); box-shadow: inset 0 0 0 1px var(--vlr-line); }
+.vlr-empty h2 { margin: 0; color: var(--vlr-ink); font-family: var(--vlr-display); font-size: 1.3rem; letter-spacing: .06em; text-transform: uppercase; }
+.vlr-empty p { margin: 0; }
+.vlr-empty a { color: var(--vlr-red); }
+.vlr-rules { padding: 12px 14px; background: var(--vlr-panel); box-shadow: inset 0 0 0 1px var(--vlr-line); font-size: .88rem; color: var(--vlr-muted); }
+.vlr-rules summary { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--vlr-ink); font-family: var(--vlr-display); letter-spacing: .08em; text-transform: uppercase; }
+.vlr-rules p { margin: 10px 0 0; }
+.vlr-rules b { color: var(--vlr-ink); }
+.vlr-credit { display: flex; align-items: center; gap: 14px; padding-top: 6px; color: var(--vlr-muted); font-size: .75rem; }
+.vlr-credit img { flex: none; width: auto; height: 26px; opacity: .85; filter: brightness(0) invert(.88); }
+.vlr-credit p { margin: 0; }
+
+.vlr-page :focus-visible, .esport-lobby :focus-visible { outline: 2px solid var(--vlr-ink); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .vlr-live i { animation: none; } }
+@media (max-width: 420px) {
+  .vlr-team__badge { width: 46px; height: 46px; }
+  .vlr-team__badge img { width: 34px; height: 34px; }
+  .vlr-team__name { font-size: .85rem; }
+  .vlr-score { font-size: 1.7rem; }
+  .vlr-hero__mark { width: 56px; }
+}

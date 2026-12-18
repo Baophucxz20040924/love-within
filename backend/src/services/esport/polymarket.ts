@@ -1,0 +1,272 @@
+import { DEFAULT_PRICE_OPTIONS, multipliersFromProbabilities, type PriceOptions } from './pricing.js';
+
+export const POLYMARKET_GAMMA_URL = 'https://gamma-api.polymarket.com';
+/** `series` of the `val` entry in GET /sports. */
+export const VALORANT_SERIES_ID = 10369;
+
+export type EsportMatchState = 'pre' | 'started' | 'live' | 'ended';
+export type EsportMarketType = 'winner' | 'total_maps' | 'map_handicap';
+
+export interface EsportOdd {
+  /** Stable pick key stored on tickets: home, away, big(2.5), small(2.5), hcp_home(-1.5), hcp_away(1.5). */
+  key: string;
+  label: string;
+  multiplier: number;
+  /** Mid probability, normalised across the market, before the margin. */
+  probability: number;
+}
+
+export interface EsportMarket {
+  type: EsportMarketType;
+  line: number | null;
+  providerMarketId: string;
+  spread: number;
+  odds: EsportOdd[];
+}
+
+export interface EsportExcludedMarket {
+  type: EsportMarketType;
+  question: string;
+  reason: 'not_accepting' | 'no_book' | 'wide_spread' | 'unknown_team' | 'unpriced';
+}
+
+export interface EsportIncomingMatch {
+  providerEventId: string;
+  slug: string;
+  homeTeam: string;
+  awayTeam: string;
+  /** Short label for a team badge, used when the logo is missing. */
+  homeTag: string;
+  awayTag: string;
+  homeLogo: string;
+  awayLogo: string;
+  kickoff: Date;
+  bestOf: number | null;
+  /** The competition, e.g. "VCT". Empty for old events that carry no metadata. */
+  league: string;
+  /** The season or region inside the competition, e.g. "Americas Kickoff: Last Chance Qualifier". */
+  series: string;
+  /** The round inside the series, e.g. "Group Stage". */
+  stage: string;
+  state: EsportMatchState;
+  /** Series score in maps, only present once the match has started. */
+  mapScoreHome: number | null;
+  mapScoreAway: number | null;
+  markets: EsportMarket[];
+  excluded: EsportExcludedMarket[];
+}
+
+export interface MarketQualityOptions {
+  /** Widest accepted ask minus bid on the first outcome. */
+  maxSpread: number;
+  price: PriceOptions;
+}
+
+export const DEFAULT_QUALITY: MarketQualityOptions = { maxSpread: 0.08, price: DEFAULT_PRICE_OPTIONS };
+
+const SUPPORTED: Record<string, EsportMarketType> = { moneyline: 'winner', totals: 'total_maps', map_handicap: 'map_handicap' };
+
+function parseJsonArray(value: unknown): unknown[] | null {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string') return null;
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+
+/** Same line formatting as the football keys, so `hcp_home(-1.5)` reads the same everywhere. */
+export function lineKey(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+}
+
+/** Mid price of the first outcome from the book, falling back to the quoted price. The second outcome is its complement. */
+function firstOutcomeMid(market: any): number | null {
+  const bid = Number(market?.bestBid);
+  const ask = Number(market?.bestAsk);
+  if (market?.bestBid != null && market?.bestAsk != null && Number.isFinite(bid) && Number.isFinite(ask) && bid > 0 && ask >= bid) return (bid + ask) / 2;
+  const quoted = Number(parseJsonArray(market?.outcomePrices)?.[0]);
+  return Number.isFinite(quoted) ? quoted : null;
+}
+
+function bookSpread(market: any): number | null {
+  if (market?.bestBid == null || market?.bestAsk == null) return null;
+  const spread = Number(market.bestAsk) - Number(market.bestBid);
+  return Number.isFinite(spread) && spread >= 0 ? spread : null;
+}
+
+function buildMarket(
+  raw: any, type: EsportMarketType, home: string, away: string, quality: MarketQualityOptions,
+): { market: EsportMarket } | { excluded: EsportExcludedMarket['reason'] } {
+  if (raw?.acceptingOrders !== true || raw?.closed === true || raw?.active === false) return { excluded: 'not_accepting' };
+  const spread = bookSpread(raw);
+  if (spread === null) return { excluded: 'no_book' };
+  if (spread > quality.maxSpread) return { excluded: 'wide_spread' };
+
+  // Outcome order is not stable across market types (a handicap lists the handicapped team first), so
+  // every outcome is mapped to home or away by team name and never by position.
+  const labels = parseJsonArray(raw?.outcomes)?.map(String) ?? [];
+  const mid = firstOutcomeMid(raw);
+  if (mid === null) return { excluded: 'no_book' };
+  const probabilities = [mid, 1 - mid];
+  let line: number | null = null;
+  let picks: { key: string; label: string }[];
+
+  if (type === 'total_maps') {
+    line = Number(raw?.line);
+    if (labels.length !== 2 || !Number.isFinite(line)) return { excluded: 'unpriced' };
+    if (!sameName(labels[0]!, 'over') || !sameName(labels[1]!, 'under')) return { excluded: 'unpriced' };
+    picks = [{ key: `big(${lineKey(line)})`, label: labels[0]! }, { key: `small(${lineKey(line)})`, label: labels[1]! }];
+  } else {
+    const sides = labels.map(label => (sameName(label, home) ? 'home' : sameName(label, away) ? 'away' : null));
+    if (labels.length !== 2 || sides[0] === null || sides[1] === null || sides[0] === sides[1]) return { excluded: 'unknown_team' };
+    if (type === 'winner') {
+      picks = labels.map((label, i) => ({ key: sides[i]!, label }));
+    } else {
+      line = Number(raw?.line);
+      if (!Number.isFinite(line)) return { excluded: 'unpriced' };
+      // `line` belongs to the first outcome, the other side gets the opposite handicap.
+      picks = labels.map((label, i) => ({ key: `hcp_${sides[i]}(${lineKey(i === 0 ? line! : -line!)})`, label }));
+    }
+  }
+
+  const multipliers = multipliersFromProbabilities(probabilities, quality.price);
+  if (!multipliers) return { excluded: 'unpriced' };
+  return {
+    market: {
+      type, line, providerMarketId: String(raw?.id ?? ''), spread,
+      odds: picks.map((pick, i) => ({ ...pick, multiplier: multipliers[i]!, probability: probabilities[i]! })),
+    },
+  };
+}
+
+/** Badge text: Polymarket's abbreviation, shortened to four characters. */
+function teamTag(team: any, name: string): string {
+  const source = text(team?.abbreviation) || name.replace(/[^\p{L}\p{N}]+/gu, '');
+  return source.slice(0, 4).toUpperCase();
+}
+
+/**
+ * Only https logos are kept, so a bad value can never end up as a script or data URL in an image tag.
+ * Some real file names contain spaces, which `URL` percent-encodes.
+ */
+function teamLogo(team: any): string {
+  try {
+    const url = new URL(text(team?.logo));
+    return url.protocol === 'https:' ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Parse one Polymarket Gamma event into a match with priced markets. Returns null for events that
+ * cannot be used at all (no start time, no two teams). Unsupported market types are ignored and
+ * supported markets that fail the quality checks are reported in `excluded`.
+ */
+export function buildEsportMatch(event: any, now: Date, quality: MarketQualityOptions = DEFAULT_QUALITY): EsportIncomingMatch | null {
+  const id = String(event?.id ?? '').trim();
+  const kickoff = new Date(event?.startTime ?? '');
+  const teams: any[] = Array.isArray(event?.teams) ? event.teams : [];
+  const home = teams.find(team => team?.ordering === 'home') ?? teams[0];
+  const away = teams.find(team => team?.ordering === 'away') ?? teams[1];
+  const homeTeam = text(home?.name);
+  const awayTeam = text(away?.name);
+  if (!id || Number.isNaN(kickoff.getTime()) || !homeTeam || !awayTeam || homeTeam === awayTeam) return null;
+
+  const title = String(event?.title ?? '');
+  const metadata = event?.eventMetadata ?? {};
+  const score = /\|(\d+)-(\d+)\|/.exec(String(event?.score ?? ''));
+  const state: EsportMatchState = event?.ended === true ? 'ended' : event?.live === true ? 'live'
+    : kickoff.getTime() <= now.getTime() ? 'started' : 'pre';
+
+  const markets: EsportMarket[] = [];
+  const excluded: EsportExcludedMarket[] = [];
+  for (const raw of Array.isArray(event?.markets) ? event.markets : []) {
+    const type = SUPPORTED[String(raw?.sportsMarketType ?? '')];
+    if (!type) continue;
+    const built = buildMarket(raw, type, homeTeam, awayTeam, quality);
+    if ('market' in built) markets.push(built.market);
+    else excluded.push({ type, question: String(raw?.question ?? ''), reason: built.excluded });
+  }
+
+  return {
+    providerEventId: id,
+    slug: String(event?.slug ?? ''),
+    homeTeam,
+    awayTeam,
+    homeTag: teamTag(home, homeTeam),
+    awayTag: teamTag(away, awayTeam),
+    homeLogo: teamLogo(home),
+    awayLogo: teamLogo(away),
+    kickoff,
+    bestOf: Number(/\(BO(\d+)\)/i.exec(title)?.[1]) || null,
+    league: text(metadata.league),
+    series: text(metadata.serie),
+    stage: text(metadata.tournament),
+    state,
+    mapScoreHome: score ? Number(score[1]) : null,
+    mapScoreAway: score ? Number(score[2]) : null,
+    markets,
+    excluded,
+  };
+}
+
+/** Matches players may still bet on: not started, priced, and not about to start. */
+export function isBettable(match: EsportIncomingMatch, now: Date, lockLeadMs = 5 * 60_000): boolean {
+  return match.state === 'pre' && match.markets.length > 0 && match.kickoff.getTime() - now.getTime() >= lockLeadMs;
+}
+
+/** Is this match's competition on the allow-list? Names compare case-insensitively and `*` allows everything. */
+export function isAllowedLeague(match: Pick<EsportIncomingMatch, 'league'>, allowed: readonly string[]): boolean {
+  if (allowed.some(name => name.trim() === '*')) return true;
+  return match.league !== '' && allowed.some(name => sameName(name, match.league));
+}
+
+export interface GammaConfig {
+  baseUrl: string;
+  seriesId: number;
+  timeoutMs: number;
+  fetchImpl?: typeof fetch;
+}
+
+const PAGE_SIZE = 50;
+const MAX_PAGES = 5;
+
+async function getJson(config: GammaConfig, url: string): Promise<unknown> {
+  const doFetch = config.fetchImpl ?? fetch;
+  const response = await doFetch(url, { signal: AbortSignal.timeout(config.timeoutMs), headers: { accept: 'application/json' } });
+  if (!response.ok) throw new Error(`Polymarket request failed with HTTP ${response.status}`);
+  return response.json();
+}
+
+/**
+ * Open events of one game, soonest first. Pages through `offset` so a busy day cannot silently
+ * truncate the list. Events above 50 per page are only served compressed, which fetch negotiates itself.
+ */
+export async function fetchGammaEvents(config: GammaConfig): Promise<any[]> {
+  const events: any[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const url = `${config.baseUrl}/events?series_id=${config.seriesId}&closed=false&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}&order=startTime&ascending=true`;
+    const body = await getJson(config, url);
+    if (!Array.isArray(body)) throw new Error('Polymarket events response was not a list');
+    events.push(...body);
+    if (body.length < PAGE_SIZE) break;
+  }
+  return events;
+}
+
+/**
+ * One event by id. A finished match leaves the open list once Polymarket settles its markets, so
+ * tickets on it are settled from this call instead.
+ */
+export async function fetchGammaEvent(config: GammaConfig, id: string): Promise<any | null> {
+  if (!/^\d+$/.test(id)) throw new Error('Polymarket event id must be numeric');
+  const body = await getJson(config, `${config.baseUrl}/events/${id}`);
+  return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
+}

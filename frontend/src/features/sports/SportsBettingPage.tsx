@@ -108,7 +108,7 @@ export function SportsBettingPage() {
   }
 
   const data = state.data;
-  const pageProps = { title: 'Bóng đá', subtitle: 'Premier League · La Liga', back: '/friends/cards', className: 'sports-page', width: 'wide' } as const;
+  const pageProps = { title: 'Bóng đá', subtitle: 'Premier League · La Liga', back: '/friends/sports', className: 'sports-page', width: 'wide' } as const;
   if (!data) {
     const needsEmber = state.error instanceof ApiRequestError && state.error.code === 'CARD_NOT_ONBOARDED';
     return <Page {...pageProps}>

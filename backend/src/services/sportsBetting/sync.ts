@@ -1,11 +1,14 @@
 import { env } from '../../config/env.js';
 import { SportsBet } from '../../models/SportsBet.js';
 import { SportsFeedCheckpoint } from '../../models/SportsFeedCheckpoint.js';
-import { SportsMatch, type SportsLeague, type SportsLeagueFilter, type SportsMatchDoc } from '../../models/SportsMatch.js';
+import { FOOTBALL_LEAGUES, SportsMatch, type SportsLeague, type SportsLeagueFilter, type SportsMatchDoc } from '../../models/SportsMatch.js';
 import { logger } from '../../utils/logger.js';
 import { buildSoccerMatch, eplDateRange, fetchScoreboardEvents, resolveMarketWinnerKeys, splitDateToken, type EspnIncomingMatch } from './espn.js';
+import { refreshValorant, valorantListingFilter, valorantUpcomingFilter } from './valorantSync.js';
 
 type Settle = (match: SportsMatchDoc) => Promise<void>;
+/** The two leagues that read ESPN scoreboards. Valorant has its own feed in valorantSync.ts. */
+type FootballLeague = typeof FOOTBALL_LEAGUES[number];
 const MINUTE = 60_000;
 const SCHEDULE_INTERVAL = 12 * 60 * MINUTE;
 const LIVE_INTERVAL = 5 * MINUTE;
@@ -16,6 +19,7 @@ let runningLeague: SportsLeague | null = null;
 let lastCheck = 0;
 
 export function openMarketFilter(now: Date, league: SportsLeague | undefined = 'epl') {
+  if (league === 'valorant') return valorantUpcomingFilter(now);
   return {
     ...(league ? { league } : {}), status: 'open', betLocked: false, isLive: false,
     kickoff: { $gt: now }, syncedAt: { $gte: new Date(now.getTime() - SCHEDULE_INTERVAL - LIVE_INTERVAL) }, 'odds.0': { $exists: true },
@@ -29,6 +33,7 @@ export function openMarketFilter(now: Date, league: SportsLeague | undefined = '
  * openMarketFilter, which excludes these locked/live rows.
  */
 export function listingMarketFilter(now: Date, league: SportsLeagueFilter = 'epl') {
+  if (league === 'valorant') return valorantListingFilter(now);
   const syncedSince = new Date(now.getTime() - SCHEDULE_INTERVAL - LIVE_INTERVAL);
   const activeSince = new Date(now.getTime() - ACTIVE_WINDOW);
   return {
@@ -46,7 +51,7 @@ export function listingMarketFilter(now: Date, league: SportsLeagueFilter = 'epl
   };
 }
 
-async function refreshMatch(event: EspnIncomingMatch, now: Date, settle: Settle, league: SportsLeague): Promise<void> {
+async function refreshMatch(event: EspnIncomingMatch, now: Date, settle: Settle, league: FootballLeague): Promise<void> {
   const final = event.state === 'post' && event.scoreHome !== null && event.scoreAway !== null;
   const voided = event.state === 'void';
   const fields = {
@@ -71,7 +76,7 @@ async function refreshMatch(event: EspnIncomingMatch, now: Date, settle: Settle,
 
 // Anchor the discovery window in Mongo so a new worker, a page read or a UTC date rollover
 // cannot restart the 12-hour sweep. Empty scoreboard dates also get a durable checkpoint.
-async function scheduleWindow(now: Date, league: SportsLeague): Promise<Date> {
+async function scheduleWindow(now: Date, league: FootballLeague): Promise<Date> {
   const clock = await SportsFeedCheckpoint.findOneAndUpdate({ _id: league === 'epl' ? 'schedule' : `schedule:${league}` }, [
     { $set: { windowStartedAt: { $cond: [
       { $gt: [{ $ifNull: ['$windowStartedAt', new Date(0)] }, new Date(now.getTime() - SCHEDULE_INTERVAL)] },
@@ -82,9 +87,9 @@ async function scheduleWindow(now: Date, league: SportsLeague): Promise<Date> {
 }
 
 const kickoffDay = (kickoff: Date) => kickoff.toISOString().slice(0, 10).replace(/-/g, '');
-const checkpointId = (league: SportsLeague, day: string) => league === 'epl' ? day : `${league}:${day}`;
+const checkpointId = (league: FootballLeague, day: string) => league === 'epl' ? day : `${league}:${day}`;
 
-async function refreshLeague(now: Date, settle: Settle, league: SportsLeague): Promise<number> {
+async function refreshLeague(now: Date, settle: Settle, league: FootballLeague): Promise<number> {
   const window = await scheduleWindow(now, league);
   const config = league === 'epl'
     ? { enabled: env.sports.eplEnabled, url: env.sports.espnBaseUrl, daysAhead: env.sports.syncDaysAhead, timeoutMs: env.sports.espnTimeoutMs }
@@ -147,13 +152,14 @@ async function refreshLeague(now: Date, settle: Settle, league: SportsLeague): P
 }
 
 export function syncLeagueMatches(league: SportsLeague, now: Date, settle: Settle): Promise<number> {
-  const enabled = league === 'epl' ? env.sports.eplEnabled : env.sports.laligaEnabled;
+  const enabled = league === 'epl' ? env.sports.eplEnabled : league === 'laliga' ? env.sports.laligaEnabled : env.sports.valorantEnabled;
   if (!enabled) return Promise.resolve(0);
   if (running && runningLeague !== league) return running.then(() => syncLeagueMatches(league, now, settle));
   if (!running) {
     lastCheck = now.getTime();
     runningLeague = league;
-    running = refreshLeague(now, settle, league).finally(() => { running = null; runningLeague = null; });
+    const pass = league === 'valorant' ? refreshValorant(now, settle) : refreshLeague(now, settle, league);
+    running = pass.finally(() => { running = null; runningLeague = null; });
   }
   return running;
 }
@@ -170,6 +176,7 @@ export async function syncAllLeagues(now: Date, settle: Settle): Promise<number>
   let count = 0;
   count += await syncLeagueMatches('epl', now, settle);
   count += await syncLeagueMatches('laliga', now, settle);
+  count += await syncLeagueMatches('valorant', now, settle);
   return count;
 }
 

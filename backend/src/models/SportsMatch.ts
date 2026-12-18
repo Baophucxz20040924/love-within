@@ -1,8 +1,26 @@
 import { Schema, model, type Document, type Types } from 'mongoose';
 
 export type SportsMatchStatus = 'open' | 'closed';
-export type SportsLeague = 'epl' | 'laliga';
+export type SportsLeague = 'epl' | 'laliga' | 'valorant';
+export type SportsKind = 'football' | 'valorant';
+/** The football leagues, which share one room. Valorant has its own. */
+export const FOOTBALL_LEAGUES = ['epl', 'laliga'] as const satisfies readonly SportsLeague[];
 export type SportsLeagueFilter = SportsLeague | 'all';
+
+/** Extra facts for an esports match, shown by the Valorant room. */
+export interface SportsEsportInfo {
+  /** Competition, e.g. VCT. */
+  tournament: string;
+  /** Season or region, e.g. Americas Kickoff. */
+  series: string;
+  /** Round, e.g. Group Stage. */
+  stage: string;
+  bestOf: number | null;
+  homeTag: string;
+  awayTag: string;
+  homeLogo: string;
+  awayLogo: string;
+}
 
 export interface SportsOdd {
   key: string;
@@ -12,11 +30,12 @@ export interface SportsOdd {
 export interface SportsMatchDoc extends Document {
   _id: Types.ObjectId;
   espnEventId: string;
-  sport: 'football';
+  sport: SportsKind;
   league: SportsLeague;
   homeTeam: string;
   awayTeam: string;
   stadium: string;
+  esport?: SportsEsportInfo | null;
   kickoff: Date;
   odds: SportsOdd[];
   status: SportsMatchStatus;
@@ -39,13 +58,25 @@ const oddSchema = new Schema<SportsOdd>({
   multiplier: { type: Number, required: true, min: 1.01 },
 }, { _id: false });
 
+const esportSchema = new Schema<SportsEsportInfo>({
+  tournament: { type: String, default: '' },
+  series: { type: String, default: '' },
+  stage: { type: String, default: '' },
+  bestOf: { type: Number, default: null },
+  homeTag: { type: String, default: '' },
+  awayTag: { type: String, default: '' },
+  homeLogo: { type: String, default: '' },
+  awayLogo: { type: String, default: '' },
+}, { _id: false });
+
 const schema = new Schema<SportsMatchDoc>({
   espnEventId: { type: String, required: true, index: true },
-  sport: { type: String, enum: ['football'], default: 'football', required: true },
-  league: { type: String, enum: ['epl', 'laliga'], default: 'epl', required: true, index: true },
+  sport: { type: String, enum: ['football', 'valorant'], default: 'football', required: true },
+  league: { type: String, enum: ['epl', 'laliga', 'valorant'], default: 'epl', required: true, index: true },
   homeTeam: { type: String, required: true, trim: true },
   awayTeam: { type: String, required: true, trim: true },
   stadium: { type: String, default: '' },
+  esport: { type: esportSchema, default: null },
   kickoff: { type: Date, required: true, index: true },
   odds: { type: [oddSchema], default: [] },
   status: { type: String, enum: ['open', 'closed'], default: 'open', index: true },

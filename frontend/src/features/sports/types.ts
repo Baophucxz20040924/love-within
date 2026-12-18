@@ -3,7 +3,21 @@ export interface SportsOdd {
   multiplier: number;
 }
 
-export type SportsLeague = "epl" | "laliga";
+export type SportsLeague = "epl" | "laliga" | "valorant";
+
+export interface SportsEsportInfo {
+  /** Competition, for example VCT. */
+  tournament: string;
+  /** Season or region inside the competition. */
+  series: string;
+  /** Round inside the series. */
+  stage: string;
+  bestOf: number | null;
+  homeTag: string;
+  awayTag: string;
+  homeLogo: string;
+  awayLogo: string;
+}
 
 export interface SportsMatch {
   id: string;
@@ -21,6 +35,8 @@ export interface SportsMatch {
   status: "open" | "closed";
   voided: boolean;
   winnerKeys: string[];
+  /** Present for Valorant matches only. */
+  esport?: SportsEsportInfo | null;
 }
 export type SportsBetStatus = "pending" | "open" | "won" | "lost" | "cancelled";
 export interface SportsBet {
