@@ -45,7 +45,7 @@ export const cardsApi = {
   aviatorCashout: (op: Operation, betId: string, roundId: string) => apiRequest<AviatorState>(`${base}/aviator/bets/${encodeURIComponent(betId)}/cashout`, { method: 'POST', body: { ...op, roundId }, timeoutMs: 20_000 }),
   slotLobby: (signal?: AbortSignal) => apiRequest<SlotLobby>(`${base}/slot/lobby`, { signal, timeoutMs: 15_000 }),
   slotState: (signal?: AbortSignal) => apiRequest<SlotState>(`${base}/slot/state?game=forge`, { signal, timeoutMs: 15_000 }),
-  slotSpin: (op: Operation, bet: number) => apiRequest<SlotSpinResponse>(`${base}/slot/spins`, { method: 'POST', body: { ...op, bet }, timeoutMs: 20_000 }),
+  slotSpin: (op: Operation, bet: number, mode: 'base' | 'buy' = 'base') => apiRequest<SlotSpinResponse>(`${base}/slot/spins`, { method: 'POST', body: mode === 'buy' ? { ...op, bet, game: 'forge', mode } : { ...op, bet }, timeoutMs: 30_000 }),
   slotHistory: (limit = 30, signal?: AbortSignal) => apiRequest<SlotHistoryResponse>(`${base}/slot/history?limit=${limit}&game=forge`, { signal, timeoutMs: 15_000 }),
   slotSpinById: (spinId: string, signal?: AbortSignal) => apiRequest<{ spin: SlotSpinView; math: SlotMath | null }>(`${base}/slot/spins/${encodeURIComponent(spinId)}`, { signal, timeoutMs: 15_000 }),
   slotRotateSeed: (clientSeed: string | null) => apiRequest<SlotRotateResponse>(`${base}/slot/seed/rotate`, { method: 'POST', body: { clientSeed }, timeoutMs: 15_000 }),

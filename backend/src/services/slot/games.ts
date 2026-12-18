@@ -1,5 +1,5 @@
 import { env } from '../../config/env.js';
-import { spin as spinForge } from './engine.js';
+import { spin as spinForge, stakeFor as forgeStakeFor } from './engine.js';
 import { CURRENT_MATH, describeTable, mathTable } from './math.js';
 import { spinMist, stakeFor as mistStakeFor, type MistMode } from './mist/engine.js';
 import { describeMist } from './mist/mathV1.js';
@@ -57,15 +57,15 @@ const forge: SlotGame = {
   id: 'forge',
   name: 'Lò Rèn',
   tagline: 'Năm cuộn, dải ngang, Mặt Trăng rực lửa mở vòng miễn phí.',
-  modes: ['base'],
+  modes: CURRENT_MATH.buyCostMultiplier ? ['base', 'buy'] : ['base'],
   enabled: () => env.slot.enabled,
   betLevels: () => env.slot.betLevels,
-  stakeFor: bet => bet,
+  stakeFor: (bet, mode) => forgeStakeFor(CURRENT_MATH, bet, mode === 'buy' ? 'buy' : 'base'),
   current: { version: CURRENT_MATH.version, hash: CURRENT_MATH.hash, maxWinMultiplier: CURRENT_MATH.maxWinMultiplier },
   describeMath: () => describeTable(CURRENT_MATH),
   describeVersion: version => { const table = mathTable(version); return table ? describeTable(table) : null; },
-  run(stream, bet) {
-    const result = spinForge(stream, bet);
+  run(stream, bet, mode) {
+    const result = spinForge(stream, bet, CURRENT_MATH, mode === 'buy' ? 'buy' : 'base');
     return { totalWin: result.totalWin, maxMultiplier: result.maxMultiplier, freeSpinsTotal: result.freeSpinsTotal, capped: result.capped, mathVersion: result.mathVersion, mathHash: result.mathHash, script: result };
   },
   card: { volatility: CURRENT_MATH.stats.volatility },

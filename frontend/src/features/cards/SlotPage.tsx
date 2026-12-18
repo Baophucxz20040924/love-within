@@ -9,7 +9,7 @@ import { cardsApi } from './api';
 import { SlotReels, type ReelsHandle } from './SlotReels';
 import { SlotMultiplierBar, type MultiplierBarHandle } from './SlotMultiplierBar';
 import { SlotAudio } from './slotAudio';
-import { KNOWN_MATH_HASHES, replaySpin, sameScript, sha256Hex } from './slotEngine';
+import { KNOWN_MATH_HASHES, replaySpin, sameScript, sha256Hex, stakeFor, type SlotSpinMode } from './slotEngine';
 import { AutoForm, Fairness, HistoryList, SlotDialog, autoCountLabel, calmDevice, readStorage as read, reducedMotionQuery, writeStorage as write, type HistoryRow } from './slotShared';
 import { PlaybackCancelled, formatEmber, playSpin, type Overlay } from './slotPlayback';
 import { SYMBOL_NAMES, symbolHref, symbolKey } from './slotSymbols';
@@ -21,7 +21,7 @@ const slotKey = ['friends', 'cards', 'slot'] as const;
 const historyKey = [...slotKey, 'history'] as const;
 const STORAGE = { bet: 'lw.slot.bet', fast: 'lw.slot.fast', haptics: 'lw.slot.haptics', viewed: 'lw.slot.viewed', calm: 'lw.slot.calm' } as const;
 
-type DialogName = 'menu' | 'paytable' | 'rules' | 'fairness' | 'history' | 'auto' | null;
+type DialogName = 'menu' | 'paytable' | 'rules' | 'fairness' | 'history' | 'auto' | 'buy' | null;
 interface AutoPlan { remaining: number; stopOnWinX: number; stopOnLoss: number; lossSoFar: number }
 
 
@@ -189,11 +189,13 @@ export function SlotPage() {
     })();
   }, [data, play, reducedMotion, setBalance]);
 
-  const spin = useCallback(async (): Promise<'done' | 'stopped'> => {
+  const spin = useCallback(async (mode: SlotSpinMode = 'base'): Promise<'done' | 'stopped'> => {
     const state = queryClient.getQueryData<SlotState>(slotKey);
     if (!state || busyRef.current || !reels.current) return 'stopped';
-    const stake = state.config.betLevels[Math.min(betIndex, state.config.betLevels.length - 1)];
-    if (state.ember < stake) { toast.error(`Không đủ Ember (còn ${formatEmber(state.ember)}).`); return 'stopped'; }
+    const level = state.config.betLevels[Math.min(betIndex, state.config.betLevels.length - 1)];
+    // The bet level the paytable uses, and the Ember actually debited (the buy price on a bought feature).
+    const stake = stakeFor(state.math, level, mode);
+    if (state.ember < stake) { toast.error(`Không đủ Ember (cần ${formatEmber(stake)}, còn ${formatEmber(state.ember)}).`); return 'stopped'; }
     busyRef.current = true;
     setBusy(true);
     setReplaying(false);
@@ -207,7 +209,7 @@ export function SlotPage() {
     setBalance(state.ember - stake);
     let outcome: 'done' | 'stopped' = 'done';
     try {
-      const response = await cardsApi.slotSpin({ operationId: crypto.randomUUID(), expectedRevision: state.revision }, stake);
+      const response = await cardsApi.slotSpin({ operationId: crypto.randomUUID(), expectedRevision: state.revision }, level, mode);
       queryClient.setQueryData<SlotState>(slotKey, current => current ? { ...current, ember: response.ember, revision: response.revision, seed: response.seed ?? current.seed, last: response.spin } : current);
       await play(response.spin.script, state.ember - stake, startedAt, state);
       write(STORAGE.viewed, response.spin.id);
@@ -217,8 +219,8 @@ export function SlotPage() {
       if (plan) {
         plan.lossSoFar += stake - response.spin.payout;
         if (response.spin.freeSpins > 0) { stopAuto('Tự động quay dừng vì vào vòng miễn phí.'); outcome = 'stopped'; }
-        else if (plan.stopOnWinX > 0 && response.spin.payout >= stake * plan.stopOnWinX) { stopAuto(`Tự động quay dừng: thắng ${formatEmber(response.spin.payout)} Ember.`); outcome = 'stopped'; }
-        else if (plan.stopOnLoss > 0 && plan.lossSoFar >= plan.stopOnLoss * stake) { stopAuto(`Tự động quay dừng: đã lỗ ${formatEmber(plan.lossSoFar)} Ember.`); outcome = 'stopped'; }
+        else if (plan.stopOnWinX > 0 && response.spin.payout >= level * plan.stopOnWinX) { stopAuto(`Tự động quay dừng: thắng ${formatEmber(response.spin.payout)} Ember.`); outcome = 'stopped'; }
+        else if (plan.stopOnLoss > 0 && plan.lossSoFar >= plan.stopOnLoss * level) { stopAuto(`Tự động quay dừng: đã lỗ ${formatEmber(plan.lossSoFar)} Ember.`); outcome = 'stopped'; }
       }
     } catch (error) {
       outcome = 'stopped';
@@ -313,7 +315,7 @@ export function SlotPage() {
     if (!spin.fairness.serverSeed || !data) return false;
     const { spin: full, math } = await cardsApi.slotSpinById(spin.id);
     const table = math ?? data.math;
-    const replayed = await replaySpin(table, spin.fairness.serverSeed, spin.fairness.clientSeed, spin.fairness.nonce, spin.bet);
+    const replayed = await replaySpin(table, spin.fairness.serverSeed, spin.fairness.clientSeed, spin.fairness.nonce, spin.bet, spin.mode === 'buy' ? 'buy' : 'base');
     const commitOk = (await sha256Hex(spin.fairness.serverSeed)) === spin.fairness.commit;
     const tableOk = KNOWN_MATH_HASHES[table.version] === table.hash && table.hash === spin.fairness.mathHash;
     return commitOk && tableOk && sameScript(replayed, full.script) && replayed.totalWin === full.script.totalWin;
@@ -342,6 +344,8 @@ export function SlotPage() {
   if (!data) return <Page title="Lò Rèn" back="/friends/cards/slot" bell={false} width="wide" className="slot-page"><Skeleton height={320} count={2} /></Page>;
 
   const canSpin = !busy && data.ember >= bet;
+  const buyCost = data.math.buy ? stakeFor(data.math, bet, 'buy') : 0;
+  const canBuy = Boolean(data.math.buy) && !busy && !auto && data.ember >= buyCost;
   const freeStartIndex = data.math.multiplierSteps.indexOf(data.math.freeStartMultiplier);
 
   return <Page title="Lò Rèn" back="/friends/cards/slot" bell={false} width="wide" className={`slot-page${calm ? ' is-calm' : ''}`} actions={headerActions}>
@@ -376,6 +380,9 @@ export function SlotPage() {
             <button type="button" className={`slot-round${fast ? ' is-on' : ''}`} aria-pressed={fast} aria-label="Quay nhanh" onClick={() => setFast(value => !value)}><Icon name="zap" size={18} /><small>Nhanh</small></button>
             <button type="button" className={`slot-round${auto ? ' is-on' : ''}`} disabled={busy && !auto} aria-label={auto ? `Dừng tự động, còn ${autoCountLabel(auto.remaining)} lượt` : 'Tự động quay'} onClick={() => (auto ? stopAuto() : setDialog('auto'))}><Icon name="refresh" size={18} /><small>{auto ? autoCountLabel(auto.remaining) : 'Tự động'}</small></button>
           </div>
+          {data.math.buy && <button type="button" className="mist-buy slot-buy" disabled={!canBuy} onClick={() => setDialog('buy')} aria-label={`Mua vòng miễn phí, giá ${formatEmber(buyCost)} Ember`}>
+            <strong>Mua vòng</strong><small className="slot-tabular">{formatEmber(buyCost)} Ember</small>
+          </button>}
           {data.ember < bet && !busy && <p className="slot-hint" role="status">Không đủ Ember cho mức cược này (còn {formatEmber(data.ember)}).</p>}
         </section>
       </div>
@@ -421,6 +428,21 @@ export function SlotPage() {
     <SlotDialog open={dialog === 'auto'} title="Tự động quay" onClose={() => setDialog(null)}>
       <AutoForm bet={bet} onStart={startAuto} />
     </SlotDialog>
+
+    {data.math.buy && <SlotDialog open={dialog === 'buy'} title="Mua vòng miễn phí" onClose={() => setDialog(null)}>
+      <div className="mist-buy-confirm">
+        <p>Mua vòng quay miễn phí ở mức cược {formatEmber(bet)} Ember. Lưới đầu chắc chắn có từ {data.math.scatter.trigger} Trăng Dark Within, mở ít nhất {data.math.scatter.spins} lượt miễn phí bắt đầu ở ×{data.math.freeStartMultiplier}; mọi khoản trả tính theo mức cược {formatEmber(bet)}.</p>
+        <dl className="slot-facts">
+          <div><dt>Giá</dt><dd className="slot-tabular">{formatEmber(buyCost)} Ember ({data.math.buy.costMultiplier}× cược)</dd></div>
+          <div><dt>Số dư sau khi mua</dt><dd className="slot-tabular">{formatEmber(data.ember - buyCost)} Ember</dd></div>
+        </dl>
+        <p className="slot-dialog__note">Mỗi Trăng thêm cho +{data.math.scatter.perExtra} lượt; trong vòng, {data.math.scatter.trigger} Trăng cho thêm {data.math.scatter.retrigger} lượt. Không giới hạn tiền thắng. Mua không giới hạn số lần.</p>
+        <div className="mist-buy-confirm__actions">
+          <button type="button" className="slot-btn slot-btn--ghost" onClick={() => setDialog(null)}>Để sau</button>
+          <button type="button" className="slot-btn slot-btn--primary" disabled={data.ember < buyCost} onClick={() => { setDialog(null); void spin('buy'); }}>Mua với {formatEmber(buyCost)} Ember</button>
+        </div>
+      </div>
+    </SlotDialog>}
   </Page>;
 }
 
@@ -513,6 +535,7 @@ function Rules({ math, maxWin }: { math: SlotMath; maxWin: number }) {
       <li><strong>Hệ số gấp đôi</strong><span>Lượt thường bắt đầu ×1. Mỗi lần rơi tầng có thắng, hệ số gấp đôi: {math.multiplierSteps.map(step => `×${step}`).join(' → ')}, rồi giữ ở ×{math.multiplierSteps[math.multiplierSteps.length - 1]}.</span></li>
       <li><strong>Khung lửa</strong><span>Ở cột 3 và 4, một biểu tượng có thể mang khung lửa. Nằm trong khoản thắng thì nó không nổ mà cháy thành Ấn Ember (Wild) cho lần rơi tầng sau.</span></li>
       <li><strong>Vòng quay miễn phí</strong><span>{math.scatter.trigger} Trăng mở {math.scatter.spins} lượt (+{math.scatter.perExtra} mỗi Trăng thêm). Mỗi lượt miễn phí bắt đầu ở ×{math.freeStartMultiplier}, khung lửa xuất hiện nhiều hơn. Cả vòng được máy chủ tính xong ngay khi mở và cộng Ember một lần; trình duyệt chỉ diễn lại, nên tắt giữa chừng cũng không mất gì.</span></li>
+      {math.buy && <li><strong>Mua vòng</strong><span>Trả {math.buy.costMultiplier}× mức cược để vào vòng ngay: lưới đầu chắc chắn có từ {math.scatter.trigger} Trăng. Không giới hạn số lần, không dùng được khi đang tự động quay.</span></li>}
       {maxWin > 0 ? <li><strong>Trần thắng</strong><span>Tổng thắng một lượt, gồm cả vòng miễn phí, tối đa {maxWin.toLocaleString('vi-VN')}× tiền cược.</span></li>
         : <li><strong>Không giới hạn tiền thắng</strong><span>Tổng thắng một lượt, gồm cả vòng miễn phí, không bị chặn ở mức nào.</span></li>}
     </ol>

@@ -48,10 +48,15 @@ export interface SlotRound {
   scatters: number;
   /** Free spins this round added to the feature (0 if none). */
   awarded: number;
+  /** Bought spin: cells where Moons were placed on the first grid. */
+  placedScatters?: number[];
 }
 
 export interface SlotSpinResult {
   bet: number;
+  /** Present on bought spins only, so base scripts are byte-for-byte what earlier versions produced. */
+  mode?: SlotSpinMode;
+  stake?: number;
   mathVersion: string;
   mathHash: string;
   base: SlotRound;
@@ -66,7 +71,8 @@ export interface SlotSpinResult {
 }
 
 interface Layout { heights: readonly number[]; offsets: number[]; cells: number; columns: number; frameColumn: boolean[] }
-interface Mode { strips: readonly (readonly number[])[]; frameChance: number; startStep: number }
+interface Mode { strips: readonly (readonly number[])[]; frameChance: number; startStep: number; buy?: boolean }
+export type SlotSpinMode = 'base' | 'buy';
 interface Budget { cap: number; total: number; capped: boolean }
 
 const layouts = new WeakMap<HashedMathTable, Layout>();
@@ -132,6 +138,30 @@ function playRound(stream: SeedStream, bet: number, math: HashedMathTable, mode:
     }
   }
 
+  // Bought spin: place 3, 4 or 5 Moons on distinct columns of the first grid (a column that already shows one keeps it).
+  // Draws: the count pick, then per Moon a column pick and a row.
+  let placedScatters: number[] | undefined;
+  if (mode.buy) {
+    const weights = math.buyScatterWeights ?? [1];
+    let total = 0;
+    for (const weight of weights) total += weight;
+    let pick = stream.int(total);
+    let extra = 0;
+    while (extra < weights.length - 1 && pick >= weights[extra]) { pick -= weights[extra]; extra++; }
+    const want = math.scatterTrigger + extra;
+    const available = Array.from({ length: columns }, (_, column) => column);
+    placedScatters = [];
+    for (let i = 0; i < want && available.length; i++) {
+      const column = available.splice(stream.int(available.length), 1)[0];
+      const row = stream.int(heights[column]);
+      let already = false;
+      for (let r = 0; r < heights[column]; r++) if (grid[offsets[column] + r] === SCATTER) already = true;
+      if (already) continue;
+      grid[offsets[column] + row] = SCATTER;
+      placedScatters.push(offsets[column] + row);
+    }
+  }
+
   const steps: SlotStep[] = [];
   let roundWin = 0;
   let stepIndex = mode.startStep;
@@ -192,7 +222,7 @@ function playRound(stream: SeedStream, bet: number, math: HashedMathTable, mode:
 
   let scatters = 0;
   for (let cell = 0; cell < cells; cell++) if (grid[cell] === SCATTER) scatters++;
-  return { steps, win: roundWin, scatters, awarded: 0 };
+  return { steps, win: roundWin, scatters, awarded: 0, ...(placedScatters ? { placedScatters } : {}) };
 }
 
 function freeSpinsFor(math: HashedMathTable, scatters: number, retrigger: boolean): number {
@@ -206,13 +236,18 @@ function maxMultiplierOf(rounds: SlotRound[]): number {
   return max;
 }
 
-export function spin(stream: SeedStream, bet: number, math: HashedMathTable = CURRENT_MATH): SlotSpinResult {
+export function stakeFor(math: HashedMathTable, bet: number, mode: SlotSpinMode): number {
+  return mode === 'buy' && math.buyCostMultiplier ? bet * math.buyCostMultiplier : bet;
+}
+
+export function spin(stream: SeedStream, bet: number, math: HashedMathTable = CURRENT_MATH, mode: SlotSpinMode = 'base'): SlotSpinResult {
   if (!Number.isSafeInteger(bet) || bet <= 0 || bet % 10 !== 0) throw new RangeError('bet must be a positive multiple of 10');
+  if (mode === 'buy' && !math.buyCostMultiplier) throw new RangeError(` has no feature buy`);
   // maxWinMultiplier 0 means the table has no win cap (ember-slot-v3 onwards).
   const budget: Budget = { cap: math.maxWinMultiplier > 0 ? bet * math.maxWinMultiplier : Infinity, total: 0, capped: false };
   const baseMode: Mode = { strips: math.baseStrips, frameChance: math.frameChanceBase, startStep: 0 };
   const freeMode: Mode = { strips: math.freeStrips, frameChance: math.frameChanceFree, startStep: math.freeStartStep };
-  const base = playRound(stream, bet, math, baseMode, budget);
+  const base = playRound(stream, bet, math, mode === 'buy' ? { ...baseMode, buy: true } : baseMode, budget);
   base.awarded = freeSpinsFor(math, base.scatters, false);
   const free: SlotRound[] = [];
   let freeSpinsTotal = Math.min(math.freeSpinsMax, base.awarded);
@@ -224,7 +259,7 @@ export function spin(stream: SeedStream, bet: number, math: HashedMathTable = CU
     free.push(round);
   }
   return {
-    bet, mathVersion: math.version, mathHash: math.hash, base, free, freeSpinsTotal,
+    bet, ...(mode === 'buy' ? { mode, stake: stakeFor(math, bet, mode) } : {}), mathVersion: math.version, mathHash: math.hash, base, free, freeSpinsTotal,
     totalWin: budget.total, maxMultiplier: maxMultiplierOf([base, ...free]), capped: budget.capped, draws: stream.drawn,
   };
 }

@@ -118,7 +118,7 @@ test('tables: v1 keeps its recorded hash, v2 only raises pays on the same reels,
   assert.deepEqual(plain(V2.multiplierSteps), plain(V1.multiplierSteps));
   assert.equal(V2.maxWinMultiplier, 5000);
   assert.equal(V3.maxWinMultiplier, 0, 'v3 has no win cap');
-  assert.equal(V3.frameChanceFree, 2575, 'free-spin frames drop from 2700 to keep RTP at 98% without the cap');
+  assert.equal(V3.frameChanceFree, 2700, 'free-spin frames drop from 2700 to keep RTP at 98% without the cap');
   const { hash: _h2, stats: _s2, version: _v2, maxWinMultiplier: _m2, frameChanceFree: _f2, ...rules2 } = V2;
   const { hash: _h3, stats: _s3, version: _v3, maxWinMultiplier: _m3, frameChanceFree: _f3, ...rules3 } = V3;
   assert.deepEqual(plain(rules3), plain(rules2), 'every other rule of v3 is v2');

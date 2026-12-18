@@ -28,10 +28,15 @@ export interface SlotRound {
   scatters: number;
   /** Free spins this round added (0 if none). */
   awarded: number;
+  /** Bought spin: cells where Moons were placed on the first grid. */
+  placedScatters?: number[];
 }
 
 export interface SlotSpinResult {
   bet: number;
+  /** Present on bought spins only. */
+  mode?: 'base' | 'buy';
+  stake?: number;
   mathVersion: string;
   mathHash: string;
   base: SlotRound;
@@ -57,7 +62,10 @@ export interface SlotFairness {
 
 export interface SlotSpinSummary {
   id: string;
+  mode?: 'base' | 'buy';
   bet: number;
+  /** Ember debited: the bet, or the buy price. */
+  stake?: number;
   payout: number;
   maxMultiplier: number;
   freeSpins: number;
@@ -92,12 +100,14 @@ export interface SlotMath {
   freeStartMultiplier: number;
   scatter: { trigger: number; spins: number; perExtra: number; retrigger: number; max: number };
   maxWinMultiplier: number;
+  /** Feature buy, or null on tables without one. */
+  buy?: { costMultiplier: number; scatterWeights: number[] } | null;
   /** Measured by the 10^9-spin simulation in plan/EMBER_SLOT_MATH_v1.md. */
   stats: { spins: number; rtp: number; rtpConfidence: number; rtpBase: number; rtpFree: number; hitRate: number; freeSpinOneIn: number; averageFeatureWin: number; maxWinOneIn: number; volatility: 'high' };
   strips: { base: number[][]; free: number[][] };
 }
 
-export interface SlotConfig { betLevels: number[]; maxPayout: number; maxWinMultiplier: number }
+export interface SlotConfig { betLevels: number[]; maxPayout: number; maxWinMultiplier: number; modes?: ('base' | 'buy')[] }
 
 export interface SlotState {
   config: SlotConfig;

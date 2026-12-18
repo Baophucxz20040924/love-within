@@ -592,3 +592,16 @@
   .slot-col.is-blur .slot-strip { filter: none; }
   .slot-col.is-landed .slot-col__window { animation: none; }
 }
+
+/* ---- feature buy (Lò Rèn) */
+.slot-controls:has(.slot-buy) { grid-template-areas: 'bet spin' 'toggles spin' 'buy buy' 'hint hint'; }
+.slot-buy { grid-area: buy; display: grid; justify-items: center; gap: 1px; min-height: 48px; padding: 7px 14px; border: 2px solid transparent; border-radius: 14px; background: linear-gradient(180deg, #3a2410, #1a1008) padding-box, var(--sl-bronze-grad) border-box; color: #ffe3a1; font: inherit; cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, .5); }
+.slot-buy strong { font-size: .86rem; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; }
+.slot-buy small { font-size: .72rem; font-weight: 700; color: #fff4d6; }
+.slot-buy:disabled { opacity: .45; cursor: default; }
+.mist-buy-confirm { display: grid; gap: 12px; }
+.mist-buy-confirm p { margin: 0; }
+.mist-buy-confirm__actions { display: flex; justify-content: flex-end; gap: 10px; }
+@media (min-width: 720px) {
+  .slot-controls:has(.slot-buy) { grid-template-areas: 'bet toggles spin' 'buy buy spin' 'hint hint hint'; }
+}

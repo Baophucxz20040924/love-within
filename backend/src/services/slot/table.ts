@@ -41,6 +41,12 @@ export interface SlotMathTable {
   freeSpinsRetrigger: number;
   freeSpinsMax: number;
   maxWinMultiplier: number;
+  /**
+   * Feature buy (v4 onwards): the stake is `buyCostMultiplier` × bet and the first grid gets 3, 4 or 5 Moons by these
+   * weights. Absent on older tables, which have no buy.
+   */
+  buyCostMultiplier?: number;
+  buyScatterWeights?: readonly number[];
   /** Simulation results for the paytable dialog. Not used by the engine and not part of the hash. */
   stats: PublishedStats;
 }
@@ -59,6 +65,8 @@ export function hashTable(table: SlotMathTable): string {
     FREE_START_STEP: table.freeStartStep, SCATTER_TRIGGER: table.scatterTrigger, FREE_SPINS_BASE: table.freeSpinsBase,
     FREE_SPINS_PER_EXTRA_SCATTER: table.freeSpinsPerExtraScatter, FREE_SPINS_RETRIGGER: table.freeSpinsRetrigger,
     FREE_SPINS_MAX: table.freeSpinsMax, MAX_WIN_MULTIPLIER: table.maxWinMultiplier,
+    // Only tables with a buy carry these keys, so the hashes of v1–v3 are unchanged.
+    ...(table.buyCostMultiplier ? { BUY_COST_MULTIPLIER: table.buyCostMultiplier, BUY_SCATTER_WEIGHTS: table.buyScatterWeights } : {}),
   });
   return createHash('sha256').update(content).digest('hex');
 }
@@ -85,6 +93,7 @@ export function describeTable(table: HashedMathTable) {
     freeStartMultiplier: table.multiplierSteps[table.freeStartStep],
     scatter: { trigger: table.scatterTrigger, spins: table.freeSpinsBase, perExtra: table.freeSpinsPerExtraScatter, retrigger: table.freeSpinsRetrigger, max: table.freeSpinsMax },
     maxWinMultiplier: table.maxWinMultiplier,
+    buy: table.buyCostMultiplier ? { costMultiplier: table.buyCostMultiplier, scatterWeights: table.buyScatterWeights ?? [] } : null,
     stats: table.stats,
     strips: { base: table.baseStrips, free: table.freeStrips },
   };
