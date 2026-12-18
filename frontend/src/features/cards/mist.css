@@ -209,10 +209,6 @@
 .slot-lobby__body { display: grid; gap: 8px; padding: 14px 16px 16px; }
 .slot-lobby__body h2 { margin: 0; font-size: 1.35rem; font-weight: 900; }
 .slot-lobby__body p { margin: 0; color: var(--sl-muted); font-size: .86rem; }
-.slot-lobby__facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; }
-.slot-lobby__facts div { display: grid; padding: 6px 4px; border-radius: 10px; background: rgba(5, 7, 15, .5); text-align: center; }
-.slot-lobby__facts dt { color: var(--sl-muted); font-size: .6rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.slot-lobby__facts dd { margin: 0; color: #fff; font-size: .95rem; font-weight: 900; }
 .slot-lobby__meta { font-size: .78rem !important; }
 .slot-lobby__last { font-size: .78rem !important; }
 .slot-lobby__last .is-win { color: var(--sl-green); }

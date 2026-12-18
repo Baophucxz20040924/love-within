@@ -13,7 +13,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { simulationStream } from '../src/services/slot/rng.js';
 import { spinMist, type MistMode } from '../src/services/slot/mist/engine.js';
-import { MIST_V1, type MistMathTable } from '../src/services/slot/mist/mathV1.js';
+import type { MistMathTable } from '../src/services/slot/mist/mathV1.js';
+import { CURRENT_MIST } from '../src/services/slot/mist/math.js';
 import { stripsFor, type MistParams } from './mist-stripkit.js';
 
 const BET = 20;
@@ -21,7 +22,7 @@ const BET = 20;
 function tableFor(params: MistParams): MistMathTable {
   const strips = stripsFor(params);
   return {
-    ...MIST_V1, baseStrips: strips.base, anteStrips: strips.ante, freeStrips: strips.free,
+    ...CURRENT_MIST, baseStrips: strips.base, anteStrips: strips.ante, freeStrips: strips.free,
     orbWeightsBase: params.orbBase, orbWeightsFree: params.orbFree, buyScatterWeights: params.buyScatterWeights,
   };
 }

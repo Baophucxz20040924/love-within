@@ -17,8 +17,13 @@ import { CURRENT_MATH, mathTable } from '../src/services/slot/math.js';
 /** `--math ember-slot-v1` simulates an older table; workers read the same choice from workerData. */
 const mathArg = process.argv.indexOf('--math');
 const chosenVersion = (isMainThread ? (mathArg >= 0 ? process.argv[mathArg + 1] : CURRENT_MATH.version) : (workerData as { version: string }).version);
-const MATH = mathTable(chosenVersion);
-if (!MATH) throw new Error(`unknown math version ${chosenVersion}`);
+const TABLE = mathTable(chosenVersion);
+if (!TABLE) throw new Error(`unknown math version ${chosenVersion}`);
+/** Tuning only: SLOT_SIM_FRAME_BASE / SLOT_SIM_FRAME_FREE override the frame odds (the report then is not of a frozen table). */
+const frameBase = Number(process.env.SLOT_SIM_FRAME_BASE) || TABLE.frameChanceBase;
+const frameFree = Number(process.env.SLOT_SIM_FRAME_FREE) || TABLE.frameChanceFree;
+const MATH = frameBase === TABLE.frameChanceBase && frameFree === TABLE.frameChanceFree ? TABLE : { ...TABLE, frameChanceBase: frameBase, frameChanceFree: frameFree };
+if (isMainThread && MATH !== TABLE) console.log(`tuning run: frame odds ${frameBase}/${frameFree} instead of ${TABLE.frameChanceBase}/${TABLE.frameChanceFree}`);
 const { version: MATH_VERSION, hash: MATH_HASH, multiplierSteps: MULTIPLIER_STEPS } = MATH;
 
 const BET = 10;

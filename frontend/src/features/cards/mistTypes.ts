@@ -102,6 +102,7 @@ export interface MistSpinSummary {
 
 export interface MistSpinView extends MistSpinSummary { script: MistSpinResult }
 
+/** `maxPayout` and `maxWinMultiplier` are 0 when nothing caps a win. */
 export interface MistConfig { game: 'mist'; modes: MistMode[]; betLevels: number[]; maxPayout: number; maxWinMultiplier: number }
 
 export interface MistState {
@@ -125,7 +126,7 @@ export interface SlotLobbyGame {
   modes: MistMode[];
   betLevels: number[];
   math: { version: string; hash: string };
-  card: { rtp: number; rtpAnte?: number; rtpBuy?: number; hitRate: number; freeSpinOneIn: number; maxWinMultiplier: number; volatility: string; isNew?: boolean };
+  card: { volatility: string; isNew?: boolean };
   last: { id: string; bet: number; stake: number; payout: number; freeSpins: number; createdAt: string } | null;
 }
 export interface SlotLobby { games: SlotLobbyGame[]; ember: number; revision: number }

@@ -218,7 +218,8 @@ export async function playSpin(result: SlotSpinResult, deps: PlaybackDeps): Prom
           await wait(T.freeGap[speed] * 2, signal);
         }
         deps.onFreeSpin(index + 1, scheduled, featureWin);
-        if (result.capped && total >= result.bet * math.maxWinMultiplier) break;
+        // Older tables capped a spin at maxWinMultiplier x bet; the current one (0) never does.
+        if (result.capped && math.maxWinMultiplier > 0 && total >= result.bet * math.maxWinMultiplier) break;
         await wait(T.freeGap[speed], signal);
       }
     } finally {

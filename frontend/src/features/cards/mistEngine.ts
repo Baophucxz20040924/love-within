@@ -10,6 +10,7 @@ import type { MistMath, MistMode, MistRound, MistSpinResult, MistStep, MistWin }
 /** SHA-256 of each frozen Sương Đen table as published by the server. */
 export const KNOWN_MIST_HASHES: Record<string, string> = {
   'ember-mist-v1': 'feaffdb83eda98063fed406e8fd2b8a32f364bc06d47b6bbf444e591f54a0c03',
+  'ember-mist-v2': '9ce1e923c600f22d37d2326554c6ccf591867c2eb78f0bbf831b6c53429ec8c5',
 };
 
 export const MIST_SCATTER = 9;
@@ -160,7 +161,8 @@ function playRound(math: MistMath, stream: SeedStream, bet: number, options: Rou
 
 /** Synchronous engine over a stream. Throws NeedMoreBlocks if a block stream runs dry. */
 export function spinMist(math: MistMath, stream: SeedStream, bet: number, mode: MistMode): MistSpinResult {
-  const budget: Budget = { cap: bet * math.maxWinMultiplier, total: 0, capped: false };
+  // maxWinMultiplier 0 means the table has no win cap (ember-mist-v2 onwards).
+  const budget: Budget = { cap: math.maxWinMultiplier > 0 ? bet * math.maxWinMultiplier : Infinity, total: 0, capped: false };
   const base = playRound(math, stream, bet, {
     strips: mode === 'ante' ? math.strips.ante : math.strips.base, free: false, buy: mode === 'buy', totalMultiplier: 0,
   }, budget);

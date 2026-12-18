@@ -12,6 +12,7 @@ const engine = load('services/slot/engine.ts');
 const tables = load('services/slot/math.ts');
 const V1 = math.MATH_V1;
 const V2 = load('services/slot/mathV2.ts').MATH_V2;
+const V3 = load('services/slot/mathV3.ts').MATH_V3;
 const SEED = 'a'.repeat(64);
 const BET = 10;
 /** VM realm arrays have their own prototype; compare structure only. */
@@ -100,27 +101,57 @@ test('math v1 is frozen: version, hash, grid shape and the paytable floor', () =
   assert.equal(described.symbols.length, 10);
 });
 
-test('tables: v1 keeps its recorded hash, v2 is current, v2 only raises pays on the same reels', () => {
+test('tables: v1 keeps its recorded hash, v2 only raises pays on the same reels, v3 (current) is v2 without the cap and with fewer free-spin frames', () => {
   assert.equal(V1.hash, '6aae6bc78884f177fe9080081b183d0d39e5ef7302285786d336a75e1978e091', 'spins made with v1 stay verifiable');
   assert.equal(V1.hash, math.MATH_HASH);
-  assert.equal(tables.CURRENT_MATH.version, 'ember-slot-v2');
-  assert.equal(tables.CURRENT_MATH.hash, V2.hash);
+  assert.equal(V2.hash, '21224874c318701566c325023fa8485d974c92cab741a4a945c5da5ec327ee15', 'spins made with v2 stay verifiable');
+  assert.equal(tables.CURRENT_MATH.version, 'ember-slot-v3');
+  assert.equal(tables.CURRENT_MATH.hash, V3.hash);
   assert.notEqual(V2.hash, V1.hash);
+  assert.notEqual(V3.hash, V2.hash);
   assert.equal(tables.mathTable('ember-slot-v1'), V1);
   assert.equal(tables.mathTable('ember-slot-v2'), V2);
+  assert.equal(tables.mathTable('ember-slot-v3'), V3);
   assert.equal(tables.mathTable('ember-slot-v0'), null);
   assert.deepEqual(plain(V2.baseStrips), plain(V1.baseStrips), 'same reels');
   assert.deepEqual(plain(V2.freeStrips), plain(V1.freeStrips));
   assert.deepEqual(plain(V2.multiplierSteps), plain(V1.multiplierSteps));
   assert.equal(V2.maxWinMultiplier, 5000);
+  assert.equal(V3.maxWinMultiplier, 0, 'v3 has no win cap');
+  assert.equal(V3.frameChanceFree, 2575, 'free-spin frames drop from 2700 to keep RTP at 98% without the cap');
+  const { hash: _h2, stats: _s2, version: _v2, maxWinMultiplier: _m2, frameChanceFree: _f2, ...rules2 } = V2;
+  const { hash: _h3, stats: _s3, version: _v3, maxWinMultiplier: _m3, frameChanceFree: _f3, ...rules3 } = V3;
+  assert.deepEqual(plain(rules3), plain(rules2), 'every other rule of v3 is v2');
   let raised = 0;
   V2.paytable.forEach((row, symbol) => row.forEach((pay, index) => {
     assert(pay >= V1.paytable[symbol][index], `symbol ${symbol} on ${index + 3} columns never pays less than v1`);
     if (pay > V1.paytable[symbol][index]) raised++;
   }));
   assert(raised >= 8, 'the high symbols pay more');
-  assert.equal(engine.spin(rng.seedStream(SEED, 'golden', 0), BET).mathVersion, 'ember-slot-v2', 'new spins use v2');
+  assert.equal(engine.spin(rng.seedStream(SEED, 'golden', 0), BET).mathVersion, 'ember-slot-v3', 'new spins use v3');
   assert.equal(tables.describeCurrentMath().stats.spins, 1_000_000_000);
+  assert.equal(tables.describeCurrentMath().maxWinMultiplier, 0);
+});
+
+test('no cap (v3): a spin that wins past 5 000x the bet keeps all of it; the same draws with a 5 000x cap stop there', () => {
+  // Two simulation streams with one seed, played in lockstep: v3 on one, v3 with the old 5 000x cap on the other.
+  // They draw the same until the capped copy first stops a spin, which is exactly the spin we are looking for.
+  const V3_CAPPED = { ...V3, maxWinMultiplier: 5000 };
+  const free = rng.simulationStream(0x0c4b);
+  const capped = rng.simulationStream(0x0c4b);
+  let found = null;
+  for (let i = 0; i < 4_000_000 && !found; i++) {
+    const v3 = engine.spin(free, BET, V3);
+    const v2 = engine.spin(capped, BET, V3_CAPPED);
+    assert.equal(v3.capped, false, 'v3 never caps');
+    if (v3.totalWin > BET * 5000) found = { v3, v2 };
+    else assert.equal(v2.totalWin, v3.totalWin, `spin ${i}: identical below the old cap`);
+  }
+  assert(found, 'a win above 5 000x shows up within 4 million spins');
+  assert.equal(found.v2.totalWin, BET * 5000);
+  assert.equal(found.v2.capped, true);
+  assert(found.v3.totalWin > found.v2.totalWin);
+  assert.equal(found.v3.totalWin, found.v3.base.win + found.v3.free.reduce((sum, round) => sum + round.win, 0), 'every step is credited');
 });
 
 test('ways: matches per column multiply, counting starts at column 1 and needs three columns', () => {
@@ -247,7 +278,8 @@ test('statistical check of the v1 math (loose thresholds; the 200M run is in pla
   let wagered = 0, won = 0, hits = 0, triggers = 0, maxMultiplier = 0;
   const reached = new Map();
   for (let i = 0; i < spins; i++) {
-    const result = engine.spin(stream, BET);
+    // The frozen v1 table, as titled: its 5 000x cap keeps a 200k-spin sample inside a loose band.
+    const result = engine.spin(stream, BET, V1);
     wagered += BET; won += result.totalWin;
     if (result.totalWin > 0) hits++;
     if (result.base.awarded) triggers++;

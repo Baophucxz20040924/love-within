@@ -80,17 +80,19 @@ const fixtures = {
   // A real chain that climbs the whole ladder to x1024 (inside a free spin feature), played at fast speed.
   top: findRareSpin(r => r.maxMultiplier >= 1024 && r.freeSpinsTotal <= 20),
 };
-// Max win: a real free-spin script with its last winning step raised to the cap, so the geometry stays valid.
+// Huge win: a real free-spin script with its last winning step raised far past 5 000x, so the geometry stays valid.
 fixtures.max = JSON.parse(JSON.stringify(fixtures.free));
 {
   const last = fixtures.max.free[fixtures.max.free.length - 1];
   const step = [...last.steps].reverse().find(s => s.wins.length) ?? last.steps[0];
   const before = fixtures.max.totalWin;
-  const target = fixtures.max.bet * 5000;
+  // No cap any more: 12 000x the bet, well past the old 5 000x stop, is paid and celebrated in full.
+  // Fixtures are replayed at bet 20 (see the route below), so 12 000x of that.
+  const target = 20 * 12000;
   step.win += target - before;
   last.win += target - before;
   fixtures.max.totalWin = target;
-  fixtures.max.capped = true;
+  fixtures.max.capped = false;
 }
 console.log('fixtures', Object.fromEntries(Object.entries(fixtures).map(([k, v]) => [k, { win: v.totalWin, max: v.maxMultiplier, free: v.free.length, capped: v.capped }])));
 
@@ -155,7 +157,8 @@ try {
   await api('/onboard', { operationId: randomUUID(), expectedRevision: initial.revision });
   const slotState = await api('/slot/state');
   assert.equal(slotState.ember, 5000);
-  assert.equal(slotState.math.version, 'ember-slot-v2');
+  assert.equal(slotState.math.version, 'ember-slot-v3');
+  assert.equal(slotState.config.maxWinMultiplier, 0, 'no win cap');
   assert(!JSON.stringify(slotState).includes('serverSeed":"'), 'server seed never leaves the API while active');
 
   browser = await chromium.launch({ executablePath, headless: process.env.LW_HEADED !== '1' });
@@ -379,7 +382,10 @@ try {
       if (label === 'max') {
         await page.locator('.slot-overlay--freeIntro').waitFor({ timeout: 60_000 });
         await page.getByRole('button', { name: 'Quay ngay' }).click();
-        await page.locator('.slot-overlay--maxWin').waitFor({ timeout: 240_000 });
+        // 12 000x is the top celebration, not a capped 'max win'.
+        await page.locator('.slot-overlay--super').waitFor({ timeout: 240_000 });
+        assert.equal(await page.locator('.slot-overlay--maxWin').count(), 0);
+        await page.locator('.slot-overlay--super .slot-overlay__multiple', { hasText: '12.000' }).waitFor({ timeout: 10_000 });
         await shot(`${label}-overlay`);
       } else if (label === 'free') {
         await page.locator('.slot-overlay--freeOutro').waitFor({ timeout: 240_000 });

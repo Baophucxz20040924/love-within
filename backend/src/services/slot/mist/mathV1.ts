@@ -109,7 +109,8 @@ const TABLE_WITHOUT_HASH = {
   },
 };
 
-function hashOf(table: Omit<MistMathTable, 'hash'>): string {
+/** SHA-256 of every rule (stats excluded). Shared by later versions. */
+export function hashOf(table: Omit<MistMathTable, 'hash'>): string {
   const { stats: _stats, ...rules } = table;
   return createHash('sha256').update(JSON.stringify(rules)).digest('hex');
 }

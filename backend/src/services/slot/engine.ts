@@ -208,7 +208,8 @@ function maxMultiplierOf(rounds: SlotRound[]): number {
 
 export function spin(stream: SeedStream, bet: number, math: HashedMathTable = CURRENT_MATH): SlotSpinResult {
   if (!Number.isSafeInteger(bet) || bet <= 0 || bet % 10 !== 0) throw new RangeError('bet must be a positive multiple of 10');
-  const budget: Budget = { cap: bet * math.maxWinMultiplier, total: 0, capped: false };
+  // maxWinMultiplier 0 means the table has no win cap (ember-slot-v3 onwards).
+  const budget: Budget = { cap: math.maxWinMultiplier > 0 ? bet * math.maxWinMultiplier : Infinity, total: 0, capped: false };
   const baseMode: Mode = { strips: math.baseStrips, frameChance: math.frameChanceBase, startStep: 0 };
   const freeMode: Mode = { strips: math.freeStrips, frameChance: math.frameChanceFree, startStep: math.freeStartStep };
   const base = playRound(stream, bet, math, baseMode, budget);

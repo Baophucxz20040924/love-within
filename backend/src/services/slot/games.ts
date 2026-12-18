@@ -2,7 +2,8 @@ import { env } from '../../config/env.js';
 import { spin as spinForge } from './engine.js';
 import { CURRENT_MATH, describeTable, mathTable } from './math.js';
 import { spinMist, stakeFor as mistStakeFor, type MistMode } from './mist/engine.js';
-import { MIST_V1, describeMist, type MistMathTable } from './mist/mathV1.js';
+import { describeMist } from './mist/mathV1.js';
+import { CURRENT_MIST, mistTable } from './mist/math.js';
 import type { SeedStream } from './rng.js';
 
 /**
@@ -26,13 +27,8 @@ export interface SlotOutcome {
   script: unknown;
 }
 
+/** What the lobby shows about a game. Rates (RTP, hit rate, feature odds) are deliberately not part of it. */
 export interface SlotGameCard {
-  rtp: number;
-  rtpAnte?: number;
-  rtpBuy?: number;
-  hitRate: number;
-  freeSpinOneIn: number;
-  maxWinMultiplier: number;
   volatility: string;
   isNew?: boolean;
 }
@@ -47,6 +43,7 @@ export interface SlotGame {
   betLevels(): readonly number[];
   /** Ember debited for a bet in a mode. */
   stakeFor(bet: number, mode: SlotMode): number;
+  /** maxWinMultiplier 0 means the current table has no win cap. */
   current: { version: string; hash: string; maxWinMultiplier: number };
   /** Public description of the current math table (paytable dialog, browser engine). */
   describeMath(): unknown;
@@ -55,8 +52,6 @@ export interface SlotGame {
   run(stream: SeedStream, bet: number, mode: SlotMode): SlotOutcome;
   card: SlotGameCard;
 }
-
-const MIST_TABLES: Readonly<Record<string, MistMathTable>> = { [MIST_V1.version]: MIST_V1 };
 
 const forge: SlotGame = {
   id: 'forge',
@@ -73,10 +68,8 @@ const forge: SlotGame = {
     const result = spinForge(stream, bet);
     return { totalWin: result.totalWin, maxMultiplier: result.maxMultiplier, freeSpinsTotal: result.freeSpinsTotal, capped: result.capped, mathVersion: result.mathVersion, mathHash: result.mathHash, script: result };
   },
-  card: {
-    rtp: CURRENT_MATH.stats.rtp, hitRate: CURRENT_MATH.stats.hitRate, freeSpinOneIn: CURRENT_MATH.stats.freeSpinOneIn,
-    maxWinMultiplier: CURRENT_MATH.maxWinMultiplier, volatility: CURRENT_MATH.stats.volatility,
-  },
+  card: { volatility: CURRENT_MATH.stats.volatility },
+
 };
 
 const mist: SlotGame = {
@@ -86,18 +79,16 @@ const mist: SlotGame = {
   modes: ['base', 'ante', 'buy'],
   enabled: () => env.slot.enabled && env.slot.mist.enabled,
   betLevels: () => env.slot.mist.betLevels,
-  stakeFor: (bet, mode) => mistStakeFor(MIST_V1, bet, mode as MistMode),
-  current: { version: MIST_V1.version, hash: MIST_V1.hash, maxWinMultiplier: MIST_V1.maxWinMultiplier },
-  describeMath: () => describeMist(MIST_V1),
-  describeVersion: version => { const table = MIST_TABLES[version]; return table ? describeMist(table) : null; },
+  stakeFor: (bet, mode) => mistStakeFor(CURRENT_MIST, bet, mode as MistMode),
+  current: { version: CURRENT_MIST.version, hash: CURRENT_MIST.hash, maxWinMultiplier: CURRENT_MIST.maxWinMultiplier },
+  describeMath: () => describeMist(CURRENT_MIST),
+  describeVersion: version => { const table = mistTable(version); return table ? describeMist(table) : null; },
   run(stream, bet, mode) {
-    const result = spinMist(stream, bet, mode as MistMode, MIST_V1);
+    const result = spinMist(stream, bet, mode as MistMode, CURRENT_MIST);
     return { totalWin: result.totalWin, maxMultiplier: result.maxMultiplier, freeSpinsTotal: result.freeSpinsTotal, capped: result.capped, mathVersion: result.mathVersion, mathHash: result.mathHash, script: result };
   },
-  card: {
-    rtp: MIST_V1.stats.rtp, rtpAnte: MIST_V1.stats.rtpAnte, rtpBuy: MIST_V1.stats.rtpBuy, hitRate: MIST_V1.stats.hitRate,
-    freeSpinOneIn: MIST_V1.stats.freeSpinOneIn, maxWinMultiplier: MIST_V1.maxWinMultiplier, volatility: MIST_V1.stats.volatility, isNew: true,
-  },
+  card: { volatility: CURRENT_MIST.stats.volatility, isNew: true },
+
 };
 
 export const SLOT_GAMES: Readonly<Record<SlotGameId, SlotGame>> = { forge, mist };

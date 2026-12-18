@@ -218,7 +218,8 @@ function playRound(stream: SeedStream, table: MistMathTable, bet: number, option
 
 export function spinMist(stream: SeedStream, bet: number, mode: MistMode = 'base', table: MistMathTable = MIST_V1): MistSpinResult {
   if (!Number.isSafeInteger(bet) || bet <= 0 || bet % 20 !== 0) throw new RangeError('bet must be a positive multiple of 20');
-  const budget: Budget = { cap: bet * table.maxWinMultiplier, total: 0, capped: false };
+  // maxWinMultiplier 0 means the table has no win cap (ember-mist-v2 onwards).
+  const budget: Budget = { cap: table.maxWinMultiplier > 0 ? bet * table.maxWinMultiplier : Infinity, total: 0, capped: false };
   const base = playRound(stream, table, bet, {
     strips: mode === 'ante' ? table.anteStrips : table.baseStrips, free: false, buy: mode === 'buy', totalMultiplier: 0,
   }, budget);

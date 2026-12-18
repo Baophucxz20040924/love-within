@@ -408,7 +408,7 @@ export function MistPage() {
           <div className="mist-modes">
             <label className={`mist-ante${ante ? ' is-on' : ''}`}>
               <Switch checked={ante} onChange={value => { if (!busy && !auto) setAnte(value); }} ariaLabel="Ante" />
-              <span><strong>Ante</strong><small>Cược ×1,25 · gấp đôi cơ hội vào vòng</small></span>
+              <span><strong>Ante</strong><small>Cược ×1,25 · dễ vào vòng miễn phí hơn</small></span>
             </label>
             <button type="button" className="mist-buy" disabled={!canBuy} onClick={() => setDialog('buy')} aria-label={`Mua vòng miễn phí, giá ${formatEmber(buyCost)} Ember`}>
               <strong>Mua vòng</strong><small className="slot-tabular">{formatEmber(buyCost)} Ember</small>
@@ -466,9 +466,8 @@ export function MistPage() {
         <dl className="slot-facts">
           <div><dt>Giá</dt><dd className="slot-tabular">{formatEmber(buyCost)} Ember ({data.math.buyCostPercent / 100}× cược)</dd></div>
           <div><dt>Số dư sau khi mua</dt><dd className="slot-tabular">{formatEmber(data.ember - buyCost)} Ember</dd></div>
-          <div><dt>RTP mua vòng</dt><dd>{(data.math.stats.rtpBuy * 100).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%</dd></div>
         </dl>
-        <p className="slot-dialog__note">Trong vòng, tổng hệ số cộng dồn mọi Cầu Sương của những chuỗi có thắng và nhân tiền thắng của chuỗi đó. 3 Mắt Sương cho thêm {data.math.retriggerSpins} lượt. Tổng thắng tối đa {data.config.maxWinMultiplier.toLocaleString('vi-VN')}× cược. Mua không giới hạn số lần.</p>
+        <p className="slot-dialog__note">Trong vòng, tổng hệ số cộng dồn mọi Cầu Sương của những chuỗi có thắng và nhân tiền thắng của chuỗi đó. 3 Mắt Sương cho thêm {data.math.retriggerSpins} lượt.{data.config.maxWinMultiplier > 0 ? ` Tổng thắng tối đa ${data.config.maxWinMultiplier.toLocaleString('vi-VN')}× cược.` : ' Không giới hạn tiền thắng.'} Mua không giới hạn số lần.</p>
         <div className="mist-buy-confirm__actions">
           <button type="button" className="slot-btn slot-btn--ghost" onClick={() => setDialog(null)}>Để sau</button>
           <button type="button" className="slot-btn slot-btn--primary" disabled={data.ember < buyCost} onClick={confirmBuy}>Mua với {formatEmber(buyCost)} Ember</button>
@@ -565,19 +564,20 @@ function MistPaytableCompact({ math, bet, onOpen }: { math: MistMath; bet: numbe
   </section>;
 }
 
+/** Rules only: rates (RTP, hit rate, feature odds) are not shown to players. */
 function MistRules({ math, maxWin }: { math: MistMath; maxWin: number }) {
-  const pct = (value: number, digits = 2) => (value * 100).toLocaleString('vi-VN', { maximumFractionDigits: digits });
   return <div className="slot-rules">
     <ol className="slot-steps">
       <li><strong>Lưới 6×5, trả ở mọi vị trí</strong><span>Một biểu tượng xuất hiện từ {math.minCount} lần trên lưới là thắng, bất kể vị trí. Ba nấc trả: {math.tiers[0]}–{math.tiers[1] - 1}, {math.tiers[1]}–{math.tiers[2] - 1} và từ {math.tiers[2]}.</span></li>
       <li><strong>Rơi tầng</strong><span>Biểu tượng thắng vỡ thành sương, ô trên rơi xuống, ô mới rơi vào từ trên. Lặp lại đến khi không còn thắng. Mắt Sương và Cầu Sương không vỡ.</span></li>
       <li><strong>Cầu Sương</strong><span>Mỗi quả mang hệ số {math.orbValues[0]}×–{math.orbValues[math.orbValues.length - 1]}×. Hết chuỗi có thắng, mọi quả trên lưới cộng lại rồi nhân tổng thắng của chuỗi. Không thắng thì quả cầu không làm gì.</span></li>
       <li><strong>Vòng miễn phí</strong><span>{math.scatterTrigger} Mắt Sương trở lên mở {math.freeSpins} lượt. Tổng hệ số bắt đầu ×0: chuỗi có thắng và có Cầu thì cộng giá trị các quả vào tổng, rồi tổng nhân tiền thắng của chuỗi. {math.retriggerScatters} Mắt trong vòng cho thêm {math.retriggerSpins} lượt. Cả vòng được máy chủ tính xong ngay khi mở và cộng Ember một lần; trình duyệt chỉ diễn lại.</span></li>
-      <li><strong>Ante</strong><span>Trừ {math.anteCostPercent / 100}× mức cược, dải biểu tượng có nhiều Mắt Sương hơn nên vào vòng khoảng gấp đôi (1 trong {math.stats.freeSpinOneInAnte} lượt thay vì 1 trong {math.stats.freeSpinOneIn}). Trả thưởng vẫn tính theo mức cược.</span></li>
+      <li><strong>Ante</strong><span>Trừ {math.anteCostPercent / 100}× mức cược, dải biểu tượng có nhiều Mắt Sương hơn nên dễ vào vòng hơn. Trả thưởng vẫn tính theo mức cược.</span></li>
       <li><strong>Mua vòng</strong><span>Trả {math.buyCostPercent / 100}× mức cược để vào vòng ngay: lưới đầu chắc chắn có từ {math.scatterTrigger} Mắt Sương. Không giới hạn số lần. Không mua được khi đang bật Ante.</span></li>
-      <li><strong>Trần thắng</strong><span>Tổng thắng một lượt, gồm cả vòng miễn phí, tối đa {maxWin.toLocaleString('vi-VN')}× mức cược.</span></li>
+      {maxWin > 0 ? <li><strong>Trần thắng</strong><span>Tổng thắng một lượt, gồm cả vòng miễn phí, tối đa {maxWin.toLocaleString('vi-VN')}× mức cược.</span></li>
+        : <li><strong>Không giới hạn tiền thắng</strong><span>Tổng thắng một lượt, gồm cả vòng miễn phí, không bị chặn ở mức nào.</span></li>}
     </ol>
-    <p className="slot-dialog__note">Lối chơi theo thể loại slot trả mọi vị trí với hệ số cộng dồn. Mọi hình, tên và bảng trả thưởng là của Ember Duel. RTP {pct(math.stats.rtp)}% (± {pct(math.stats.rtpConfidence)}%, đo trên {(math.stats.spins / 1e9).toLocaleString('vi-VN')} tỷ lượt mô phỏng), Ante {pct(math.stats.rtpAnte)}%, mua vòng {pct(math.stats.rtpBuy)}%. Độ biến động rất cao, tần suất trúng {pct(math.stats.hitRate, 1)}%, trung bình 1 trong {math.stats.freeSpinOneIn} lượt vào vòng miễn phí.</p>
+    <p className="slot-dialog__note">Lối chơi theo thể loại slot trả mọi vị trí với hệ số cộng dồn. Mọi hình, tên và bảng trả thưởng là của Ember Duel. Độ biến động rất cao.</p>
   </div>;
 }
 

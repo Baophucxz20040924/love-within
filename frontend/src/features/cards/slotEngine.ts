@@ -11,6 +11,7 @@ import type { SlotMath, SlotRound, SlotSpinResult, SlotStep, SlotWin } from './s
 export const KNOWN_MATH_HASHES: Record<string, string> = {
   'ember-slot-v1': '6aae6bc78884f177fe9080081b183d0d39e5ef7302285786d336a75e1978e091',
   'ember-slot-v2': '21224874c318701566c325023fa8485d974c92cab741a4a945c5da5ec327ee15',
+  'ember-slot-v3': '81470660de815c67c7dba3edfcb1c69eada79ba4bf7b9ecc26549c0f1de929e3',
 };
 
 export const WILD = 8;
@@ -177,7 +178,8 @@ function freeSpinsFor(math: SlotMath, scatters: number, retrigger: boolean): num
 
 /** Synchronous engine over a stream. Throws NeedMoreBlocks if a block stream runs dry. */
 export function spin(math: SlotMath, stream: SeedStream, bet: number): SlotSpinResult {
-  const budget: Budget = { cap: bet * math.maxWinMultiplier, total: 0, capped: false };
+  // maxWinMultiplier 0 means the table has no win cap (ember-slot-v3 onwards).
+  const budget: Budget = { cap: math.maxWinMultiplier > 0 ? bet * math.maxWinMultiplier : Infinity, total: 0, capped: false };
   const freeStart = math.multiplierSteps.indexOf(math.freeStartMultiplier);
   const base = playRound(math, stream, bet, { strips: math.strips.base, frameWeight: math.frameWeights.base, startStep: 0 }, budget);
   base.awarded = freeSpinsFor(math, base.scatters, false);

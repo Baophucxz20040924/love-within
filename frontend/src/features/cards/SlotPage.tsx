@@ -504,6 +504,7 @@ function PaytableCompact({ math, bet, onOpen }: { math: SlotMath; bet: number; o
   </section>;
 }
 
+/** Rules only: rates (RTP, hit rate, feature odds) are not shown to players. */
 function Rules({ math, maxWin }: { math: SlotMath; maxWin: number }) {
   return <div className="slot-rules">
     <ol className="slot-steps">
@@ -512,9 +513,10 @@ function Rules({ math, maxWin }: { math: SlotMath; maxWin: number }) {
       <li><strong>Hệ số gấp đôi</strong><span>Lượt thường bắt đầu ×1. Mỗi lần rơi tầng có thắng, hệ số gấp đôi: {math.multiplierSteps.map(step => `×${step}`).join(' → ')}, rồi giữ ở ×{math.multiplierSteps[math.multiplierSteps.length - 1]}.</span></li>
       <li><strong>Khung lửa</strong><span>Ở cột 3 và 4, một biểu tượng có thể mang khung lửa. Nằm trong khoản thắng thì nó không nổ mà cháy thành Ấn Ember (Wild) cho lần rơi tầng sau.</span></li>
       <li><strong>Vòng quay miễn phí</strong><span>{math.scatter.trigger} Trăng mở {math.scatter.spins} lượt (+{math.scatter.perExtra} mỗi Trăng thêm). Mỗi lượt miễn phí bắt đầu ở ×{math.freeStartMultiplier}, khung lửa xuất hiện nhiều hơn. Cả vòng được máy chủ tính xong ngay khi mở và cộng Ember một lần; trình duyệt chỉ diễn lại, nên tắt giữa chừng cũng không mất gì.</span></li>
-      <li><strong>Trần thắng</strong><span>Tổng thắng một lượt, gồm cả vòng miễn phí, tối đa {maxWin.toLocaleString('vi-VN')}× tiền cược.</span></li>
+      {maxWin > 0 ? <li><strong>Trần thắng</strong><span>Tổng thắng một lượt, gồm cả vòng miễn phí, tối đa {maxWin.toLocaleString('vi-VN')}× tiền cược.</span></li>
+        : <li><strong>Không giới hạn tiền thắng</strong><span>Tổng thắng một lượt, gồm cả vòng miễn phí, không bị chặn ở mức nào.</span></li>}
     </ol>
-    <p className="slot-dialog__note">Lối chơi theo thể loại slot rơi tầng với hệ số gấp đôi. Mọi hình, tên và bảng trả thưởng là của Ember Duel. RTP {(math.stats.rtp * 100).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}% (± {(math.stats.rtpConfidence * 100).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%, đo trên {(math.stats.spins / 1e9).toLocaleString('vi-VN')} tỷ lượt mô phỏng), độ biến động cao, tần suất trúng {(math.stats.hitRate * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%, trung bình 1 trong {math.stats.freeSpinOneIn} lượt vào vòng miễn phí.</p>
+    <p className="slot-dialog__note">Lối chơi theo thể loại slot rơi tầng với hệ số gấp đôi. Mọi hình, tên và bảng trả thưởng là của Ember Duel. Độ biến động cao.</p>
   </div>;
 }
 

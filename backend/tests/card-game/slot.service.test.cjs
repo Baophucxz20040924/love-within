@@ -13,7 +13,7 @@ const SERVER_SEED = 'a'.repeat(64);
 const code = c => e => { assert.equal(e.code, c, e.message); return true; };
 const plain = value => JSON.parse(JSON.stringify(value));
 
-function fixture({ enabled = true, mistEnabled = true, maxPayout = 1_000_000, ember = 1000 } = {}) {
+function fixture({ enabled = true, mistEnabled = true, maxPayout = 0, maxWinMultiplier = 0, ember = 1000 } = {}) {
   const base = slotLoader();
   const realRng = base('services/slot/rng.ts');
   // Fixed seeds make every spin reproducible: with client seed "golden", nonces 0 and 1 lose and nonce 2 wins 652 on bet 10.
@@ -24,7 +24,7 @@ function fixture({ enabled = true, mistEnabled = true, maxPayout = 1_000_000, em
   CardGamePlayer.rows.push({ _id: user, revision: 0, ruleVersion: 1, onboardedAt: '2026-12-01T00:00:00.000Z', ember, collection: {}, packs: {}, decks: [], receipts: [] });
   const logs = [];
   const load = slotLoader({
-    'config/env.ts': { env: { slot: { enabled, betLevels: [10, 20, 50, 100, 200], maxPayout, maxWinMultiplier: 5000, mist: { enabled: mistEnabled, betLevels: [20, 40, 100, 200] } } } },
+    'config/env.ts': { env: { slot: { enabled, betLevels: [10, 20, 50, 100, 200], maxPayout, maxWinMultiplier, mist: { enabled: mistEnabled, betLevels: [20, 40, 100, 200] } } } },
     'models/CardGamePlayer.ts': { CardGamePlayer },
     'models/SlotSeed.ts': { SlotSeed },
     'models/SlotSpin.ts': { SlotSpin },
@@ -51,7 +51,9 @@ test('state creates the seed pair lazily, bumps the revision once and never expo
   assert.equal(state.last, null);
   assert.equal(state.ember, 1000);
   assert.equal(state.revision, 1);
-  assert.equal(state.math.version, 'ember-slot-v2', 'new spins use the current table');
+  assert.equal(state.math.version, 'ember-slot-v3', 'new spins use the current table');
+  assert.equal(state.config.maxWinMultiplier, 0, 'no cap from the table or env');
+  assert.equal(state.config.maxPayout, 0);
   assert.deepEqual(plain(state.config.betLevels), [10, 20, 50, 100, 200]);
   assert(!JSON.stringify(state).includes(SERVER_SEED), 'server seed stays hidden while the pair is active');
   const again = await service.state(user);
@@ -252,7 +254,8 @@ test('two games share one seed line: Lò Rèn and Sương Đen spins take consec
   assert.equal(mistState.config.game, 'mist');
   assert.deepEqual(plain(mistState.config.modes), ['base', 'ante', 'buy']);
   assert.deepEqual(plain(mistState.config.betLevels), [20, 40, 100, 200]);
-  assert.equal(mistState.math.version, 'ember-mist-v1');
+  assert.equal(mistState.math.version, 'ember-mist-v2');
+  assert.equal(mistState.config.maxWinMultiplier, 0);
   assert.equal(mistState.seed.id, forgeState.seed.id, 'same seed pair');
   assert.equal(player().revision, 1, 'opening the second game creates nothing new');
 
@@ -262,12 +265,13 @@ test('two games share one seed line: Lò Rèn and Sương Đen spins take consec
   const d = await service.spin(user, op(), 10, 'forge', 'base');
   assert.deepEqual([a, b, c, d].map(r => r.spin.fairness.nonce), [0, 1, 2, 3]);
   assert.deepEqual([a, b, c, d].map(r => [r.spin.game, r.spin.mode, r.spin.bet, r.spin.stake]), [['forge', 'base', 10, 10], ['mist', 'base', 40, 40], ['mist', 'ante', 20, 25], ['forge', 'base', 10, 10]]);
-  assert.equal(b.spin.fairness.mathVersion, 'ember-mist-v1');
+  assert.equal(b.spin.fairness.mathVersion, 'ember-mist-v2');
   assert.equal(b.spin.script.game, 'mist');
   assert.equal(b.spin.script.mode, 'base');
-  const expectedB = mist.spinMist(rng.seedStream(SERVER_SEED, 'golden', 1), 40, 'base');
+  const mistV2 = slotLoader()('services/slot/mist/mathV2.ts').MIST_V2;
+  const expectedB = mist.spinMist(rng.seedStream(SERVER_SEED, 'golden', 1), 40, 'base', mistV2);
   assert.deepEqual(plain(b.spin.script), plain(expectedB), 'the Sương Đen script is exactly the engine result for the shared seed and nonce');
-  const expectedC = mist.spinMist(rng.seedStream(SERVER_SEED, 'golden', 2), 20, 'ante');
+  const expectedC = mist.spinMist(rng.seedStream(SERVER_SEED, 'golden', 2), 20, 'ante', mistV2);
   assert.equal(c.spin.payout, expectedC.totalWin);
   assert.equal(c.spin.script.stake, 25);
   const expectedD = engine.spin(rng.seedStream(SERVER_SEED, 'golden', 3), 10);
@@ -288,7 +292,7 @@ test('two games share one seed line: Lò Rèn and Sương Đen spins take consec
   assert.deepEqual((await service.history(user, 10, 'forge')).spins.map(s => s.id), [d.spin.id, a.spin.id]);
   assert.equal((await service.history(user, 10)).spins.length, 4);
   const detail = await service.spinById(user, b.spin.id);
-  assert.equal(detail.math.version, 'ember-mist-v1');
+  assert.equal(detail.math.version, 'ember-mist-v2');
   assert.equal(detail.math.hash, b.spin.fairness.mathHash);
   assert.equal(detail.math.strips.base.length, 6, 'the mist table comes with its strips for replay');
   assert.equal(SlotSpin.rows.filter(row => row.game === 'mist').length, 2);
@@ -355,7 +359,7 @@ test('spins from before the lobby (no game, mode or stake) read as Lò Rèn base
   assert.equal(history.spins.length, 1);
   assert.equal((await service.history(user, 10, 'mist')).spins.length, 0);
   const detail = await service.spinById(user, fresh.spin.id);
-  assert.equal(detail.math.version, 'ember-slot-v2');
+  assert.equal(detail.math.version, 'ember-slot-v3');
   const replayed = engine.spin(rng.seedStream(SERVER_SEED, detail.spin.fairness.clientSeed, detail.spin.fairness.nonce), 10);
   assert.equal(replayed.totalWin, detail.spin.payout);
   const lobby = await service.lobby(user);

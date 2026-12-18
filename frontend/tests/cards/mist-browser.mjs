@@ -73,16 +73,17 @@ const fixtures = {
   // A bought feature that shows six Mắt Sương (100x scatter pay) and retriggers once.
   buy6: findSpin(r => r.base.scatters >= 6 && r.free.some(f => f.awarded > 0) && !r.capped, 'buy'),
 };
-// Max win: a real feature with its last winning free spin raised to the cap, so the geometry stays valid.
+// Huge win: a real feature with its last winning free spin raised far past 5 000x, so the geometry stays valid.
 fixtures.max = JSON.parse(JSON.stringify(fixtures.free));
 {
   const rounds = fixtures.max.free;
   const last = [...rounds].reverse().find(f => f.rawWin > 0 && f.orbs.length) ?? rounds[rounds.length - 1];
-  const target = BET * 5000;
+  // No cap any more: 12 000x the bet, well past the old 5 000x stop, is paid and celebrated in full.
+  const target = BET * 12000;
   const before = fixtures.max.totalWin;
   last.win += target - before;
   fixtures.max.totalWin = target;
-  fixtures.max.capped = true;
+  fixtures.max.capped = false;
 }
 console.log('fixtures', Object.fromEntries(Object.entries(fixtures).map(([k, v]) => [k, { win: v.totalWin, mode: v.mode, mult: v.maxMultiplier, free: v.free.length, steps: v.base.steps.length, capped: v.capped }])));
 
@@ -148,7 +149,8 @@ try {
   assert.deepEqual(lobby.games.map(g => g.id), ['forge', 'mist']);
   assert.equal(lobby.ember, 20000);
   const mistState = await api('/slot/state?game=mist');
-  assert.equal(mistState.math.version, 'ember-mist-v1');
+  assert.equal(mistState.math.version, 'ember-mist-v2');
+  assert.equal(mistState.config.maxWinMultiplier, 0, 'no win cap');
   assert.deepEqual(mistState.config.modes, ['base', 'ante', 'buy']);
   assert(!JSON.stringify(mistState).includes('serverSeed":"'), 'server seed never leaves the API while active');
 
@@ -194,6 +196,7 @@ try {
     await page.getByRole('link', { name: /Chơi Sương Đen/ }).waitFor({ timeout: 30_000 });
     assert.equal(await page.locator('.slot-lobby__badge', { hasText: 'MỚI' }).count(), 1, 'Sương Đen carries the new badge');
     assert.equal(await page.getByRole('link', { name: /Chơi Lò Rèn/ }).count(), 1);
+    for (const hidden of ['RTP', 'Trần', 'Vào vòng', 'Trúng', '5.000']) assert.equal(await page.locator('.slot-lobby').getByText(hidden, { exact: false }).count(), 0, `the lobby does not show ${hidden}`);
     await shot('00-lobby');
     await page.getByRole('link', { name: /Chơi Sương Đen/ }).click();
     await spinButton(page).waitFor({ timeout: 30_000 });
@@ -430,7 +433,10 @@ try {
         }
       }
       if (label === 'max') {
-        await page.locator('.slot-overlay--maxWin').waitFor({ timeout: 400_000 });
+        // 12 000x is the top celebration, not a capped 'max win'.
+        await page.locator('.slot-overlay--epic').waitFor({ timeout: 400_000 });
+        assert.equal(await page.locator('.slot-overlay--maxWin').count(), 0);
+        await page.locator('.slot-overlay--epic .slot-overlay__multiple', { hasText: '12.000' }).waitFor({ timeout: 10_000 });
         await shot(`${label}-overlay`);
       } else if (label === 'free' || label === 'buy6') {
         await page.locator('.slot-overlay--freeOutro').waitFor({ timeout: 400_000 });

@@ -152,13 +152,14 @@ export const env = {
 
   /**
    * Ember Slot (plan/EMBER_SLOT.md). Bet levels are multiples of 10 so every payout of the 0.1x paytable is an
-   * integer. `maxPayout` is a hard stop on one spin's credit on top of the math's own 5 000x cap.
+   * integer. The current math tables have no win cap. `maxPayout` (Ember) and `maxWinMultiplier` (× bet) are
+   * optional operator stops on one spin's credit; 0, the default, means off.
    */
   slot: {
     enabled: asBool(optional('SLOT_ENABLED', 'true'), 'SLOT_ENABLED'),
     betLevels: asIntList(optional('SLOT_BET_LEVELS', '10,20,50,100,200,500,1000,2000'), 'SLOT_BET_LEVELS', 10, 1_000_000, 10),
-    maxPayout: asInt(optional('SLOT_MAX_PAYOUT', '10000000'), 'SLOT_MAX_PAYOUT', 1, 2_147_483_647),
-    maxWinMultiplier: asInt(optional('SLOT_MAX_WIN_MULTIPLIER', '5000'), 'SLOT_MAX_WIN_MULTIPLIER', 1, 100_000),
+    maxPayout: asInt(optional('SLOT_MAX_PAYOUT', '0'), 'SLOT_MAX_PAYOUT', 0, Number.MAX_SAFE_INTEGER),
+    maxWinMultiplier: asInt(optional('SLOT_MAX_WIN_MULTIPLIER', '0'), 'SLOT_MAX_WIN_MULTIPLIER', 0, 10_000_000),
     /**
      * Sương Đen (plan/EMBER_GATES.md). Bet levels are multiples of 20 so every payout of its 0.25x paytable, the
      * 1.25x Ante stake and the 100x buy are integers. SLOT_ENABLED=false also stops this game.

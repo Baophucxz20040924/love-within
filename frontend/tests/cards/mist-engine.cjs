@@ -39,7 +39,9 @@ const serverMath = backend('services/slot/mist/mathV1.ts');
 const browserSlot = loadModule(path.resolve(frontendSrc, 'features/cards/slotEngine.ts'), () => ({}));
 const browserEngine = loadModule(path.resolve(frontendSrc, 'features/cards/mistEngine.ts'), () => browserSlot);
 const V1 = serverMath.MIST_V1;
+const V2 = backend('services/slot/mist/mathV2.ts').MIST_V2;
 const math = JSON.parse(JSON.stringify(serverMath.describeMist(V1)));
+const currentMath = JSON.parse(JSON.stringify(serverMath.describeMist(V2)));
 const plain = value => JSON.parse(JSON.stringify(value));
 const SEED = 'a'.repeat(64);
 const BET = 20;
@@ -52,7 +54,9 @@ function browserStreamFromServerBlocks(nonce, blocks = 128) {
 
 test('the browser knows the published Sương Đen math hash', () => {
   assert.equal(browserEngine.KNOWN_MIST_HASHES[V1.version], V1.hash);
+  assert.equal(browserEngine.KNOWN_MIST_HASHES[V2.version], V2.hash);
   assert.equal(math.hash, V1.hash);
+  assert.equal(currentMath.maxWinMultiplier, 0, 'the current table has no cap');
   assert.equal(math.strips.ante.length, 6);
 });
 
@@ -65,11 +69,11 @@ test('golden vectors match the server on every mode', () => {
   }
 });
 
-test('1 000 nonces per mode: identical scripts to the server engine', () => {
-  for (const mode of ['base', 'ante', 'buy']) {
+test('1 000 nonces per mode and table (v1 capped, v2 current, uncapped): identical scripts to the server engine', () => {
+  for (const [table, described] of [[V1, math], [V2, currentMath]]) for (const mode of ['base', 'ante', 'buy']) {
     for (let nonce = 0; nonce < 1000; nonce++) {
-      const server = serverEngine.spinMist(serverRng.seedStream(SEED, 'golden', nonce), BET, mode, V1);
-      const browser = browserEngine.spinMist(math, browserStreamFromServerBlocks(nonce, 400), BET, mode);
+      const server = serverEngine.spinMist(serverRng.seedStream(SEED, 'golden', nonce), BET, mode, table);
+      const browser = browserEngine.spinMist(described, browserStreamFromServerBlocks(nonce, 400), BET, mode);
       assert.deepEqual(plain(browser), plain(server), `${mode} nonce ${nonce}`);
       assert.equal(browser.stake, mode === 'buy' ? 2000 : mode === 'ante' ? 25 : 20);
     }

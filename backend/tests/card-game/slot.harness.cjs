@@ -7,9 +7,9 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const root = path.resolve(__dirname, '../../src');
 const allowed = new Set([
-  'services/slot/rng.ts', 'services/slot/mathV1.ts', 'services/slot/mathV2.ts', 'services/slot/math.ts', 'services/slot/table.ts',
+  'services/slot/rng.ts', 'services/slot/mathV1.ts', 'services/slot/mathV2.ts', 'services/slot/mathV3.ts', 'services/slot/math.ts', 'services/slot/table.ts',
   'services/slot/stripsV1.ts', 'services/slot/engine.ts', 'services/slot/games.ts',
-  'services/slot/mist/engine.ts', 'services/slot/mist/mathV1.ts', 'services/slot/mist/stripsV1.ts',
+  'services/slot/mist/engine.ts', 'services/slot/mist/mathV1.ts', 'services/slot/mist/mathV2.ts', 'services/slot/mist/math.ts', 'services/slot/mist/stripsV1.ts',
   'services/slot.service.ts', 'utils/errors.ts',
 ]);
 

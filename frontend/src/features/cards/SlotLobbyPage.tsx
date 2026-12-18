@@ -11,12 +11,12 @@ import './slot.css';
 import './mist.css';
 
 /**
- * The Ember Slot lobby (plan/EMBER_GATES.md §5): one card per game with its art, a line of description, RTP, cap,
- * free spin odds and the player's last spin. Lò Rèn keeps its forge look, Sương Đen its night mist.
+ * The Ember Slot lobby (plan/EMBER_GATES.md §5): one card per game with its art, a line of description, bet range,
+ * features and the player's last spin. Rates (RTP, hit rate, feature odds) are not shown here. Lò Rèn keeps its
+ * forge look, Sương Đen its night mist.
  */
 
 const lobbyKey = ['friends', 'cards', 'slot', 'lobby'] as const;
-const pct = (value: number, digits = 1) => `${(value * 100).toLocaleString('vi-VN', { maximumFractionDigits: digits })}%`;
 
 export function SlotLobbyPage() {
   const query = useQuery({ queryKey: lobbyKey, queryFn: ({ signal }) => cardsApi.slotLobby(signal), staleTime: 30_000 });
@@ -46,12 +46,6 @@ export function SlotLobbyPage() {
 
 function LobbyCard({ game }: { game: SlotLobbyGame }) {
   const href = `/friends/cards/slot/${game.id}`;
-  const facts = [
-    ['RTP', pct(game.card.rtp, 2)],
-    ['Trần', `${game.card.maxWinMultiplier.toLocaleString('vi-VN')}×`],
-    ['Vào vòng', `1/${game.card.freeSpinOneIn}`],
-    ['Trúng', pct(game.card.hitRate)],
-  ];
   const inner = <>
     <div className={`slot-lobby__art slot-lobby__art--${game.id}`} aria-hidden="true">
       {game.id === 'forge' ? <ForgeArt /> : <MistArt />}
@@ -61,7 +55,6 @@ function LobbyCard({ game }: { game: SlotLobbyGame }) {
     <div className="slot-lobby__body">
       <h2>{game.name}</h2>
       <p>{game.tagline}</p>
-      <dl className="slot-lobby__facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="slot-tabular">{value}</dd></div>)}</dl>
       <p className="slot-lobby__meta">
         Cược {formatEmber(game.betLevels[0])}–{formatEmber(game.betLevels[game.betLevels.length - 1])} Ember
         {game.modes.includes('ante') && ' · Ante'}

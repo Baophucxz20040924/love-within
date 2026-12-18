@@ -225,10 +225,17 @@ function fingerprintOf(op: SlotOperation, bet: number, game: SlotGameId, mode: S
   return createHash('sha256').update(JSON.stringify(content)).digest('hex');
 }
 
+/** Smallest positive limit, or 0 when every one is off. */
+function tightest(...limits: number[]): number {
+  const on = limits.filter(limit => limit > 0);
+  return on.length ? Math.min(...on) : 0;
+}
+
+/** `maxWinMultiplier` and `maxPayout` are 0 when nothing caps a win (the current tables, default env). */
 function config(game: SlotGame) {
   return {
     game: game.id, modes: game.modes, betLevels: game.betLevels(), maxPayout: env.slot.maxPayout,
-    maxWinMultiplier: Math.min(env.slot.maxWinMultiplier, game.current.maxWinMultiplier),
+    maxWinMultiplier: tightest(env.slot.maxWinMultiplier, game.current.maxWinMultiplier),
   };
 }
 
@@ -307,8 +314,10 @@ export const slotService = {
       if (!seed) throw Errors.conflict('Hãy tải lại Ember Slot trước khi quay.');
 
       const result = game.run(seedStream(seed.serverSeed, seed.clientSeed, pointer.nonce), bet, mode);
-      const hardCap = Math.min(env.slot.maxPayout, bet * env.slot.maxWinMultiplier);
-      const payout = Math.min(result.totalWin, hardCap);
+      // Optional operator stops (env, 0 = off) on top of the table's own rules.
+      const hardCap = tightest(env.slot.maxPayout, env.slot.maxWinMultiplier > 0 ? bet * env.slot.maxWinMultiplier : 0);
+      const payout = hardCap > 0 ? Math.min(result.totalWin, hardCap) : result.totalWin;
+      if (!Number.isSafeInteger(payout)) throw Errors.internal('Kết quả lượt quay không hợp lệ.');
       try {
         spin = await SlotSpin.create({
           userId, operationId: op.operationId, fingerprint, expectedRevision: op.expectedRevision, seedId: seed._id, nonce: pointer.nonce,

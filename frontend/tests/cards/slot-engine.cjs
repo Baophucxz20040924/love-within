@@ -56,7 +56,8 @@ function browserStreamFromServerBlocks(nonce, blocks = 64) {
 test('the browser knows every published math hash', () => {
   for (const table of Object.values(serverTables.MATH_TABLES)) assert.equal(browserEngine.KNOWN_MATH_HASHES[table.version], table.hash, table.version);
   assert.equal(math.hash, serverMath.MATH_HASH);
-  assert.equal(currentMath.version, 'ember-slot-v2');
+  assert.equal(currentMath.version, 'ember-slot-v3');
+  assert.equal(currentMath.maxWinMultiplier, 0);
 });
 
 test('engines agree on the current table over a thousand nonces and every bet level', () => {

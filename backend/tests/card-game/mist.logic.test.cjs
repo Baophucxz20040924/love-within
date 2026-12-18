@@ -12,6 +12,8 @@ const rng = load('services/slot/rng.ts');
 const math = load('services/slot/mist/mathV1.ts');
 const engine = load('services/slot/mist/engine.ts');
 const V1 = math.MIST_V1;
+const V2 = load('services/slot/mist/mathV2.ts').MIST_V2;
+const registry = load('services/slot/mist/math.ts');
 const SEED = 'a'.repeat(64);
 const BET = 20;
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -286,6 +288,39 @@ test('cap: a spin stops crediting at maxWinMultiplier × bet, across free spins 
   assert.equal(result.base.awarded, 15, 'the feature was still awarded on paper');
 });
 
+test('no cap (ember-mist-v2, current): the same spin pays all of its 500 000 Ember and plays its free spins', () => {
+  assert.equal(V2.maxWinMultiplier, 0);
+  assert.equal(registry.CURRENT_MIST, V2);
+  assert.equal(registry.mistTable('ember-mist-v1'), V1);
+  assert.equal(registry.mistTable('ember-mist-v2'), V2);
+  assert.equal(registry.mistTable('ember-mist-v0'), null);
+  assert.notEqual(V2.hash, V1.hash);
+  const { hash: _h1, stats: _s1, version: _v1, maxWinMultiplier: _m1, ...rules1 } = V1;
+  const { hash: _h2, stats: _s2, version: _v2, maxWinMultiplier: _m2, ...rules2 } = V2;
+  assert.deepEqual(plain(rules2), plain(rules1), 'every other rule of v2 is v1');
+  const visible = quiet();
+  visible[0] = [CROWN, CROWN, CROWN, CROWN, CROWN];
+  visible[1] = [CROWN, CROWN, CROWN, CROWN, CROWN];
+  visible[2] = [CROWN, CROWN, ORB_SYMBOL, EYE, EYE];
+  visible[3] = [EYE, EYE, TOPAZ, AMETHYST, HOURGLASS];
+  const table = { ...tableWith({ visible, free: quiet() }), maxWinMultiplier: 0 };
+  const result = engine.spinMist(drawsWithOrbs({ 2: [14] }), BET, 'base', table);
+  assert.equal(result.base.win, 500_000 + 60, '1 000 × 500 plus the 4-scatter 3× pay');
+  assert.equal(result.capped, false);
+  assert.equal(result.free.length, 15, 'the feature is played after a huge base win');
+  assert.equal(result.totalWin, 500_060 + result.free.reduce((sum, round) => sum + round.win, 0));
+  // Real v2 strips: wins above 5 000x the bet are paid in full.
+  const stream = rng.simulationStream(0x4d15);
+  let over = null;
+  for (let i = 0; i < 40_000 && !over; i++) {
+    const spin = engine.spinMist(stream, BET, 'buy', V2);
+    assert.equal(spin.capped, false);
+    if (spin.totalWin > BET * 5000) over = spin;
+  }
+  assert(over, 'a bought feature above 5 000x shows up within 40 000 buys');
+  assert.equal(over.totalWin, over.base.win + over.free.reduce((sum, round) => sum + round.win, 0));
+});
+
 test('golden vectors: the frozen ember-mist-v1 table is deterministic for a committed seed, client seed, nonce and mode', () => {
   assert.equal(V1.hash, 'feaffdb83eda98063fed406e8fd2b8a32f364bc06d47b6bbf444e591f54a0c03');
   const expected = [
@@ -325,17 +360,17 @@ test('the real table: draw order is stops, orb values, then refills; the same se
   assert.notDeepEqual(plain(a.base.steps[0].grid), plain(c.base.steps[0].grid));
 });
 
-test('statistics (bounded): 300 000 base spins of the frozen math land near the published RTP and hit rate', () => {
+test('statistics (bounded): 300 000 base spins of the current math land near the published RTP and hit rate', () => {
   const stream = rng.simulationStream(0x5eed);
   let staked = 0, won = 0, hits = 0, triggers = 0;
   const spins = 300_000;
   for (let i = 0; i < spins; i++) {
-    const result = engine.spinMist(stream, BET);
+    const result = engine.spinMist(stream, BET, 'base', V2);
     staked += result.stake; won += result.totalWin;
     if (result.totalWin > 0) hits++;
     if (result.free.length) triggers++;
     assert(Number.isInteger(result.totalWin));
-    assert(result.totalWin <= BET * V1.maxWinMultiplier);
+    assert.equal(result.capped, false);
   }
   const rtp = won / staked;
   assert(rtp > 0.86 && rtp < 1.08, `rtp ${rtp}`);
