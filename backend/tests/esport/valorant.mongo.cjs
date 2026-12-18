@@ -90,6 +90,12 @@ function resolve(event, sportsMarketType, paidOutcome, map = null) {
   Object.assign(market, { closed: true, acceptingOrders: false, outcomePrices: JSON.stringify(outcomes.map(name => (name === paidOutcome ? '1' : '0'))) });
 }
 const mapMarket = (event, map) => event.markets.find(item => item.sportsMarketType === 'child_moneyline' && new RegExp(`Map ${map} Winner`).test(item.question));
+/** Resolve the total-rounds market of one map. */
+function resolveRounds(event, map, paidOutcome) {
+  const market = event.markets.find(item => item.sportsMarketType === `round_over_under_game_${map}`);
+  const outcomes = JSON.parse(market.outcomes);
+  Object.assign(market, { closed: true, acceptingOrders: false, outcomePrices: JSON.stringify(outcomes.map(name => (name === paidOutcome ? '1' : '0'))) });
+}
 async function sync() {
   await SportsFeedCheckpoint.deleteMany({}); // skip the interval so each call talks to the fake feed
   return service.syncAndSettle(new Date());
@@ -126,7 +132,8 @@ async function main() {
     const stored = await row('9001');
     assert.equal(stored.sport, 'valorant');
     assert.equal(stored.stadium, '');
-    assert.deepEqual(stored.odds.map(item => item.key).sort(), ['big(2.5)', 'hcp_away(-1.5)', 'hcp_home(1.5)', 'home', 'away', 'small(2.5)', 'map1_home', 'map1_away', 'map2_home', 'map2_away'].sort());
+    assert.deepEqual(stored.odds.map(item => item.key).sort(), ['big(2.5)', 'hcp_away(-1.5)', 'hcp_home(1.5)', 'home', 'away', 'small(2.5)', 'map1_home', 'map1_away', 'map2_home', 'map2_away',
+      'map1_big(21.5)', 'map1_small(21.5)', 'map2_big(21.5)', 'map2_small(21.5)', 'map3_big(21.5)', 'map3_small(21.5)'].sort());
     assert.equal(stored.esport.tournament, 'Project Blender');
     assert.equal(stored.esport.series, 'Phase 3');
     assert.equal(stored.esport.bestOf, 3);
@@ -241,6 +248,7 @@ async function main() {
     const winner = frankfurt.markets.find(item => item.sportsMarketType === 'moneyline');
     Object.assign(winner, { bestBid: '0.80', bestAsk: '0.82' }); // Frankfurt up a map: the in-play price moves
     Object.assign(mapMarket(frankfurt, 1), { bestBid: '0.995', bestAsk: '0.999' }); // map 1 is decided: out of range
+    Object.assign(frankfurt.markets.find(item => item.sportsMarketType === 'round_over_under_game_1'), { bestBid: '0.995', bestAsk: '0.999' });
     Object.assign(mapMarket(frankfurt, 2), { bestBid: '0.55', bestAsk: '0.60' }); // map 2 is being played
     vlrMatch('7001', 'Eintracht Frankfurt', 'Mandatory', [['Ascent', 13, 8], ['Bind', 5, 7], ['Haven', 0, 0]]);
     await sync();
@@ -273,7 +281,10 @@ async function main() {
     assert.deepEqual([first.status, first.inPlay, first.multiplier], ['open', true, liveOdd('home')]);
     const mapTicket = (await bet(live, 'map2_away', 20, liveOdd('map2_away'))).bet;
     assert.equal(mapTicket.status, 'open');
-    assert.equal((await player()).ember, before - 30);
+    // Total rounds of map 3, which has not started yet.
+    const roundTicket = (await bet(live, 'map3_big(21.5)', 10, liveOdd('map3_big(21.5)'))).bet;
+    assert.equal(roundTicket.status, 'open');
+    assert.equal((await player()).ember, before - 40);
     // Polymarket shortened Frankfurt since the room was read: the player must confirm the new price.
     Object.assign(winner, { bestBid: '0.86', bestAsk: '0.88' });
     await assert.rejects(bet(live, 'home', 10, liveOdd('home')), code('SPORTS_ODDS_CHANGED'));
@@ -296,8 +307,8 @@ async function main() {
     env.sports.valorantLiveBetting = false;
     await assert.rejects(bet(live, 'home', 10, liveOdd('home')), code('SPORTS_BET_LOCKED'));
     env.sports.valorantLiveBetting = true;
-    assert.equal((await player()).ember, before - 40);
-    inPlayTickets = [first, mapTicket, kept];
+    assert.equal((await player()).ember, before - 50);
+    inPlayTickets = [first, mapTicket, roundTicket, kept];
     await sync(); // back to the regular in-play prices
   });
 
@@ -308,7 +319,7 @@ async function main() {
       const held = await row('9001');
       assert.equal(held.status, 'open', score);
       assert.equal(held.esport.holdReason, 'score_incomplete', score);
-      assert.equal(await SportsBet.countDocuments({ matchId: held._id, status: 'open' }), 7, score);
+      assert.equal(await SportsBet.countDocuments({ matchId: held._id, status: 'open' }), 8, score);
     }
   });
 
@@ -318,12 +329,12 @@ async function main() {
     const held = await row('9001');
     assert.equal(held.status, 'open');
     assert.equal(held.esport.holdReason, 'awaiting_settlement');
-    assert.equal(await SportsBet.countDocuments({ matchId: held._id, status: 'open' }), 7);
+    assert.equal(await SportsBet.countDocuments({ matchId: held._id, status: 'open' }), 8);
     const status = await esportFeedStatus(new Date());
     const entry = status.held.find(item => item.providerEventId === '9001');
     assert.ok(entry, 'ops sees the held match');
     assert.equal(entry.holdReason, 'awaiting_settlement');
-    assert.deepEqual([entry.openTickets, entry.stakedEmber, entry.needsReview], [7, 250, false]);
+    assert.deepEqual([entry.openTickets, entry.stakedEmber, entry.needsReview], [8, 260, false]);
     assert.ok(status.checkpoint.lastSuccessAt, 'ops sees the feed heartbeat');
   });
 
@@ -358,6 +369,16 @@ async function main() {
   let emberBeforeSettle = 0;
   await step('the result arrives after Polymarket drops the match from its open list', async () => {
     vlrMatch('7001', 'Eintracht Frankfurt', 'Mandatory', [['Ascent', 13, 8], ['Bind', 10, 13], ['Haven', 13, 11]], 'completed');
+    // Map winners agree now, but the total-rounds markets of the three played maps are still open: wait for them.
+    await sync();
+    assert.equal((await row('9001')).esport.holdReason, 'awaiting_settlement');
+    // Rounds: 21 on Ascent (under 21.5), 23 on Bind and 24 on Haven (over). One line against vlr.gg first.
+    resolveRounds(frankfurt, 1, 'Over');
+    resolveRounds(frankfurt, 2, 'Over');
+    resolveRounds(frankfurt, 3, 'Over');
+    await sync();
+    assert.equal((await row('9001')).esport.holdReason, 'settlement_mismatch', 'Polymarket says over 21.5 on a 13-8 map');
+    resolveRounds(frankfurt, 1, 'Under');
     frankfurt.closed = true;
     publish(sharper); // gone from the list, only reachable by id
     feed.byId.set('9001', frankfurt);
@@ -369,8 +390,9 @@ async function main() {
     assert.equal(done.status, 'closed');
     assert.equal(done.esport.holdReason, '');
     assert.deepEqual([done.scoreHome, done.scoreAway], [2, 1]);
-    assert.deepEqual([...done.winnerKeys].sort(), ['big(2.5)', 'hcp_home(1.5)', 'home', 'map1_home', 'map2_away'].sort());
+    assert.deepEqual([...done.winnerKeys].sort(), ['big(2.5)', 'hcp_home(1.5)', 'home', 'map1_home', 'map2_away', 'map1_small(21.5)', 'map2_big(21.5)', 'map3_big(21.5)'].sort());
     assert.deepEqual([...done.esport.mapWinners], ['home', 'away', ''], 'map 3 had no market on Polymarket');
+    assert.deepEqual([...done.esport.mapRounds], [21, 23, 24], 'total rounds per map from vlr.gg');
     assert.deepEqual(done.esport.maps.map(map => `${map.home}-${map.away}`), ['13-8', '10-13', '13-11'], 'final round scores kept');
   });
 

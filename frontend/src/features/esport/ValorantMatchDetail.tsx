@@ -19,7 +19,8 @@ export function ValorantMatchDetail({ match, selectedKey, busy, onPick }: Valora
   useMatchClock(match.kickoff, match.liveOddsAt);
   const phase = matchPhase(match);
   const info = match.esport;
-  const shown = phase === 'live' ? match.liveOdds ?? [] : match.odds;
+  // Markets on show: in-play ones while the match runs, pre-match ones before; none once it has ended.
+  const shown = phase === 'live' ? match.liveOdds ?? [] : phase === 'upcoming' ? match.odds : [];
   const locked = bettableOdds(match).length === 0;
   const sections = detailSections(shown);
   const moves = useOddsMoves(shown);
@@ -38,7 +39,7 @@ export function ValorantMatchDetail({ match, selectedKey, busy, onPick }: Valora
           {phase === 'upcoming'
             ? <><time dateTime={match.kickoff}>{formatKickoff(match.kickoff)}</time><small>{dayLabel(match.kickoff)}{countdown(match.kickoff) ? ` · ${countdown(match.kickoff)}` : ''}</small></>
             : <><span className="vlr-score" aria-label={`Tỉ số map ${match.scoreHome ?? 0} ${match.scoreAway ?? 0}`}><b>{match.scoreHome ?? 0}</b><i>:</i><b>{match.scoreAway ?? 0}</b></span>
-              {phase === 'live' ? <small><em className="vlr-live vlr-live--tiny"><i aria-hidden="true" />LIVE</em> {liveMapLabel(match)}</small> : <small>Kết thúc</small>}</>}
+              {phase === 'live' ? <small><em className="vlr-live vlr-live--tiny"><i aria-hidden="true" />LIVE</em> {liveMapLabel(match)}</small> : <small>{phase === 'ended' ? 'Kết thúc · chờ kết quả' : 'Kết thúc'}</small>}</>}
         </span>
         <span className="vlr-scoreboard__team">
           <TeamLogo name={match.awayTeam} tag={info?.awayTag ?? ''} logo={info?.awayLogo ?? ''} size="large" />
@@ -47,10 +48,10 @@ export function ValorantMatchDetail({ match, selectedKey, busy, onPick }: Valora
       </h2>
       {phase !== 'upcoming' && <MapScores maps={info?.maps ?? []} home={match.homeTeam} away={match.awayTeam} />}
       {phase === 'live' && !locked && match.liveOddsAt && <p className="vlr-note vlr-note--live"><i aria-hidden="true" />Cược trong trận · hệ số lúc {clock.format(new Date(match.liveOddsAt))}</p>}
-      {locked && <p className="vlr-note">{phase === 'live' ? 'Đang chờ hệ số trong trận.' : phase === 'upcoming' ? 'Cược đóng trước giờ đấu 5 phút, mở lại khi trận bắt đầu.' : 'Trận đã kết thúc.'}</p>}
+      {locked && <p className="vlr-note">{phase === 'live' ? 'Đang chờ hệ số trong trận.' : phase === 'upcoming' ? 'Cược đóng trước giờ đấu 5 phút, mở lại khi trận bắt đầu.' : phase === 'ended' ? 'Trận đã kết thúc. Phiếu được quyết toán khi Polymarket chốt kết quả.' : 'Trận đã kết thúc.'}</p>}
     </header>
 
-    {sections.length === 0 && <p className="vlr-empty vlr-empty--slim">Chưa có kèo cho trận này.</p>}
+    {sections.length === 0 && phase !== 'ended' && phase !== 'final' && <p className="vlr-empty vlr-empty--slim">Chưa có kèo cho trận này.</p>}
     {sections.map(section => <section className="vlr-market-block" key={section.id} aria-labelledby={`vlr-market-${section.id}`}>
       <h3 id={`vlr-market-${section.id}`}>{section.title}</h3>
       {section.rows.map(row => <div className="vlr-market-block__row" role="group" aria-label={section.title} key={row.id}>

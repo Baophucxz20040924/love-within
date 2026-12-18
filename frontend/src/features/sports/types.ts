@@ -51,6 +51,8 @@ export interface SportsMatch {
   status: "open" | "closed";
   voided: boolean;
   winnerKeys: string[];
+  /** Feed state: pre, in, post (ended, result not confirmed yet). */
+  feedState?: string;
   /** Present for Valorant matches only. */
   esport?: SportsEsportInfo | null;
 }

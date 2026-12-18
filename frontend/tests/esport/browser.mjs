@@ -20,7 +20,7 @@ const iso = ms => new Date(Date.now() + ms).toISOString();
 const ID = n => String(n).padStart(24, '0');
 const logo = 'https://polymarket-upload.example/team.svg';
 const info = (series, stage, home, away, extra = {}) => ({ tournament: 'VCT', series, stage, bestOf: 3, homeTag: home.slice(0, 3).toUpperCase(), awayTag: away.slice(0, 3).toUpperCase(), homeLogo: logo, awayLogo: '', holdReason: '', ...extra });
-const full = [{ key: 'home', multiplier: 1.42 }, { key: 'away', multiplier: 2.95 }, { key: 'map1_home', multiplier: 1.52 }, { key: 'map1_away', multiplier: 2.59 }, { key: 'big(2.5)', multiplier: 2.08 }, { key: 'small(2.5)', multiplier: 1.77 }, { key: 'hcp_home(-1.5)', multiplier: 2.4 }, { key: 'hcp_away(1.5)', multiplier: 1.6 }];
+const full = [{ key: 'home', multiplier: 1.42 }, { key: 'away', multiplier: 2.95 }, { key: 'map1_home', multiplier: 1.52 }, { key: 'map1_away', multiplier: 2.59 }, { key: 'big(2.5)', multiplier: 2.08 }, { key: 'small(2.5)', multiplier: 1.77 }, { key: 'hcp_home(-1.5)', multiplier: 2.4 }, { key: 'hcp_away(1.5)', multiplier: 1.6 }, { key: 'map1_big(21.5)', multiplier: 1.88 }, { key: 'map1_small(21.5)', multiplier: 1.96 }];
 const match = (n, home, away, offset, extra) => ({
   id: ID(n), espnEventId: String(9000 + n), league: 'valorant', homeTeam: home, awayTeam: away, stadium: '', kickoff: iso(offset), odds: full,
   scoreHome: null, scoreAway: null, isLive: false, betLocked: false, status: 'open', voided: false, winnerKeys: [], ...extra,
@@ -34,6 +34,8 @@ const matches = [
   match(6, 'Gen.G', 'Rex Regum Qeon', 30 * HOUR, { esport: { ...info('Qualifier', 'Final', 'Gen.G', 'Rex Regum Qeon'), tournament: 'Esports World Cup' } }),
   // Twenty minutes to the start: inside the "closing soon" window, still open.
   match(7, 'Paper Rex', 'DRX', 20 * 60_000, { odds: full.slice(0, 2), esport: { ...info('Pacific Kickoff - Last Chance Qualifier', 'Final', 'Paper Rex', 'DRX') } }),
+  // Ended two hours in, Polymarket has not confirmed the result yet: no longer LIVE, not in any list.
+  match(8, 'Team Heretics', 'Fnatic', -2 * HOUR, { odds: full.slice(0, 2), feedState: 'post', betLocked: true, scoreHome: 0, scoreAway: 2, liveOdds: [], esport: info('Pacific Kickoff - Last Chance Qualifier', 'Final', 'Team Heretics', 'Fnatic', { holdReason: 'awaiting_settlement', maps: [{ name: 'Summit', home: 14, away: 16, state: 'done' }, { name: 'Bind', home: 13, away: 15, state: 'done' }] }) }),
 ];
 const finished = (n, home, away, sh, sa, winnerKeys) => ({ ...match(n, home, away, -6 * HOUR, { esport: info('Americas Kickoff: Last Chance Qualifier', 'Group Stage', home, away) }), odds: [], status: 'closed', betLocked: true, scoreHome: sh, scoreAway: sa, winnerKeys });
 const bets = [
@@ -188,6 +190,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
 
   // LIVE tab: the running match with its map in play and in-play prices that can be bet on
   expect(await page.locator('.vlr-row').count() === 1, 'one live row');
+  expect(await page.locator('.vlr-row').filter({ hasText: 'Team Heretics' }).count() === 0, 'an ended match is no longer LIVE');
   const liveRow = page.locator('.vlr-row[data-phase="live"]');
   expect(await liveRow.getByText('Map 2 · 5–3').count() === 1, 'map in play with its round score on the row');
   expect((await liveRow.locator('.vlr-row__score').allInnerTexts()).join('-') === '1-0', 'series score next to each team');
@@ -228,13 +231,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
 
   // Match page behind +N: every market, then the bet slip
   const futRow = page.locator('.vlr-row').filter({ hasText: 'FUT Esports' });
-  expect(await futRow.locator('.vlr-row__more').innerText() === '+4', 'FUT has four markets');
+  expect(await futRow.locator('.vlr-row__more').innerText() === '+5', 'FUT has five markets');
   await futRow.locator('.vlr-row__more').click();
   await page.waitForURL(/\?m=/);
   const detailPage = page.locator('.vlr-detail');
   await detailPage.waitFor();
   const sectionTitles = await detailPage.locator('.vlr-market-block h3').allInnerTexts();
-  expect(sectionTitles.join(',') === 'Thắng series,Thắng map 1,Tổng số map,Chấp map', `market sections ${sectionTitles}`);
+  expect(sectionTitles.join(',') === 'Thắng series,Thắng map 1,Tổng số map,Chấp map,Tổng round map 1', `market sections ${sectionTitles}`);
+  expect(await detailPage.getByRole('button', { name: 'Tổng round map 1: Tài 21,5, hệ số 1,88' }).count() === 1, 'total rounds of map 1');
   await detailPage.getByRole('button', { name: 'Chấp map: FUT Esports −1,5, hệ số 2,40' }).click();
   const slip = page.locator('.vlr-slip');
   await slip.locator('.vlr-slip__body').waitFor();
@@ -322,6 +326,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   await page.waitForURL(/\/friends\/sports\/valorant\?m=/);
   await detailPage.getByText('YFP Gaming').first().waitFor();
   expect(await detailPage.locator('.vlr-market-block').count() >= 3, 'the ticket opens its match page');
+
+  // An ended match still opens by link: final round scores, waiting for the result, no prices
+  await page.goto(`http://127.0.0.1:5173/friends/sports/valorant?m=${ID(8)}`);
+  await detailPage.waitFor();
+  expect(await detailPage.getByText('Kết thúc · chờ kết quả').count() === 1, 'ended, waiting for the result');
+  expect(await detailPage.locator('.vlr-live').count() === 0, 'no LIVE badge on an ended match');
+  expect(await detailPage.locator('.vlr-market-block').count() === 0, 'no markets on an ended match');
+  expect(await detailPage.getByRole('list', { name: 'Tỉ số round từng map' }).locator('li').count() === 2, 'final round scores');
 
   // Unknown competition
   await page.goto('http://127.0.0.1:5173/friends/sports/valorant/khong-co');

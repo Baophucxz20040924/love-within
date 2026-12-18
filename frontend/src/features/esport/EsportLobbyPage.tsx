@@ -6,6 +6,7 @@ import { sportsApi, sportsKey } from '../sports/api';
 import { formatEmber } from '../sports/presentation';
 import type { SportsMatch, SportsState } from '../sports/types';
 import stadium from '../sports/stadium.webp';
+import { matchPhase } from './valorantPresentation';
 import valorantMark from './assets/valorant-mark.svg';
 import valorantWordmark from './assets/valorant-wordmark.svg';
 import './valorant.css';
@@ -14,8 +15,9 @@ import './esport-lobby.css';
 /** Open and live counts of one room, from the same state the room itself reads, so the cache is warm on entry. */
 function summary(state: SportsState | undefined) {
   if (!state) return null;
-  const live = (match: SportsMatch) => match.status === 'open' && (match.isLive || Date.parse(match.kickoff) <= Date.now());
-  return { open: state.matches.filter(match => match.status === 'open' && !live(match)).length, live: state.matches.filter(live).length, waiting: state.bets.filter(bet => bet.status === 'open' || bet.status === 'pending').length };
+  // An ended match waiting for its result is neither open nor live any more.
+  const phase = (match: SportsMatch) => matchPhase(match);
+  return { open: state.matches.filter(match => phase(match) === 'upcoming').length, live: state.matches.filter(match => phase(match) === 'live').length, waiting: state.bets.filter(bet => bet.status === 'open' || bet.status === 'pending').length };
 }
 
 function Counts({ data, loading }: { data: ReturnType<typeof summary>; loading: boolean }) {

@@ -65,6 +65,7 @@ function TicketRow({ bet }: { bet: SportsBet }) {
     {open && <p className="vlr-history__expect">Nếu thắng nhận {formatEmber(calculatePayout(bet.amount, bet.multiplier))} Ember</p>}
     {finished && <p>Kết quả series {match.scoreHome ?? '—'}–{match.scoreAway ?? '—'}{match.esport?.maps?.some(map => map.state === 'done') ? ` (${match.esport.maps.filter(map => map.state === 'done').map(map => `${map.name} ${map.home}–${map.away}`).join(', ')})` : ''}</p>}
     {match && match.status === 'open' && matchPhase(match) === 'live' && <p>LIVE · {match.scoreHome ?? 0}–{match.scoreAway ?? 0}</p>}
+    {match && match.status === 'open' && matchPhase(match) === 'ended' && <p>Kết thúc {match.scoreHome ?? 0}–{match.scoreAway ?? 0} · chờ kết quả</p>}
   </>;
   return <article className="vlr-history__row" data-status={bet.status}>
     {open && match ? <Link to={`/friends/sports/valorant${matchSearch(match.id)}`} className="vlr-history__link">{body}</Link> : <div>{body}</div>}
@@ -134,9 +135,11 @@ export function ValorantPage() {
   useEffect(() => { if (detailId) window.scrollTo({ top: 0 }); }, [detailId]);
 
   const matches = useMemo(() => state.data?.matches ?? [], [state.data]);
-  const leagues = useMemo(() => groupByLeague(matches), [matches]);
+  // An ended match waiting for its result leaves LIVE (and every list); its match page and tickets still show it.
+  const listable = useMemo(() => matches.filter(match => matchPhase(match) !== 'ended'), [matches]);
+  const leagues = useMemo(() => groupByLeague(listable), [listable]);
   const league = slug ? leagues.find(item => item.slug === slug) : undefined;
-  const scoped = slug ? league?.matches ?? [] : matches;
+  const scoped = slug ? league?.matches ?? [] : listable;
   const byKickoff = (a: SportsMatch, b: SportsMatch) => Date.parse(a.kickoff) - Date.parse(b.kickoff);
   const live = scoped.filter(match => matchPhase(match) === 'live').sort(byKickoff);
   const upcoming = scoped.filter(match => matchPhase(match) === 'upcoming').sort(byKickoff);
@@ -250,7 +253,7 @@ export function ValorantPage() {
             {activeTab === 'bets' ? <BetHistory bets={data.bets} /> : <>
               <div className="vlr-toolbar">
                 <nav className="vlr-leaguebar" aria-label="Giải đấu">
-                  <Link to="/friends/sports/valorant" aria-current={!slug ? 'page' : undefined}>Tất cả <span>{matches.length}</span></Link>
+                  <Link to="/friends/sports/valorant" aria-current={!slug ? 'page' : undefined}>Tất cả <span>{listable.length}</span></Link>
                   {leagues.map(item => <Link key={item.slug} to={`/friends/sports/valorant/${item.slug}`} aria-current={slug === item.slug ? 'page' : undefined} style={hueStyle(leagueBadge(item.name).hue)}>
                     <i aria-hidden="true" />{item.name} <span>{item.matches.length}</span>
                   </Link>)}

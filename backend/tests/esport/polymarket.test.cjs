@@ -95,7 +95,20 @@ test('markets with a wide spread are reported, not priced', () => {
   assert.equal(market(match, 'map_handicap'), undefined);
   // Map 1 Winner is 0.68/0.78: a 0.10 spread is the widest Polymarket itself still shows as a midpoint.
   assert.ok(match.markets.some(item => item.type === 'map_winner' && item.map === 1));
-  assert.deepEqual(plain(match.excluded.map(item => [item.type, item.reason])).sort(), [['map_handicap', 'wide_spread'], ['map_winner', 'wide_spread'], ['total_maps', 'wide_spread']]);
+  assert.deepEqual(plain(match.excluded.map(item => [item.type, item.reason])).sort(), [['map_handicap', 'wide_spread'], ['map_rounds', 'wide_spread'], ['map_rounds', 'wide_spread'], ['map_rounds', 'wide_spread'], ['map_winner', 'wide_spread'], ['total_maps', 'wide_spread']]);
+});
+
+test('total rounds of each map: priced from its own book, keyed by map and line, resolved like any other market', () => {
+  const match = parse('1565744');
+  const rounds = match.markets.filter(item => item.type === 'map_rounds');
+  assert.deepEqual(plain(rounds.map(item => [item.map, item.line])).sort(), [[1, 21.5], [2, 21.5], [3, 21.5]]);
+  assert.deepEqual(plain(rounds.find(item => item.map === 2).odds.map(odd => odd.key)), ['map2_big(21.5)', 'map2_small(21.5)']);
+  assert.deepEqual(plain(match.roundMarkets), [1, 2, 3]);
+  // The ended Leones vs Elevate event in the main capture resolved several lines of map 1 and map 2.
+  const closed = parse('1574425');
+  assert.equal(closed.markets.filter(item => item.type === 'map_rounds').length, 0, 'closed markets are never priced');
+  const map1 = plain(closed.settled.filter(item => item.type === 'map_rounds' && item.map === 1).map(item => item.winnerKey)).sort();
+  assert.ok(map1.length >= 3 && map1.includes('map1_big(20.5)'), `map 1 lines ${map1}`);
 });
 
 test('map winner markets: keyed by map number and team name, recorded even when not priced', () => {

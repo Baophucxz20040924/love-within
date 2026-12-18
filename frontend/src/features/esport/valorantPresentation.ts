@@ -3,7 +3,7 @@ import type { SportsBet, SportsMatch, SportsOdd } from '../sports/types';
 /** The server stops taking tickets this long before the start; the card locks at the same moment. */
 export const LOCK_LEAD_MS = 5 * 60_000;
 
-export type MatchPhase = 'upcoming' | 'live' | 'final';
+export type MatchPhase = 'upcoming' | 'live' | 'ended' | 'final';
 
 /** URL-safe key for a competition name: "Esports World Cup" becomes "esports-world-cup". */
 export function leagueSlug(name: string): string {
@@ -12,8 +12,10 @@ export function leagueSlug(name: string): string {
 
 export const competitionOf = (match: SportsMatch): string => match.esport?.tournament || 'Khác';
 
+/** Closed with a result; ended but waiting for the result to be confirmed; running (or past its start); not started. */
 export function matchPhase(match: SportsMatch, now = Date.now()): MatchPhase {
   if (match.status === 'closed') return 'final';
+  if (match.feedState === 'post') return 'ended';
   return match.isLive || Date.parse(match.kickoff) <= now ? 'live' : 'upcoming';
 }
 
@@ -30,9 +32,11 @@ export function liveBettable(match: SportsMatch, now = Date.now()): boolean {
   return now - Date.parse(match.liveOddsAt) <= LIVE_TTL_MS;
 }
 
-/** The prices a card bets on: in-play ones while the match runs, pre-match ones before. */
+/** The prices a card bets on: in-play ones while the match runs, pre-match ones before, none once it has ended. */
 export function bettableOdds(match: SportsMatch, now = Date.now()): SportsOdd[] {
-  if (matchPhase(match, now) === 'live') return liveBettable(match, now) ? match.liveOdds ?? [] : [];
+  const phase = matchPhase(match, now);
+  if (phase === 'live') return liveBettable(match, now) ? match.liveOdds ?? [] : [];
+  if (phase !== 'upcoming') return [];
   return valorantLocked(match, now) ? [] : match.odds;
 }
 
@@ -68,11 +72,15 @@ export function groupByLeague(matches: readonly SportsMatch[], now = Date.now())
 }
 
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+/** Total rounds of one map: "map2_big(21.5)". */
+const ROUND_PICK = /^map(\d+)_(big|small)\(([-+]?\d+(?:\.\d+)?)\)$/;
 
 /** The label of a pick in Valorant terms: the team for a series winner, "Tài 2,5 map", "Team −1,5 map", "Map 2 · Team". */
 export function pickTitle(odd: Pick<SportsOdd, 'key'>, match: Pick<SportsMatch, 'homeTeam' | 'awayTeam'>): string {
   if (odd.key === 'home') return match.homeTeam;
   if (odd.key === 'away') return match.awayTeam;
+  const rounds = ROUND_PICK.exec(odd.key);
+  if (rounds) return `Map ${rounds[1]} · ${rounds[2] === 'big' ? 'Tài' : 'Xỉu'} ${number.format(Number(rounds[3]))} round`;
   const map = /^map(\d+)_(home|away)$/.exec(odd.key);
   if (map) return `Map ${map[1]} · ${map[2] === 'home' ? match.homeTeam : match.awayTeam}`;
   const line = /^(big|small|hcp_home|hcp_away)\(([-+]?\d+(?:\.\d+)?)\)$/.exec(odd.key);
@@ -85,7 +93,7 @@ export function pickTitle(odd: Pick<SportsOdd, 'key'>, match: Pick<SportsMatch, 
 }
 
 export interface MarketRow { id: string; odds: SportsOdd[]; label?: string }
-export interface MarketGroup { id: 'winner' | 'maps' | 'total' | 'handicap'; title: string; rows: MarketRow[] }
+export interface MarketGroup { id: 'winner' | 'maps' | 'total' | 'handicap' | 'rounds'; title: string; rows: MarketRow[] }
 
 const lineOf = (key: string) => Number(/\(([-+]?\d+(?:\.\d+)?)\)/.exec(key)?.[1] ?? NaN);
 
@@ -118,6 +126,19 @@ export function marketGroups(odds: readonly SportsOdd[]): MarketGroup[] {
     return pair.length === 2 ? [{ id: `hcp-${line}`, odds: pair }] : [];
   });
   if (handicapRows.length) groups.push({ id: 'handicap', title: 'Chấp map', rows: handicapRows });
+
+  // Total rounds of each map: one row per map and line, Tài first.
+  const roundPairs = new Map<string, { map: number; line: number }>();
+  for (const odd of odds) {
+    const round = ROUND_PICK.exec(odd.key);
+    if (round) roundPairs.set(`${round[1]}|${round[3]}`, { map: Number(round[1]), line: Number(round[3]) });
+  }
+  const roundRows = [...roundPairs.values()].sort((a, b) => a.map - b.map || a.line - b.line).flatMap(({ map, line }) => {
+    const pair = odds.filter(odd => { const round = ROUND_PICK.exec(odd.key); return round && Number(round[1]) === map && Number(round[3]) === line; })
+      .sort((a, b) => (a.key.includes('_big(') ? 0 : 1) - (b.key.includes('_big(') ? 0 : 1));
+    return pair.length === 2 ? [{ id: `rounds-${map}-${line}`, odds: pair, label: `Map ${map}` }] : [];
+  });
+  if (roundRows.length) groups.push({ id: 'rounds', title: 'Tổng round từng map', rows: roundRows });
   return groups;
 }
 
@@ -293,12 +314,19 @@ export function lineLabel(key: string): string {
 
 export interface DetailSection { id: string; title: string; rows: MarketRow[] }
 
-/** The markets of the match page, one section per market: series, each map, total maps, handicap. */
+/** The markets of the match page, one section per market: series, each map, total maps, handicap, rounds of each map. */
 export function detailSections(book: readonly SportsOdd[]): DetailSection[] {
   const sections: DetailSection[] = [];
   for (const group of marketGroups(book)) {
     if (group.id === 'maps') {
       for (const row of group.rows) sections.push({ id: row.id, title: `Thắng ${(row.label ?? 'Map').replace('Map', 'map')}`, rows: [row] });
+    } else if (group.id === 'rounds') {
+      for (const row of group.rows) {
+        const id = `rounds-${row.label}`;
+        const section = sections.find(item => item.id === id);
+        if (section) section.rows.push(row);
+        else sections.push({ id, title: `Tổng round ${(row.label ?? 'Map').replace('Map', 'map')}`, rows: [row] });
+      }
     } else {
       sections.push({ id: group.id, title: group.title, rows: group.rows });
     }
@@ -308,14 +336,18 @@ export function detailSections(book: readonly SportsOdd[]): DetailSection[] {
 
 /** The name of a pick inside its own market: the team for winners, "Tài 2,5" for totals, "Team −1,5" for handicaps. */
 export function outcomeLabel(odd: Pick<SportsOdd, 'key'>, match: Pick<SportsMatch, 'homeTeam' | 'awayTeam'>): string {
+  const rounds = ROUND_PICK.exec(odd.key);
+  if (rounds) return `${rounds[2] === 'big' ? 'Tài' : 'Xỉu'} ${number.format(Number(rounds[3]))}`;
   const map = /^map\d+_(home|away)$/.exec(odd.key);
   if (map) return map[1] === 'home' ? match.homeTeam : match.awayTeam;
   return pickTitle(odd, match).replace(/ map$/, '');
 }
 
-/** The market a pick belongs to, for the bet slip: "Thắng series", "Thắng map 2", "Tổng số map", "Chấp map". */
+/** The market a pick belongs to, for the bet slip: "Thắng series", "Thắng map 2", "Tổng số map", "Chấp map", "Tổng round map 2". */
 export function marketName(key: string): string {
   if (key === 'home' || key === 'away') return 'Thắng series';
+  const rounds = ROUND_PICK.exec(key);
+  if (rounds) return `Tổng round map ${rounds[1]}`;
   const map = /^map(\d+)_/.exec(key);
   if (map) return `Thắng map ${map[1]}`;
   if (/^(big|small)\(/.test(key)) return 'Tổng số map';

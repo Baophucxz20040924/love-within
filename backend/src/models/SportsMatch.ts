@@ -32,6 +32,8 @@ export interface SportsEsportInfo {
   vlrSwapped?: boolean;
   /** Winner of each played map, set when the match closes from the feed; drives the "Map N winner" tickets. */
   mapWinners?: string[];
+  /** Total rounds of each played map from vlr.gg at close, -1 when unknown; drives the "Map N total rounds" tickets. */
+  mapRounds?: number[];
 }
 
 export interface EsportMapScore {
@@ -102,6 +104,7 @@ const esportSchema = new Schema<SportsEsportInfo>({
   vlrMatchId: { type: String, default: '' },
   vlrSwapped: { type: Boolean, default: false },
   mapWinners: { type: [String], default: [] },
+  mapRounds: { type: [Number], default: [] },
 }, { _id: false });
 
 const schema = new Schema<SportsMatchDoc>({

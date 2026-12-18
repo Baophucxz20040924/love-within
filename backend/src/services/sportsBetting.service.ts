@@ -34,6 +34,8 @@ export interface SportsMatchView {
   status: 'open' | 'closed';
   voided: boolean;
   winnerKeys: string[];
+  /** Feed state: pre, in, post (ended, result not settled yet); football also has void and postponed. */
+  feedState: string;
   /** Present for Valorant matches only. */
   esport: SportsEsportInfo | null;
 }
@@ -72,6 +74,7 @@ function matchView(match: SportsMatchDoc | null): SportsMatchView | null {
     liveOdds: running ? (match.liveOdds ?? []).map(odd => ({ key: odd.key, multiplier: odd.multiplier })) : [],
     liveOddsAt: running ? match.liveOddsAt?.toISOString() ?? null : null,
     isLive: match.isLive, betLocked: match.betLocked, status: match.status, voided: match.voided, winnerKeys: [...match.winnerKeys],
+    feedState: match.feedState ?? '',
     esport: esportView(match.esport),
   };
 }
@@ -202,8 +205,20 @@ async function settleOpen(bet: SportsBetDoc, match: SportsMatchDoc): Promise<Spo
   if (match.scoreHome === null || match.scoreAway === null) return recordDecision(bet, 'cancelled', bet.amount);
   // "Map N winner" tickets follow the map's own result. A map that was not played, or a match closed by hand
   // without map results, refunds them.
+  const roundPick = /^map(\d+)_(big|small)\(([-+]?\d+(?:\.\d+)?)\)$/.exec(bet.pickKey);
   const mapPick = /^map(\d+)_(home|away)$/.exec(bet.pickKey);
-  if (mapPick) {
+  if (roundPick) {
+    // Total rounds of one map: vlr.gg's final round count settles any line; without it, only a line Polymarket
+    // resolved itself. Anything else (map not played, no result) refunds.
+    const total = match.esport?.mapRounds?.[Number(roundPick[1]) - 1];
+    const opposite = bet.pickKey.replace(/_(big|small)\(/, (_, side: string) => `_${side === 'big' ? 'small' : 'big'}(`);
+    let won: boolean | null = null;
+    if (typeof total === 'number' && total >= 0) won = (roundPick[2] === 'big') === (total > Number(roundPick[3]));
+    else if (match.winnerKeys.includes(bet.pickKey)) won = true;
+    else if (match.winnerKeys.includes(opposite)) won = false;
+    if (won === null) return recordDecision(bet, 'cancelled', bet.amount);
+    if (!won) return recordDecision(bet, 'lost', 0);
+  } else if (mapPick) {
     const winner = match.esport?.mapWinners?.[Number(mapPick[1]) - 1];
     if (winner !== 'home' && winner !== 'away') return recordDecision(bet, 'cancelled', bet.amount);
     if (winner !== mapPick[2]) return recordDecision(bet, 'lost', 0);

@@ -106,18 +106,26 @@ export function mapWinnersOf(match: Pick<EsportIncomingMatch, 'settled' | 'mapSc
   return winners;
 }
 
-type SettlementInput = Pick<EsportIncomingMatch, 'bestOf' | 'mapScoreHome' | 'mapScoreAway' | 'settled' | 'mapMarkets'>;
+type SettlementInput = Pick<EsportIncomingMatch, 'bestOf' | 'mapScoreHome' | 'mapScoreAway' | 'settled' | 'mapMarkets' | 'roundMarkets'>;
+
+const ROUND_KEY = /^map(\d+)_(big|small)\(([-+]?\d+(?:\.\d+)?)\)$/;
+
+/** Round-total results Polymarket resolved for the played maps: "map2_big(21.5)". */
+export function roundResultsOf(match: Pick<EsportIncomingMatch, 'settled' | 'mapScoreHome' | 'mapScoreAway'>): string[] {
+  const played = (match.mapScoreHome ?? 0) + (match.mapScoreAway ?? 0);
+  return match.settled.filter(market => market.type === 'map_rounds' && market.map !== null && market.map <= played).map(market => market.winnerKey);
+}
 
 /**
  * Why an ended match may not be settled yet. Tickets are paid from the map score, but only once Polymarket has
  * resolved the winner market and every market it resolved agrees with that score. Every played map that has a
- * "Map N Winner" market must be resolved too, its winners must add up to the score, and where vlr.gg has the
- * map's round score it must name the same winner.
+ * "Map N Winner" or "Map N Total Rounds" market must be resolved too, the map winners must add up to the score, and
+ * where vlr.gg has the map's final round score it must name the same winner and fall on the same side of each line.
  */
 export function settlementHold(match: SettlementInput, vlrMaps: readonly EsportMapScore[] = []): EsportHoldReason {
   if (!seriesComplete(match)) return 'score_incomplete';
   if (!match.settled.some(market => market.type === 'winner')) return 'awaiting_settlement';
-  const seriesMarkets = match.settled.filter(market => market.type !== 'map_winner');
+  const seriesMarkets = match.settled.filter(market => market.type !== 'map_winner' && market.type !== 'map_rounds');
   const agrees = seriesMarkets.every(market => resolveMarketWinnerKeys(match.mapScoreHome!, match.mapScoreAway!, [{ key: market.winnerKey }]).includes(market.winnerKey));
   if (!agrees) return 'settlement_mismatch';
 
@@ -126,12 +134,21 @@ export function settlementHold(match: SettlementInput, vlrMaps: readonly EsportM
   const homeMaps = [...winners.values()].filter(side => side === 'home').length;
   const awayMaps = winners.size - homeMaps;
   if (homeMaps > match.mapScoreHome! || awayMaps > match.mapScoreAway!) return 'settlement_mismatch';
+  const rounds = roundResultsOf(match);
   for (const [index, map] of vlrMaps.entries()) {
+    if (map.state !== 'done') continue;
     const polymarket = winners.get(index + 1);
-    if (map.state !== 'done' || !polymarket) continue;
-    if ((map.home > map.away ? 'home' : 'away') !== polymarket) return 'settlement_mismatch';
+    if (polymarket && (map.home > map.away ? 'home' : 'away') !== polymarket) return 'settlement_mismatch';
+    const total = map.home + map.away;
+    for (const key of rounds) {
+      const round = ROUND_KEY.exec(key);
+      if (!round || Number(round[1]) !== index + 1) continue;
+      if ((round[2] === 'big') !== (total > Number(round[3]))) return 'settlement_mismatch';
+    }
   }
   if (match.mapMarkets.some(map => map <= played && !winners.has(map))) return 'awaiting_settlement';
+  const resolvedRoundMaps = new Set(rounds.map(key => Number(ROUND_KEY.exec(key)?.[1])));
+  if (match.roundMarkets.some(map => map <= played && !resolvedRoundMaps.has(map))) return 'awaiting_settlement';
   return '';
 }
 
@@ -196,7 +213,11 @@ export async function refreshEsportMatch(match: EsportIncomingMatch, now: Date, 
   const seriesWinners = closing ? resolveMarketWinnerKeys(match.mapScoreHome!, match.mapScoreAway!, existing.odds.length ? existing.odds : odds) : [];
   const mapWinners = closing ? mapWinnersOf(match) : new Map<number, 'home' | 'away'>();
   const mapList = Array.from({ length: (match.mapScoreHome ?? 0) + (match.mapScoreAway ?? 0) }, (_, i) => mapWinners.get(i + 1) ?? '');
-  const winners = [...seriesWinners, ...[...mapWinners].map(([map, side]) => `map${map}_${side}`)];
+  // Total rounds of each played map from vlr.gg's final score (-1 when vlr.gg has none): settles any line of the
+  // round-total tickets. Without it a ticket settles only on a line Polymarket resolved itself.
+  const vlrMaps = existing.esport?.maps ?? [];
+  const roundTotals = mapList.map((_, i) => (vlrMaps[i]?.state === 'done' ? vlrMaps[i]!.home + vlrMaps[i]!.away : -1));
+  const winners = [...seriesWinners, ...[...mapWinners].map(([map, side]) => `map${map}_${side}`), ...(closing ? roundResultsOf(match) : [])];
   // Sub-fields of `esport` one by one, so the vlr.gg map scores stored beside them survive.
   const esportSet = Object.fromEntries(Object.entries({ ...info, holdReason: hold }).map(([key, value]) => [`esport.${key}`, value]));
   const updated = await SportsMatch.findOneAndUpdate({
@@ -204,7 +225,7 @@ export async function refreshEsportMatch(match: EsportIncomingMatch, now: Date, 
   }, {
     $set: {
       ...fields, ...esportSet,
-      ...(closing && { status: 'closed', voided: false, betLocked: true, isLive: false, winnerKeys: winners, winnerKey: winners[0] ?? '', settledAt: now, 'esport.mapWinners': mapList }),
+      ...(closing && { status: 'closed', voided: false, betLocked: true, isLive: false, winnerKeys: winners, winnerKey: winners[0] ?? '', settledAt: now, 'esport.mapWinners': mapList, 'esport.mapRounds': roundTotals }),
     },
   }, { new: true }).exec();
   if (updated && closing) await settle(updated);

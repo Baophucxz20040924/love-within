@@ -6,7 +6,7 @@ export const POLYMARKET_GAMMA_URL = 'https://gamma-api.polymarket.com';
 export const VALORANT_SERIES_ID = 10369;
 
 export type EsportMatchState = 'pre' | 'started' | 'live' | 'ended';
-export type EsportMarketType = 'winner' | 'total_maps' | 'map_handicap' | 'map_winner';
+export type EsportMarketType = 'winner' | 'total_maps' | 'map_handicap' | 'map_winner' | 'map_rounds';
 
 export interface EsportOdd {
   /** Stable pick key stored on tickets: home, away, big(2.5), small(2.5), hcp_home(-1.5), hcp_away(1.5), map2_home. */
@@ -73,6 +73,8 @@ export interface EsportIncomingMatch {
   settled: EsportSettledMarket[];
   /** Map numbers that have a "Map N Winner" market on Polymarket, priced or not. Their results are awaited before settling. */
   mapMarkets: number[];
+  /** Map numbers that have a "Map N Total Rounds" market on Polymarket, priced or not. Awaited the same way. */
+  roundMarkets: number[];
 }
 
 export interface MarketQualityOptions {
@@ -90,9 +92,16 @@ export const DEFAULT_QUALITY: MarketQualityOptions = { maxSpread: 0.1, price: DE
 
 const SUPPORTED: Record<string, EsportMarketType> = { moneyline: 'winner', totals: 'total_maps', map_handicap: 'map_handicap', child_moneyline: 'map_winner' };
 
-/** "Map 2 Winner" in the group title or the question. */
+/** "round_over_under_game_2" is the total rounds of map 2. */
+function marketType(raw: any): EsportMarketType | undefined {
+  const name = String(raw?.sportsMarketType ?? '');
+  return SUPPORTED[name] ?? (/^round_over_under_game_\d+$/.test(name) ? 'map_rounds' : undefined);
+}
+
+/** "Map 2 Winner" in the group title or the question, or the game number of a per-map round market. */
 function mapNumber(raw: any): number | null {
-  const found = /Map (\d+) Winner/i.exec(`${raw?.groupItemTitle ?? ''} ${raw?.question ?? ''}`);
+  const found = /Map (\d+) (?:Winner|Total Rounds)/i.exec(`${raw?.groupItemTitle ?? ''} ${raw?.question ?? ''}`)
+    ?? /_game_(\d+)$/.exec(String(raw?.sportsMarketType ?? ''));
   const value = Number(found?.[1]);
   return Number.isInteger(value) && value >= 1 && value <= 7 ? value : null;
 }
@@ -140,11 +149,15 @@ type MarketPick = { key: string; label: string };
  */
 function marketPicks(raw: any, type: EsportMarketType, home: string, away: string): { line: number | null; picks: MarketPick[] } | { excluded: EsportExcludedMarket['reason'] } {
   const labels = parseJsonArray(raw?.outcomes)?.map(String) ?? [];
-  if (type === 'total_maps') {
+  if (type === 'total_maps' || type === 'map_rounds') {
     const line = Number(raw?.line);
     if (labels.length !== 2 || !Number.isFinite(line)) return { excluded: 'unpriced' };
     if (!sameName(labels[0]!, 'over') || !sameName(labels[1]!, 'under')) return { excluded: 'unpriced' };
-    return { line, picks: [{ key: `big(${lineKey(line)})`, label: labels[0]! }, { key: `small(${lineKey(line)})`, label: labels[1]! }] };
+    // Total rounds of one map: map2_big(21.5) / map2_small(21.5).
+    const map = type === 'map_rounds' ? mapNumber(raw) : null;
+    if (type === 'map_rounds' && map === null) return { excluded: 'unpriced' };
+    const prefix = map === null ? '' : `map${map}_`;
+    return { line, picks: [{ key: `${prefix}big(${lineKey(line)})`, label: labels[0]! }, { key: `${prefix}small(${lineKey(line)})`, label: labels[1]! }] };
   }
   const sides = labels.map(label => (sameName(label, home) ? 'home' : sameName(label, away) ? 'away' : null));
   if (labels.length !== 2 || sides[0] === null || sides[1] === null || sides[0] === sides[1]) return { excluded: 'unknown_team' };
@@ -178,7 +191,7 @@ function buildMarket(
   if (!multipliers) return { excluded: 'unpriced' };
   return {
     market: {
-      type, line: read.line, map: type === 'map_winner' ? mapNumber(raw) : null, providerMarketId: String(raw?.id ?? ''), spread,
+      type, line: read.line, map: type === 'map_winner' || type === 'map_rounds' ? mapNumber(raw) : null, providerMarketId: String(raw?.id ?? ''), spread,
       odds: read.picks.map((pick, i) => ({ ...pick, multiplier: multipliers[i]!, probability: probabilities[i]! })),
     },
   };
@@ -196,7 +209,7 @@ function settledMarket(raw: any, type: EsportMarketType, home: string, away: str
   if (paid === -1 || Math.abs(prices[1 - paid]!) > 1e-9) return null;
   const read = marketPicks(raw, type, home, away);
   if ('excluded' in read) return null;
-  return { type, line: read.line, map: type === 'map_winner' ? mapNumber(raw) : null, providerMarketId: String(raw?.id ?? ''), winnerKey: read.picks[paid]!.key };
+  return { type, line: read.line, map: type === 'map_winner' || type === 'map_rounds' ? mapNumber(raw) : null, providerMarketId: String(raw?.id ?? ''), winnerKey: read.picks[paid]!.key };
 }
 
 /**
@@ -281,12 +294,13 @@ export function buildEsportMatch(event: any, now: Date, quality: MarketQualityOp
   const excluded: EsportExcludedMarket[] = [];
   const settled: EsportSettledMarket[] = [];
   const mapMarkets = new Set<number>();
+  const roundMarkets = new Set<number>();
   for (const raw of Array.isArray(event?.markets) ? event.markets : []) {
-    const type = SUPPORTED[String(raw?.sportsMarketType ?? '')];
+    const type = marketType(raw);
     if (!type) continue;
-    if (type === 'map_winner') {
+    if (type === 'map_winner' || type === 'map_rounds') {
       const map = mapNumber(raw);
-      if (map !== null) mapMarkets.add(map);
+      if (map !== null) (type === 'map_winner' ? mapMarkets : roundMarkets).add(map);
     }
     const resolved = settledMarket(raw, type, homeTeam, awayTeam);
     if (resolved) settled.push(resolved);
@@ -319,6 +333,7 @@ export function buildEsportMatch(event: any, now: Date, quality: MarketQualityOp
     excluded,
     settled,
     mapMarkets: [...mapMarkets].sort((a, b) => a - b),
+    roundMarkets: [...roundMarkets].sort((a, b) => a - b),
   };
 }
 
