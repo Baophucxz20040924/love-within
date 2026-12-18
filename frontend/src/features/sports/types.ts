@@ -30,6 +30,9 @@ export interface SportsMatch {
   stadium: string;
   kickoff: string;
   odds: SportsOdd[];
+  /** Valorant only: in-play prices for reference while the match runs (refreshed once a minute). Not bettable. */
+  liveOdds?: SportsOdd[];
+  liveOddsAt?: string | null;
   scoreHome: number | null;
   scoreAway: number | null;
   isLive: boolean;

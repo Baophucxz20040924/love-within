@@ -155,6 +155,8 @@ export const env = {
     valorantGammaUrl: optional('SPORTS_VALORANT_GAMMA_URL', 'https://gamma-api.polymarket.com'),
     valorantSeriesId: asInt(optional('SPORTS_VALORANT_SERIES_ID', '10369'), 'SPORTS_VALORANT_SERIES_ID'),
     valorantTimeoutMs: asInt(optional('SPORTS_VALORANT_TIMEOUT_MS', '10000'), 'SPORTS_VALORANT_TIMEOUT_MS', 1000, 120000),
+    /** Minutes between Polymarket reads while no match starts within two hours (five minutes near a start, one minute in play). */
+    valorantIdleMinutes: asInt(optional('SPORTS_VALORANT_IDLE_MINUTES', '30'), 'SPORTS_VALORANT_IDLE_MINUTES', 5, 120),
     /** House margin taken from every Valorant market. 0.04 means 4%. */
     valorantMargin: asFraction(optional('SPORTS_VALORANT_MARGIN', '0.04'), 'SPORTS_VALORANT_MARGIN', 0, 0.3),
     /** Competitions shown to players, matched by name. Use * for every competition Polymarket lists. */

@@ -66,6 +66,11 @@ export function ValorantMatchCard({ match, selected, amount, ember, busy, myBets
   const [expanded, setExpanded] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 900px)').matches);
   const [moves, setMoves] = useState<Map<string, OddsMove>>(() => new Map());
   const previousOdds = useRef(match.odds);
+  const [liveMoves, setLiveMoves] = useState<Map<string, OddsMove>>(() => new Map());
+  const previousLive = useRef(match.liveOdds ?? []);
+  const liveOdds = match.liveOdds ?? [];
+  const liveWinner = phase === 'live' ? liveOdds.filter(odd => odd.key === 'home' || odd.key === 'away') : [];
+  const liveExtras = phase === 'live' ? marketGroups(liveOdds).filter(group => group.id !== 'winner') : [];
 
   // Re-render when the market is about to close, when it closes (five minutes before the start) and when the match starts.
   useEffect(() => {
@@ -86,6 +91,17 @@ export function ValorantMatchCard({ match, selected, amount, ember, busy, myBets
     const timer = window.setTimeout(() => setMoves(new Map()), MOVE_FLASH_MS);
     return () => window.clearTimeout(timer);
   }, [match.odds]);
+
+  // The same for the in-play prices, which move every minute while the match runs.
+  useEffect(() => {
+    const current = match.liveOdds ?? [];
+    const changed = oddsMoves(previousLive.current, current);
+    previousLive.current = current;
+    if (!changed.size) return;
+    setLiveMoves(changed);
+    const timer = window.setTimeout(() => setLiveMoves(new Map()), MOVE_FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [match.liveOdds]);
 
   useEffect(() => { if (selected) form.current?.focus(); }, [selected]);
   useEffect(() => { if (locked && selected) onSelect(null); }, [locked, onSelect, selected]);
@@ -178,6 +194,29 @@ export function ValorantMatchCard({ match, selected, amount, ember, busy, myBets
     </ul>}
 
     {phase === 'live' && <p className="vlr-note">Trận đang diễn ra. Cược đã đóng.</p>}
+    {phase === 'live' && liveWinner.length > 0 && <section className="vlr-inplay" aria-label="Hệ số trong trận, chỉ tham khảo">
+      <header>
+        <h3>Hệ số trong trận</h3>
+        <span>Tham khảo, không cược{match.liveOddsAt ? ` · ${formatKickoff(match.liveOddsAt)}` : ''}</span>
+      </header>
+      <div className="vlr-inplay__row">
+        {(['home', 'away'] as const).map(side => {
+          const odd = liveWinner.find(item => item.key === side);
+          const pre = match.odds.find(item => item.key === side);
+          return <div className="vlr-inplay__pick" key={side}>
+            <span className="vlr-odd__label">{side === 'home' ? match.homeTeam : match.awayTeam}</span>
+            {odd ? <Price odd={odd} move={liveMoves.get(side)} /> : <strong className="vlr-odd__price">—</strong>}
+            {pre && <small>trước trận ×{formatOdds(pre.multiplier)}</small>}
+          </div>;
+        })}
+      </div>
+      {liveExtras.map(group => group.rows.map(row => <div className="vlr-inplay__row vlr-inplay__row--minor" key={row.id} role="group" aria-label={group.title}>
+        {row.odds.map(odd => <div className="vlr-inplay__pick" key={odd.key}>
+          <span className="vlr-odd__label">{pickTitle(odd, match)}</span>
+          <Price odd={odd} move={liveMoves.get(odd.key)} />
+        </div>)}
+      </div>))}
+    </section>}
     {phase === 'upcoming' && locked && <p className="vlr-note">Cược đóng trước giờ đấu 5 phút.</p>}
     {!locked && !groups.length && <p className="vlr-note">Chưa có cửa cược.</p>}
 

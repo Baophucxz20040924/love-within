@@ -46,6 +46,9 @@ export interface SportsMatchDoc extends Document {
   esport?: SportsEsportInfo | null;
   kickoff: Date;
   odds: SportsOdd[];
+  /** Valorant only: the latest in-play prices from Polymarket, shown for reference while the match runs. Never bet on. */
+  liveOdds: SportsOdd[];
+  liveOddsAt: Date | null;
   status: SportsMatchStatus;
   voided: boolean;
   scoreHome: number | null;
@@ -88,6 +91,8 @@ const schema = new Schema<SportsMatchDoc>({
   esport: { type: esportSchema, default: null },
   kickoff: { type: Date, required: true, index: true },
   odds: { type: [oddSchema], default: [] },
+  liveOdds: { type: [oddSchema], default: [] },
+  liveOddsAt: { type: Date, default: null },
   status: { type: String, enum: ['open', 'closed'], default: 'open', index: true },
   voided: { type: Boolean, default: false },
   scoreHome: { type: Number, default: null, min: 0 },

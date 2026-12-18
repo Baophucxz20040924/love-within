@@ -11,11 +11,20 @@ import { resolveMarketWinnerKeys } from './espn.js';
 type Settle = (match: SportsMatchDoc) => Promise<void>;
 
 const MINUTE = 60_000;
-/** Polymarket prices move all day, so a price older than this is neither listed nor accepted. */
+const HOUR = 60 * MINUTE;
+/**
+ * How old a stored price may be and still be listed or accepted. Near the start (inside NEAR_WINDOW) the feed is read
+ * every five minutes and prices move, so 15 minutes; further out it is read every `idleMinutes` and prices barely
+ * move, so the idle interval plus a grace period.
+ */
 export const VALORANT_ODDS_TTL = 15 * MINUTE;
+export const valorantFarOddsTtl = () => env.sports.valorantIdleMinutes * MINUTE + 10 * MINUTE;
 /** Betting stops this long before the start; Polymarket clears its books around the start. */
 export const VALORANT_LOCK_LEAD = 5 * MINUTE;
-const IDLE_INTERVAL = 5 * MINUTE;
+/** A match starting within this window moves the feed to the five-minute cadence. */
+export const NEAR_WINDOW = 2 * HOUR;
+const NEAR_INTERVAL = 5 * MINUTE;
+/** While a match is in play: live score and in-play prices once a minute. */
 const ACTIVE_INTERVAL = MINUTE;
 /** Polymarket settles a match that is not played within two weeks at the last fair price; tickets are refunded then. */
 const ABANDON_AFTER = 14 * 24 * 60 * MINUTE;
@@ -24,22 +33,30 @@ const FOLLOW_UP_LIMIT = 20;
 export const VALORANT_CHECKPOINT_ID = 'valorant:feed';
 const CHECKPOINT = VALORANT_CHECKPOINT_ID;
 
+/** Rows whose stored price is still fresh for how far away they are: a near match needs a recent read, a far one does not. */
+function freshUpcoming(now: Date) {
+  const near = new Date(now.getTime() + NEAR_WINDOW);
+  return [
+    { kickoff: { $gt: new Date(now.getTime() + VALORANT_LOCK_LEAD), $lte: near }, syncedAt: { $gte: new Date(now.getTime() - VALORANT_ODDS_TTL) } },
+    { kickoff: { $gt: near }, syncedAt: { $gte: new Date(now.getTime() - valorantFarOddsTtl()) } },
+  ];
+}
+
 export function valorantUpcomingFilter(now: Date) {
   return {
-    league: 'valorant' as const, status: 'open', betLocked: false, isLive: false,
-    kickoff: { $gt: new Date(now.getTime() + VALORANT_LOCK_LEAD) },
-    syncedAt: { $gte: new Date(now.getTime() - VALORANT_ODDS_TTL) }, 'odds.0': { $exists: true },
+    league: 'valorant' as const, status: 'open', betLocked: false, isLive: false, 'odds.0': { $exists: true },
+    $or: freshUpcoming(now),
   };
 }
 
 /** Upcoming priced matches plus the ones in progress, so a player can see a series that has started. */
 export function valorantListingFilter(now: Date) {
-  const syncedAt = { $gte: new Date(now.getTime() - VALORANT_ODDS_TTL) };
   return {
-    league: 'valorant' as const, status: 'open', syncedAt,
+    league: 'valorant' as const, status: 'open',
     $or: [
-      { kickoff: { $gt: now }, betLocked: false, isLive: false, 'odds.0': { $exists: true } },
-      { kickoff: { $lte: now, $gte: new Date(now.getTime() - 24 * 60 * MINUTE) } },
+      ...freshUpcoming(now).map(rule => ({ ...rule, betLocked: false, isLive: false, 'odds.0': { $exists: true } })),
+      // In play or just finished: refreshed every minute, so a stale row here means the feed is down.
+      { kickoff: { $lte: now, $gte: new Date(now.getTime() - 24 * HOUR) }, syncedAt: { $gte: new Date(now.getTime() - VALORANT_ODDS_TTL) } },
     ],
   };
 }
@@ -77,6 +94,13 @@ export function flattenOdds(match: EsportIncomingMatch): SportsOdd[] {
   return [...byKey.values()];
 }
 
+/** New prices replace old ones by pick key; a pick missing from the new read keeps its last price. */
+export function mergeOdds(previous: readonly SportsOdd[], current: readonly SportsOdd[]): SportsOdd[] {
+  const byKey = new Map(previous.map(odd => [odd.key, { key: odd.key, multiplier: odd.multiplier }]));
+  for (const odd of current) byKey.set(odd.key, { key: odd.key, multiplier: odd.multiplier });
+  return [...byKey.values()];
+}
+
 export interface ValorantFeedInfo {
   /** Last time the Polymarket listing was read successfully, or null if never. */
   updatedAt: string | null;
@@ -88,7 +112,8 @@ export interface ValorantFeedInfo {
 export async function valorantFeedInfo(now: Date): Promise<ValorantFeedInfo> {
   const checkpoint = await SportsFeedCheckpoint.findById(CHECKPOINT).select('lastSuccessAt').lean().exec();
   const last = checkpoint?.lastSuccessAt ?? null;
-  return { updatedAt: last?.toISOString() ?? null, stale: !last || now.getTime() - last.getTime() > VALORANT_ODDS_TTL };
+  // The slowest healthy cadence is the idle one, so only a gap beyond its TTL means the feed is down.
+  return { updatedAt: last?.toISOString() ?? null, stale: !last || now.getTime() - last.getTime() > valorantFarOddsTtl() };
 }
 
 /** Store one parsed match. A confirmed final score closes it and settles tickets; a closed result never changes again. */
@@ -109,12 +134,14 @@ export async function refreshEsportMatch(match: EsportIncomingMatch, now: Date, 
       homeTag: match.homeTag, awayTag: match.awayTag, homeLogo: match.homeLogo, awayLogo: match.awayLogo,
       holdReason: hold,
     },
-    // Live prices are never stored: betting is closed once the match starts, and the pre-match
-    // prices stay on the row so the winning keys can still be worked out.
+    // The pre-match prices stay on `odds` once the match starts, so the winning keys and the tickets' history keep
+    // their reference. In-play prices go to `liveOdds` (shown, never bet on), merged below so a pick whose book is
+    // momentarily too wide keeps its last price.
     ...(state === 'pre' ? { odds } : {}),
   };
   const existing = await SportsMatch.findOneAndUpdate(identity, { $setOnInsert: { ...fields, sport: 'valorant' } }, { upsert: true, new: true }).exec();
   if (existing.status === 'closed') return;
+  const livePart = state === 'in' && odds.length ? { liveOdds: mergeOdds(existing.liveOdds ?? [], odds), liveOddsAt: now } : {};
   if (hold === 'settlement_mismatch' && existing.esport?.holdReason !== hold) {
     logger.warn('Polymarket Valorant result disagrees with the map score; tickets held', {
       event: match.providerEventId, teams: `${match.homeTeam} vs ${match.awayTeam}`, score: `${match.mapScoreHome}-${match.mapScoreAway}`,
@@ -123,11 +150,13 @@ export async function refreshEsportMatch(match: EsportIncomingMatch, now: Date, 
   }
 
   const closing = match.state === 'ended' && hold === '';
-  const winners = closing ? resolveMarketWinnerKeys(match.mapScoreHome!, match.mapScoreAway!, odds.length ? odds : existing.odds) : [];
+  // Winning keys are the picks players could have taken: the pre-match odds stored on the row. The feed's current
+  // markets shrink as Polymarket resolves them, so they are only a fallback for a row that never stored any.
+  const winners = closing ? resolveMarketWinnerKeys(match.mapScoreHome!, match.mapScoreAway!, existing.odds.length ? existing.odds : odds) : [];
   const updated = await SportsMatch.findOneAndUpdate({
     _id: existing._id, status: 'open', ...(closing ? {} : { $or: [{ syncedAt: null }, { syncedAt: { $lte: now } }] }),
   }, {
-    $set: { ...fields, ...(closing && { status: 'closed', voided: false, betLocked: true, isLive: false, winnerKeys: winners, winnerKey: winners[0] ?? '', settledAt: now }) },
+    $set: { ...fields, ...livePart, ...(closing && { status: 'closed', voided: false, betLocked: true, isLive: false, winnerKeys: winners, winnerKey: winners[0] ?? '', settledAt: now }) },
   }, { new: true }).exec();
   if (updated && closing) await settle(updated);
 }
@@ -161,11 +190,15 @@ async function voidAbandoned(now: Date, settle: Settle): Promise<void> {
 /**
  * One pass over the Polymarket Valorant feed: a single request lists every open match, then matches that
  * have started but dropped out of that list (Polymarket removes a match once it settles) are read one by one.
+ * Cadence: once a minute while a match is in play, every five minutes when one starts within two hours,
+ * otherwise every `SPORTS_VALORANT_IDLE_MINUTES`.
  */
 export async function refreshValorant(now: Date, settle: Settle): Promise<number> {
   if (!env.sports.valorantEnabled) return 0;
   const inPlay = await SportsMatch.exists({ league: 'valorant', status: 'open', kickoff: { $lte: now } }).exec();
-  if (!await claimRun(now, inPlay ? ACTIVE_INTERVAL : IDLE_INTERVAL)) return 0;
+  const near = inPlay ? null : await SportsMatch.exists({ league: 'valorant', status: 'open', kickoff: { $gt: now, $lte: new Date(now.getTime() + NEAR_WINDOW) } }).exec();
+  const interval = inPlay ? ACTIVE_INTERVAL : near ? NEAR_INTERVAL : env.sports.valorantIdleMinutes * MINUTE;
+  if (!await claimRun(now, interval)) return 0;
 
   const config = gammaConfig();
   const rules = quality();

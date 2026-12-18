@@ -24,6 +24,9 @@ export interface SportsMatchView {
   stadium: string;
   kickoff: string;
   odds: { key: string; multiplier: number }[];
+  /** Valorant only: in-play prices for reference while the match runs; empty otherwise. Not bettable. */
+  liveOdds: { key: string; multiplier: number }[];
+  liveOddsAt: string | null;
   scoreHome: number | null;
   scoreAway: number | null;
   isLive: boolean;
@@ -53,6 +56,8 @@ function matchView(match: SportsMatchDoc | null): SportsMatchView | null {
   return {
     id: String(match._id), espnEventId: match.espnEventId, league: match.league, homeTeam: match.homeTeam, awayTeam: match.awayTeam,
     stadium: match.stadium, kickoff: match.kickoff.toISOString(), odds: match.odds.map(odd => ({ key: odd.key, multiplier: odd.multiplier })), scoreHome: match.scoreHome, scoreAway: match.scoreAway,
+    liveOdds: match.isLive && match.status === 'open' ? (match.liveOdds ?? []).map(odd => ({ key: odd.key, multiplier: odd.multiplier })) : [],
+    liveOddsAt: match.isLive && match.status === 'open' ? match.liveOddsAt?.toISOString() ?? null : null,
     isLive: match.isLive, betLocked: match.betLocked, status: match.status, voided: match.voided, winnerKeys: [...match.winnerKeys],
     esport: match.esport ? { tournament: match.esport.tournament, series: match.esport.series, stage: match.esport.stage, bestOf: match.esport.bestOf, homeTag: match.esport.homeTag, awayTag: match.esport.awayTag, homeLogo: match.esport.homeLogo, awayLogo: match.esport.awayLogo, holdReason: match.esport.holdReason ?? '' } : null,
   };

@@ -28,7 +28,7 @@ const match = (n, home, away, offset, extra) => ({
 const matches = [
   match(1, 'FUT Esports', 'Aurora Gaming', 2 * HOUR + 10 * 60_000, { esport: info('Americas Kickoff: Last Chance Qualifier', 'Playoffs', 'FUT Esports', 'Aurora Gaming') }),
   match(2, 'Sharper Esport', 'MeatZn', 5 * HOUR, { odds: full.slice(0, 2), esport: info('Pacific Kickoff - Last Chance Qualifier', 'Playoffs', 'Sharper Esport', 'MeatZn') }),
-  match(3, 'Eintracht Frankfurt', 'Mandatory', -25 * 60_000, { odds: full.slice(0, 2), isLive: true, betLocked: true, scoreHome: 1, scoreAway: 0, esport: info('Americas Kickoff: Last Chance Qualifier', 'Group Stage', 'Eintracht Frankfurt', 'Mandatory') }),
+  match(3, 'Eintracht Frankfurt', 'Mandatory', -25 * 60_000, { odds: full.slice(0, 2), isLive: true, betLocked: true, scoreHome: 1, scoreAway: 0, liveOdds: [{ key: 'home', multiplier: 1.18 }, { key: 'away', multiplier: 5.05 }, { key: 'big(2.5)', multiplier: 1.6 }, { key: 'small(2.5)', multiplier: 2.3 }], liveOddsAt: iso(-30_000), esport: info('Americas Kickoff: Last Chance Qualifier', 'Group Stage', 'Eintracht Frankfurt', 'Mandatory') }),
   match(4, 'YFP Gaming', 'Leones', 26 * HOUR, { esport: info('Americas Kickoff: Last Chance Qualifier', 'Playoffs', 'YFP Gaming', 'Leones', { bestOf: 5 }) }),
   match(5, 'Team Liquid', 'CGN Esports', 4 * HOUR, { esport: { ...info('Phase 3', 'Playoffs', 'Team Liquid', 'CGN Esports'), tournament: 'Project Blender' } }),
   match(6, 'Gen.G', 'Rex Regum Qeon', 30 * HOUR, { esport: { ...info('Qualifier', 'Final', 'Gen.G', 'Rex Regum Qeon'), tournament: 'Esports World Cup' } }),
@@ -195,6 +195,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   const live = page.locator('.vlr-card[data-phase="live"]');
   expect((await live.locator('.vlr-score').innerText()).replace(/\s/g, '') === '1:0', 'live map score');
   expect(await live.locator('.vlr-team .vlr-pips').count() === 2, 'map pips sit under each team');
+  // In-play prices are shown for reference next to the pre-match ones, never as buttons.
+  const inplay = live.getByRole('region', { name: 'Hệ số trong trận, chỉ tham khảo' });
+  expect(await inplay.count() === 1, 'in-play block on the live card');
+  expect(await inplay.locator('.vlr-odd__price').allInnerTexts().then(texts => texts.map(t => t.replace(/\s/g, '')).join(',')) === '×1,18,×5,05,×1,60,×2,30', 'in-play prices');
+  expect(await inplay.getByText('trước trận ×1,42').count() === 1, 'pre-match price kept for comparison');
+  expect(await inplay.locator('button').count() === 0, 'in-play prices are not bettable');
+  expect(await page.locator('.vlr-card[data-phase="upcoming"] .vlr-inplay').count() === 0, 'no in-play block before the start');
   expect(await page.locator('.vlr-team__badge img').count() >= 3, 'logos render');
   expect(await page.locator('.vlr-team__badge b').count() >= 1, 'tag fallback when there is no logo');
   expect(await page.getByText('Hệ số cập nhật lúc').count() === 1, 'refresh time shown');

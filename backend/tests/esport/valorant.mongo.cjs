@@ -26,7 +26,7 @@ const env = {
     eplEnabled: false, laligaEnabled: false, espnBaseUrl: '', syncDaysAhead: 7, espnTimeoutMs: 1000,
     laligaEspnBaseUrl: '', laligaSyncDaysAhead: 7, laligaEspnTimeoutMs: 1000,
     valorantEnabled: true, valorantGammaUrl: 'https://gamma.test', valorantSeriesId: 10369, valorantTimeoutMs: 1000,
-    valorantMargin: 0.04, valorantLeagues: ['VCT', 'Project Blender'],
+    valorantMargin: 0.04, valorantLeagues: ['VCT', 'Project Blender'], valorantIdleMinutes: 30,
   },
 };
 stub('config/env.js', { env, isProd: false });
@@ -131,6 +131,33 @@ async function main() {
     assert.equal(feed.requests.length, 1, 'the checkpoint holds the second pass back');
   });
 
+  await step('cadence: five minutes when a match starts within two hours, the idle interval otherwise, one minute in play', async () => {
+    const MIN = 60_000;
+    const backdate = minutes => SportsFeedCheckpoint.updateOne({ _id: 'valorant:feed' }, { $set: { lastAttemptAt: new Date(Date.now() - minutes * MIN) } });
+    // Frankfurt starts in two hours: near, so a six-minute-old attempt is due again.
+    await backdate(6); feed.requests.length = 0;
+    await service.syncAndSettle(new Date());
+    assert.equal(feed.requests.length, 1, 'near a start the feed is read every five minutes');
+    // Nothing within two hours: the idle interval (30 minutes) applies.
+    publish(eventAt('1565744', 5 * HOUR, { id: '9001' }), eventAt('1577045', 6 * HOUR, { id: '9002' }));
+    await SportsFeedCheckpoint.deleteMany({});
+    await service.syncAndSettle(new Date()); // moves both rows out to five and six hours
+    await backdate(6); feed.requests.length = 0;
+    await service.syncAndSettle(new Date());
+    assert.equal(feed.requests.length, 0, 'far from any start, six minutes is too soon');
+    await backdate(31);
+    await service.syncAndSettle(new Date());
+    assert.equal(feed.requests.length, 1, 'after the idle interval the feed is read');
+    // A match in play: one minute.
+    await SportsMatch.updateOne({ league: 'valorant', espnEventId: '9002' }, { $set: { kickoff: new Date(Date.now() - 10 * MIN) } });
+    await backdate(2); feed.requests.length = 0;
+    await service.syncAndSettle(new Date());
+    assert.ok(feed.requests.length >= 1, 'in play the feed is read every minute');
+    // Back to the opening schedule for the rest of the run.
+    publish(frankfurt, sharper, spike);
+    await sync();
+  });
+
   await step('the Valorant room lists them and the football room does not', async () => {
     const valorant = await service.listMatches(user, new Date(), 'valorant');
     assert.deepEqual(valorant.matches.map(item => item.espnEventId).sort(), ['9001', '9002']);
@@ -178,24 +205,45 @@ async function main() {
     assert.equal((await player()).ember, 1000 - 190 - 20 - 10);
   });
 
-  await step('prices older than fifteen minutes are neither listed nor accepted', async () => {
-    const soon = await row('9002');
-    await SportsMatch.updateOne({ _id: soon._id }, { $set: { syncedAt: new Date(Date.now() - 16 * 60_000) } });
+  await step('price freshness: 15 minutes within two hours of the start, the idle interval plus ten minutes further out', async () => {
+    const soon = await row('9002'); // starts in three hours: far
+    const age = minutes => SportsMatch.updateOne({ _id: soon._id }, { $set: { syncedAt: new Date(Date.now() - minutes * 60_000) } });
+    await age(41);
     await assert.rejects(bet(soon, 'home', 10, oddOf(soon, 'home')), code('SPORTS_BET_LOCKED'));
     assert.deepEqual((await service.listMatches(user, new Date(), 'valorant')).matches.map(item => item.espnEventId), ['9001']);
-    await SportsMatch.updateOne({ _id: soon._id }, { $set: { syncedAt: new Date() } });
+    await age(16);
+    assert.ok(await bet(soon, 'home', 10, oddOf(soon, 'home')), 'a far match accepts a 16-minute-old price');
+    assert.equal((await player()).ember, 1000 - 190 - 20 - 10 - 10);
+    // The same 16-minute-old price is too old once the start is within two hours.
+    await SportsMatch.updateOne({ _id: soon._id }, { $set: { kickoff: new Date(Date.now() + 90 * 60_000) } });
+    await assert.rejects(bet(soon, 'home', 10, oddOf(soon, 'home')), code('SPORTS_BET_LOCKED'));
+    assert.deepEqual((await service.listMatches(user, new Date(), 'valorant')).matches.map(item => item.espnEventId), ['9001']);
+    await SportsMatch.updateOne({ _id: soon._id }, { $set: { syncedAt: new Date(), kickoff: new Date(Date.now() + 3 * HOUR) } });
   });
 
-  await step('when the match goes live the row locks, keeps its pre-match prices and shows the map score', async () => {
+  await step('when the match goes live the row locks, keeps its pre-match prices, shows the map score and the in-play prices apart', async () => {
     Object.assign(frankfurt, { startTime: new Date(Date.now() - 10 * 60_000).toISOString(), live: true, score: '000-000|1-0|Bo3', period: '1/3' });
-    for (const market of frankfurt.markets) market.bestAsk = '0.99'; // live prices must never overwrite the stored odds
+    const winner = frankfurt.markets.find(item => item.sportsMarketType === 'moneyline');
+    Object.assign(winner, { bestBid: '0.80', bestAsk: '0.82' }); // Frankfurt up a map: the in-play price moves
     await sync();
     const live = await row('9001');
     assert.equal(live.isLive, true);
     assert.equal(live.betLocked, true);
     assert.deepEqual([live.scoreHome, live.scoreAway], [1, 0]);
-    assert.equal(oddOf(live, 'home'), oddOf(m1, 'home'));
+    assert.equal(oddOf(live, 'home'), oddOf(m1, 'home'), 'pre-match prices stay on the row');
+    assert.ok(live.liveOdds.some(item => item.key === 'home'), `in-play prices stored: ${JSON.stringify(live.liveOdds)} (feedState ${live.feedState}, winner book ${winner.bestBid}/${winner.bestAsk} accepting ${winner.acceptingOrders} closed ${winner.closed})`);
+    const liveHome = live.liveOdds.find(item => item.key === 'home').multiplier;
+    assert.ok(liveHome < oddOf(m1, 'home'), `in-play price ${liveHome} is shorter than the pre-match ${oddOf(m1, 'home')}`);
+    assert.ok(live.liveOddsAt && Date.now() - live.liveOddsAt.getTime() < 10_000);
+    const view = (await service.listMatches(user, new Date(), 'valorant')).matches.find(item => item.espnEventId === '9001');
+    assert.equal(view.liveOdds.length, live.liveOdds.length, 'the room sees the in-play prices');
+    assert.equal(view.odds.find(item => item.key === 'home').multiplier, oddOf(m1, 'home'));
     await assert.rejects(bet(live, 'home', 10, oddOf(live, 'home')), code('SPORTS_BET_LOCKED'));
+    await assert.rejects(bet(live, 'home', 10, liveHome), code('SPORTS_BET_LOCKED'), 'in-play prices are not bettable');
+    // A momentarily empty in-play book keeps the last in-play price.
+    winner.bestBid = '0.10'; winner.bestAsk = '0.90';
+    await sync();
+    assert.equal((await row('9001')).liveOdds.find(item => item.key === 'home').multiplier, liveHome);
   });
 
   await step('an ended match with no usable score is not settled: 0-0, and an unfinished series', async () => {
@@ -261,7 +309,7 @@ async function main() {
     assert.equal(byPick['big(2.5)'].payout, payout(50, ticketBig.multiplier));
     assert.equal(byPick['hcp_away(-1.5)'].status, 'lost', 'Mandatory lost, so its -1.5 handicap loses');
     assert.equal(byPick.away.status, 'lost');
-    const expected = 1000 - 190 - 20 - 10 + byPick.home.payout + byPick['big(2.5)'].payout;
+    const expected = 1000 - 190 - 20 - 10 - 10 + byPick.home.payout + byPick['big(2.5)'].payout;
     assert.equal((await player()).ember, expected);
     assert.equal((await player()).sportsTickets?.filter(item => item.matchId === String(m1._id)).length ?? 0, 0, 'tickets are cleared');
   });
@@ -282,9 +330,10 @@ async function main() {
     const voided = await row('9002');
     assert.equal(voided.status, 'closed');
     assert.equal(voided.voided, true);
-    const refunded = await SportsBet.findOne({ matchId: m2._id });
-    assert.equal(refunded.status, 'cancelled');
-    assert.equal((await player()).ember, before + 10);
+    const refunded = await SportsBet.find({ matchId: m2._id });
+    assert.equal(refunded.length, 2);
+    assert.ok(refunded.every(item => item.status === 'cancelled'));
+    assert.equal((await player()).ember, before + 20, 'both 10-Ember tickets come back');
   });
 
   await step('the kill switch stops betting and the feed', async () => {
@@ -316,6 +365,8 @@ async function main() {
     assert.ok(fresh.feed.updatedAt);
     assert.equal((await service.view(user, new Date(), 'all')).feed, undefined, 'football has no Valorant feed');
     await SportsFeedCheckpoint.updateOne({ _id: 'valorant:feed' }, { $set: { lastSuccessAt: new Date(Date.now() - 16 * 60_000), lastAttemptAt: new Date() } });
+    assert.equal((await service.view(user, new Date(), 'valorant')).feed.stale, false, 'sixteen minutes is within the idle cadence');
+    await SportsFeedCheckpoint.updateOne({ _id: 'valorant:feed' }, { $set: { lastSuccessAt: new Date(Date.now() - 41 * 60_000) } });
     assert.equal((await service.view(user, new Date(), 'valorant')).feed.stale, true);
   });
 
