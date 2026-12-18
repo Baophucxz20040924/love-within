@@ -1,3 +1,7 @@
+// Browser QA for the football room (/friends/sports/football) against a mocked API: pre-match, live, reload and
+// final states at 390 px and 1280 px. Needs the Vite dev server on 127.0.0.1:5173.
+//
+//   npm run test:sports:browser
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
