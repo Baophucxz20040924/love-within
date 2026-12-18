@@ -98,6 +98,23 @@ test('markets with a wide spread are reported, not priced', () => {
   assert.deepEqual(plain(match.excluded.map(item => [item.type, item.reason])).sort(), [['map_handicap', 'wide_spread'], ['map_rounds', 'wide_spread'], ['map_rounds', 'wide_spread'], ['map_rounds', 'wide_spread'], ['map_winner', 'wide_spread'], ['total_maps', 'wide_spread']]);
 });
 
+test('a book between 0.10 and the wide limit is offered at its edges, never better than Polymarket itself', () => {
+  const loose = { ...DEFAULT_QUALITY, wideSpread: 0.2 };
+  // Sharper vs MeatZn totals 0.30/0.45: the midpoint (0.375) would give 2.56 / 1.53 with the margin; the edges give
+  // Tài at 1 / 0.45 = 2.22 and Xỉu at 1 / 0.70 = 1.42, and the lower of the two is offered.
+  const total = market(buildEsportMatch(event('1577045'), NOW, loose), 'total_maps');
+  assert.deepEqual(plain(total.odds.map(odd => [odd.key, odd.multiplier])), [['big(2.5)', 2.22], ['small(2.5)', 1.42]]);
+  for (const odd of total.odds) {
+    const polymarketCost = odd.key.startsWith('big') ? 0.45 : 0.70;
+    assert.ok(odd.multiplier <= 1 / polymarketCost + 1e-9, `${odd.key} pays no more than buying it on Polymarket`);
+  }
+  // Wider than the limit stays out (handicap 0.30/0.72), and without the option nothing changes.
+  assert.equal(market(buildEsportMatch(event('1577045'), NOW, loose), 'map_handicap'), undefined);
+  assert.equal(market(parse('1577045'), 'total_maps'), undefined);
+  // A tight book keeps the midpoint price.
+  assert.equal(byKey(market(buildEsportMatch(event('1565121'), NOW, loose), 'winner')).home.multiplier, 1.42);
+});
+
 test('total rounds of each map: priced from its own book, keyed by map and line, resolved like any other market', () => {
   const match = parse('1565744');
   const rounds = match.markets.filter(item => item.type === 'map_rounds');

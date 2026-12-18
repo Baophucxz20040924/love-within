@@ -70,6 +70,7 @@ function gammaConfig(): GammaConfig {
 function quality(): MarketQualityOptions {
   return {
     ...DEFAULT_QUALITY,
+    wideSpread: env.sports.valorantWideSpread,
     price: { ...DEFAULT_QUALITY.price, margin: env.sports.valorantMargin },
     model: { ...DEFAULT_QUALITY.price, margin: env.sports.valorantModelMargin },
   };

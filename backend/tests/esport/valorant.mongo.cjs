@@ -27,7 +27,7 @@ const env = {
     laligaEspnBaseUrl: '', laligaSyncDaysAhead: 7, laligaEspnTimeoutMs: 1000,
     valorantEnabled: true, valorantGammaUrl: 'https://gamma.test', valorantSeriesId: 10369, valorantTimeoutMs: 1000,
     valorantMargin: 0.04, valorantLeagues: ['VCT', 'Project Blender'], valorantIdleMinutes: 30,
-    valorantModelMargin: 0.06, valorantLiveBetting: true, valorantVlrUrl: 'https://vlr.test',
+    valorantModelMargin: 0.06, valorantLiveBetting: true, valorantVlrUrl: 'https://vlr.test', valorantWideSpread: 0.2,
   },
 };
 stub('config/env.js', { env, isProd: false });

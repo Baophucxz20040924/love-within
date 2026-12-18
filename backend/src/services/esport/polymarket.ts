@@ -80,6 +80,12 @@ export interface EsportIncomingMatch {
 export interface MarketQualityOptions {
   /** Widest accepted ask minus bid on the first outcome. Polymarket itself shows the midpoint up to 0.10. */
   maxSpread: number;
+  /**
+   * Books wider than `maxSpread` but at most this wide are still offered, each side priced from its own edge of the
+   * book (the first outcome from the ask, the second from 1 − bid) so no price beats what Polymarket itself charges.
+   * 0 turns it off.
+   */
+  wideSpread?: number;
   price: PriceOptions;
   /**
    * Pricing for total maps and map handicap derived from the series winner before the start, when Polymarket has no
@@ -180,14 +186,24 @@ function buildMarket(
   const spread = bookSpread(raw);
   if (spread === null) return { excluded: 'no_book' };
   // The epsilon keeps a 0.74/0.84 book (0.0999999…) and a 0.70/0.80 one on the same side of the line.
-  if (spread > quality.maxSpread + 1e-9) return { excluded: 'wide_spread' };
+  const wide = spread > quality.maxSpread + 1e-9;
+  if (wide && !(quality.wideSpread && spread <= quality.wideSpread + 1e-9)) return { excluded: 'wide_spread' };
 
   const read = marketPicks(raw, type, home, away);
   if ('excluded' in read) return read;
   const mid = firstOutcomeMid(raw);
   if (mid === null) return { excluded: 'no_book' };
   const probabilities = [mid, 1 - mid];
-  const multipliers = multipliersFromProbabilities(probabilities, quality.price);
+  let multipliers = multipliersFromProbabilities(probabilities, quality.price);
+  if (multipliers && wide) {
+    // A wide book says little about the true price: never pay more than buying that side on Polymarket would.
+    const bid = Number(raw.bestBid);
+    const ask = Number(raw.bestAsk);
+    if (!(bid > 0 && ask < 1)) return { excluded: 'no_book' };
+    const edges = [ask, 1 - bid].map(p => Math.floor(100 / p + 1e-9) / 100);
+    multipliers = multipliers.map((value, i) => Math.min(value, edges[i]!));
+    if (multipliers.some(value => value < quality.price.minMultiplier)) return { excluded: 'unpriced' };
+  }
   if (!multipliers) return { excluded: 'unpriced' };
   return {
     market: {

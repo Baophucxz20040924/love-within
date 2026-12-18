@@ -159,6 +159,8 @@ export const env = {
     valorantIdleMinutes: asInt(optional('SPORTS_VALORANT_IDLE_MINUTES', '30'), 'SPORTS_VALORANT_IDLE_MINUTES', 5, 120),
     /** Margin on total maps and map handicap priced from the series winner when Polymarket has no book for them. */
     valorantModelMargin: asFraction(optional('SPORTS_VALORANT_MODEL_MARGIN', '0.06'), 'SPORTS_VALORANT_MODEL_MARGIN', 0, 0.3),
+    /** Books up to this wide (ask − bid) are offered at their edge prices; tighter than 0.10 uses the midpoint. 0 turns it off. */
+    valorantWideSpread: asFraction(optional('SPORTS_VALORANT_WIDE_SPREAD', '0.2'), 'SPORTS_VALORANT_WIDE_SPREAD', 0, 0.5),
     /** Take tickets on in-play prices; each one is re-checked against Polymarket at placement. */
     valorantLiveBetting: asBool(optional('SPORTS_VALORANT_LIVE_BETTING', 'true'), 'SPORTS_VALORANT_LIVE_BETTING'),
     /** vlrggapi host for the round score of each map. Empty turns it off. */
@@ -166,7 +168,7 @@ export const env = {
     /** House margin taken from every Valorant market. 0.04 means 4%. */
     valorantMargin: asFraction(optional('SPORTS_VALORANT_MARGIN', '0.04'), 'SPORTS_VALORANT_MARGIN', 0, 0.3),
     /** Competitions shown to players, matched by name. Use * for every competition Polymarket lists. */
-    valorantLeagues: asNameList(optional('SPORTS_VALORANT_LEAGUES', 'VCT,VCL,Esports World Cup,China National Tournament,Asia Pacific Predator League'), 'SPORTS_VALORANT_LEAGUES'),
+    valorantLeagues: asNameList(optional('SPORTS_VALORANT_LEAGUES', 'VCT,VCL,Esports World Cup,China National Tournament,Asia Pacific Predator League,Project Blender'), 'SPORTS_VALORANT_LEAGUES'),
   },
 
   /** Ember Duel crash rounds. Ember remains an internal game currency and is never linked to the couple wallet. */
