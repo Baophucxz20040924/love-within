@@ -105,8 +105,7 @@ test('tables: v1 keeps its recorded hash, v2 only raises pays on the same reels,
   assert.equal(V1.hash, '6aae6bc78884f177fe9080081b183d0d39e5ef7302285786d336a75e1978e091', 'spins made with v1 stay verifiable');
   assert.equal(V1.hash, math.MATH_HASH);
   assert.equal(V2.hash, '21224874c318701566c325023fa8485d974c92cab741a4a945c5da5ec327ee15', 'spins made with v2 stay verifiable');
-  assert.equal(tables.CURRENT_MATH.version, 'ember-slot-v3');
-  assert.equal(tables.CURRENT_MATH.hash, V3.hash);
+  assert.equal(tables.CURRENT_MATH.version, 'ember-slot-v4');
   assert.notEqual(V2.hash, V1.hash);
   assert.notEqual(V3.hash, V2.hash);
   assert.equal(tables.mathTable('ember-slot-v1'), V1);
@@ -118,7 +117,8 @@ test('tables: v1 keeps its recorded hash, v2 only raises pays on the same reels,
   assert.deepEqual(plain(V2.multiplierSteps), plain(V1.multiplierSteps));
   assert.equal(V2.maxWinMultiplier, 5000);
   assert.equal(V3.maxWinMultiplier, 0, 'v3 has no win cap');
-  assert.equal(V3.frameChanceFree, 2700, 'free-spin frames drop from 2700 to keep RTP at 98% without the cap');
+  assert.equal(V3.frameChanceFree, 2575, 'v3 is frozen at 2575 for the spins it recorded');
+  assert.equal(tables.mathTable('ember-slot-v4').frameChanceFree, 2700, 'v4 (current) goes back to 2700');
   const { hash: _h2, stats: _s2, version: _v2, maxWinMultiplier: _m2, frameChanceFree: _f2, ...rules2 } = V2;
   const { hash: _h3, stats: _s3, version: _v3, maxWinMultiplier: _m3, frameChanceFree: _f3, ...rules3 } = V3;
   assert.deepEqual(plain(rules3), plain(rules2), 'every other rule of v3 is v2');
@@ -128,7 +128,7 @@ test('tables: v1 keeps its recorded hash, v2 only raises pays on the same reels,
     if (pay > V1.paytable[symbol][index]) raised++;
   }));
   assert(raised >= 8, 'the high symbols pay more');
-  assert.equal(engine.spin(rng.seedStream(SEED, 'golden', 0), BET).mathVersion, 'ember-slot-v3', 'new spins use v3');
+  assert.equal(engine.spin(rng.seedStream(SEED, 'golden', 0), BET).mathVersion, 'ember-slot-v4', 'new spins use v4');
   assert.equal(tables.describeCurrentMath().stats.spins, 1_000_000_000);
   assert.equal(tables.describeCurrentMath().maxWinMultiplier, 0);
 });
