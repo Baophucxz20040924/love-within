@@ -5,6 +5,7 @@ import { validate } from '../middleware/validate.js';
 import { apiNoStore, requireOpsKey } from '../middleware/security.js';
 import { opsKeyLimiter } from '../middleware/rateLimit.js';
 import { addEmber, resetPlayer } from '../services/opsCardGame.service.js';
+import { closeEsportMatch, esportFeedStatus } from '../services/opsEsport.service.js';
 import { slotService } from '../services/slot.service.js';
 import { ok } from '../utils/response.js';
 
@@ -34,4 +35,28 @@ opsRouter.post('/reset-player', validate({ body: resetPlayerSchema }), asyncHand
 /** GET /api/ops/slot/stats?days=14 — Ember Slot daily staked, paid and realised RTP per game and mode (plan/EMBER_SLOT.md §5.1, plan/EMBER_GATES.md §6.1). */
 opsRouter.get('/slot/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
   ok(res, await slotService.dailyStats(Number(req.query.days)));
+}));
+
+/**
+ * GET /api/ops/esport/feed — is the Polymarket Valorant feed alive, how many matches are open, and which ended
+ * matches are still waiting for a result the sync could not confirm (plan/FEAT_EMBER_ESPORT.md, T5).
+ */
+opsRouter.get('/esport/feed', asyncHandler(async (_req, res) => {
+  ok(res, await esportFeedStatus());
+}));
+
+const esportMatchId = z.object({ matchId: z.string().regex(/^[a-f\d]{24}$/i) });
+const voidSchema = z.object({ confirm: z.literal('void') });
+const settleSchema = z.object({ scoreHome: z.number().int().min(0).max(9), scoreAway: z.number().int().min(0).max(9), confirm: z.literal('settle') })
+  .refine(body => body.scoreHome !== body.scoreAway, { message: 'Tỉ số map không được hòa.' });
+
+/** POST /api/ops/esport/matches/:matchId/void — close a stuck Valorant match and refund every ticket. */
+opsRouter.post('/esport/matches/:matchId/void', validate({ params: esportMatchId, body: voidSchema }), asyncHandler(async (req, res) => {
+  ok(res, await closeEsportMatch(req.params.matchId as string, { voided: true }));
+}));
+
+/** POST /api/ops/esport/matches/:matchId/settle — close a stuck Valorant match with the map score the operator verified. */
+opsRouter.post('/esport/matches/:matchId/settle', validate({ params: esportMatchId, body: settleSchema }), asyncHandler(async (req, res) => {
+  const { scoreHome, scoreAway } = req.body as z.infer<typeof settleSchema>;
+  ok(res, await closeEsportMatch(req.params.matchId as string, { voided: false, scoreHome, scoreAway }));
 }));

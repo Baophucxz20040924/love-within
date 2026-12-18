@@ -34,6 +34,7 @@ const warnings = [];
 stub('utils/logger.js', { logger: { info() {}, error() {}, debug() {}, warn: (...args) => warnings.push(args) } });
 
 const { sportsBettingService: service } = require(path.join(root, 'services/sportsBetting.service.js'));
+const { esportFeedStatus, closeEsportMatch } = require(path.join(root, 'services/opsEsport.service.js'));
 const { SportsMatch } = require(path.join(root, 'models/SportsMatch.js'));
 const { SportsBet } = require(path.join(root, 'models/SportsBet.js'));
 const { SportsFeedCheckpoint } = require(path.join(root, 'models/SportsFeedCheckpoint.js'));
@@ -69,6 +70,13 @@ function eventAt(id, startsInMs, overrides = {}) {
 function publish(...events) {
   feed.open = events;
   feed.byId = new Map(events.map(event => [event.id, event]));
+}
+/** Resolve one market the way Polymarket does: closed, the paid outcome at 1 and the other at 0. */
+function resolve(event, sportsMarketType, paidOutcome) {
+  const market = event.markets.find(item => item.sportsMarketType === sportsMarketType);
+  const outcomes = JSON.parse(market.outcomes);
+  assert.ok(outcomes.includes(paidOutcome), `${paidOutcome} is not an outcome of ${market.question}`);
+  Object.assign(market, { closed: true, acceptingOrders: false, outcomePrices: JSON.stringify(outcomes.map(name => (name === paidOutcome ? '1' : '0'))) });
 }
 async function sync() {
   await SportsFeedCheckpoint.deleteMany({}); // skip the interval so each call talks to the fake feed
@@ -196,12 +204,42 @@ async function main() {
       await sync();
       const held = await row('9001');
       assert.equal(held.status, 'open', score);
+      assert.equal(held.esport.holdReason, 'score_incomplete', score);
       assert.equal(await SportsBet.countDocuments({ matchId: held._id, status: 'open' }), 4, score);
     }
   });
 
+  await step('a finished score alone does not settle: Polymarket must have resolved the winner market too', async () => {
+    Object.assign(frankfurt, { ended: true, score: '000-000|2-1|Bo3' });
+    await sync();
+    const held = await row('9001');
+    assert.equal(held.status, 'open');
+    assert.equal(held.esport.holdReason, 'awaiting_settlement');
+    assert.equal(await SportsBet.countDocuments({ matchId: held._id, status: 'open' }), 4);
+    const status = await esportFeedStatus(new Date());
+    const entry = status.held.find(item => item.providerEventId === '9001');
+    assert.ok(entry, 'ops sees the held match');
+    assert.equal(entry.holdReason, 'awaiting_settlement');
+    assert.deepEqual([entry.openTickets, entry.stakedEmber, entry.needsReview], [4, 210, false]);
+    assert.ok(status.checkpoint.lastSuccessAt, 'ops sees the feed heartbeat');
+  });
+
+  await step('a resolution that contradicts the map score holds the tickets and is logged once', async () => {
+    resolve(frankfurt, 'moneyline', 'Mandatory'); // the score says Frankfurt won 2-1
+    warnings.length = 0;
+    await sync();
+    const held = await row('9001');
+    assert.equal(held.status, 'open');
+    assert.equal(held.esport.holdReason, 'settlement_mismatch');
+    assert.equal(warnings.filter(item => /disagrees/.test(String(item[0]))).length, 1);
+    await sync();
+    assert.equal(warnings.filter(item => /disagrees/.test(String(item[0]))).length, 1, 'no repeat while nothing changes');
+  });
+
   await step('the result arrives after Polymarket drops the match from its open list', async () => {
-    Object.assign(frankfurt, { ended: true, score: '000-000|2-1|Bo3', closed: true });
+    resolve(frankfurt, 'moneyline', 'Eintracht Frankfurt');
+    resolve(frankfurt, 'totals', 'Over');
+    frankfurt.closed = true;
     publish(sharper); // gone from the list, only reachable by id
     feed.byId.set('9001', frankfurt);
     feed.requests.length = 0;
@@ -209,6 +247,7 @@ async function main() {
     assert.ok(feed.requests.includes('/events/9001'), feed.requests.join(' '));
     const done = await row('9001');
     assert.equal(done.status, 'closed');
+    assert.equal(done.esport.holdReason, '');
     assert.deepEqual([done.scoreHome, done.scoreAway], [2, 1]);
     assert.deepEqual([...done.winnerKeys].sort(), ['big(2.5)', 'hcp_home(1.5)', 'home'].sort());
   });
@@ -270,6 +309,50 @@ async function main() {
     assert.ok(warnings.some(item => /unavailable/.test(String(item[0]))));
     globalThis.fetch = realFetch;
     assert.ok(await row('9004'));
+  });
+
+  await step('an operator can refund a stuck match by hand', async () => {
+    const m4 = await row('9004');
+    const before = (await player()).ember;
+    const ticket = (await bet(m4, 'away', 30, oddOf(m4, 'away'))).bet;
+    // Ended two days ago with a 2-1 score Polymarket never resolved: the ops view flags it for review.
+    const stuck = eventAt('1565744', -49 * HOUR, { id: '9004', fields: { ended: true, score: '000-000|2-1|Bo3' } });
+    publish(stuck);
+    await sync();
+    const status = await esportFeedStatus(new Date());
+    const entry = status.held.find(item => item.providerEventId === '9004');
+    assert.deepEqual([entry.holdReason, entry.needsReview, entry.openTickets, entry.stakedEmber], ['awaiting_settlement', true, 1, 30]);
+    const result = await closeEsportMatch(String(m4._id), { voided: true });
+    assert.deepEqual(result.tickets, { won: 0, lost: 0, cancelled: 1, paidEmber: 30 });
+    assert.equal((await SportsBet.findById(ticket.id)).status, 'cancelled');
+    assert.equal((await player()).ember, before, 'stake back');
+    assert.equal((await row('9004')).voided, true);
+    await assert.rejects(closeEsportMatch(String(m4._id), { voided: true }), /đã đóng/);
+    assert.equal((await esportFeedStatus(new Date())).held.some(item => item.providerEventId === '9004'), false);
+  });
+
+  await step('an operator can settle a stuck match with a verified score', async () => {
+    publish(eventAt('1565744', 6 * HOUR, { id: '9005' }));
+    await sync();
+    const m5 = await row('9005');
+    const before = (await player()).ember;
+    const winner = (await bet(m5, 'home', 50, oddOf(m5, 'home'))).bet;
+    const loser = (await bet(m5, 'small(2.5)', 20, oddOf(m5, 'small(2.5)'))).bet;
+    publish(eventAt('1565744', -3 * HOUR, { id: '9005', fields: { ended: true, score: '000-000|2-1|Bo3' } }));
+    await sync();
+    assert.equal((await row('9005')).esport.holdReason, 'awaiting_settlement');
+    const result = await closeEsportMatch(String(m5._id), { voided: false, scoreHome: 2, scoreAway: 1 });
+    assert.deepEqual([...result.winnerKeys].sort(), ['big(2.5)', 'hcp_home(1.5)', 'home'].sort());
+    const payout = Math.floor((50 * Math.round(winner.multiplier * 100) + 50) / 100);
+    assert.deepEqual(result.tickets, { won: 1, lost: 1, cancelled: 0, paidEmber: payout });
+    assert.equal((await SportsBet.findById(loser.id)).status, 'lost');
+    assert.equal((await player()).ember, before - 70 + payout);
+    const done = await row('9005');
+    assert.deepEqual([done.status, done.voided, done.scoreHome, done.scoreAway, done.esport.holdReason], ['closed', false, 2, 1, '']);
+    // The feed can no longer change a hand-closed result.
+    publish(eventAt('1565744', -3 * HOUR, { id: '9005', fields: { ended: true, score: '000-000|0-2|Bo3' } }));
+    await sync();
+    assert.deepEqual([(await row('9005')).scoreHome, (await row('9005')).scoreAway], [2, 1]);
   });
 
   console.log(`PASS ${results.length} Valorant betting scenarios on MongoDB`);
