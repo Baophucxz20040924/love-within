@@ -8,6 +8,7 @@ import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { resolveMarketWinnerKeys } from './sportsBetting/espn.js';
 import { listingMarketFilter, openMarketFilter, syncIfStale, syncAllLeagues } from './sportsBetting/sync.js';
+import { valorantFeedInfo } from './sportsBetting/valorantSync.js';
 
 export interface SportsOperation {
   operationId: string;
@@ -257,7 +258,11 @@ export const sportsBettingService = {
     const byId = new Map(matches.map(match => [String(match._id), match]));
     // A ticket whose match row was cleaned up counts as football, the only room that existed before Valorant.
     const scopedBets = league === 'all' ? bets.filter(bet => isFootball(byId.get(String(bet.matchId))?.league)) : bets.filter(bet => byId.get(String(bet.matchId))?.league === league);
-    return { matches: await listMarket(now, league), bets: scopedBets.map(bet => betView(bet, byId.get(String(bet.matchId)) ?? null)), ember: player.ember, revision: player.revision };
+    return {
+      matches: await listMarket(now, league), bets: scopedBets.map(bet => betView(bet, byId.get(String(bet.matchId)) ?? null)), ember: player.ember, revision: player.revision,
+      // The Valorant room shows "updating" instead of "no matches" while its feed is down.
+      ...(league === 'valorant' ? { feed: await valorantFeedInfo(now) } : {}),
+    };
   },
 
   async placeBet(userId: Types.ObjectId, op: SportsOperation, matchId: string, pickKey: string, amount: number, expectedMultiplier: number) {

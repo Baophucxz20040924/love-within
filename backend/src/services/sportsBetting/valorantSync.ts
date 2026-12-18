@@ -77,6 +77,20 @@ export function flattenOdds(match: EsportIncomingMatch): SportsOdd[] {
   return [...byKey.values()];
 }
 
+export interface ValorantFeedInfo {
+  /** Last time the Polymarket listing was read successfully, or null if never. */
+  updatedAt: string | null;
+  /** True when no read succeeded within the odds TTL: stored prices are too old to list, so the room looks empty. */
+  stale: boolean;
+}
+
+/** Feed heartbeat for the room, so the client can tell "nothing scheduled" from "the feed is down". */
+export async function valorantFeedInfo(now: Date): Promise<ValorantFeedInfo> {
+  const checkpoint = await SportsFeedCheckpoint.findById(CHECKPOINT).select('lastSuccessAt').lean().exec();
+  const last = checkpoint?.lastSuccessAt ?? null;
+  return { updatedAt: last?.toISOString() ?? null, stale: !last || now.getTime() - last.getTime() > VALORANT_ODDS_TTL };
+}
+
 /** Store one parsed match. A confirmed final score closes it and settles tickets; a closed result never changes again. */
 export async function refreshEsportMatch(match: EsportIncomingMatch, now: Date, settle: Settle): Promise<void> {
   const state = match.state === 'pre' ? 'pre' : match.state === 'ended' ? 'post' : 'in';

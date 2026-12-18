@@ -309,6 +309,14 @@ async function main() {
     assert.ok(warnings.some(item => /unavailable/.test(String(item[0]))));
     globalThis.fetch = realFetch;
     assert.ok(await row('9004'));
+    // The room learns whether the feed is alive: fresh after a good read, stale once the last success is older than the odds TTL.
+    await sync();
+    const fresh = await service.view(user, new Date(), 'valorant');
+    assert.equal(fresh.feed.stale, false);
+    assert.ok(fresh.feed.updatedAt);
+    assert.equal((await service.view(user, new Date(), 'all')).feed, undefined, 'football has no Valorant feed');
+    await SportsFeedCheckpoint.updateOne({ _id: 'valorant:feed' }, { $set: { lastSuccessAt: new Date(Date.now() - 16 * 60_000), lastAttemptAt: new Date() } });
+    assert.equal((await service.view(user, new Date(), 'valorant')).feed.stale, true);
   });
 
   await step('an operator can refund a stuck match by hand', async () => {

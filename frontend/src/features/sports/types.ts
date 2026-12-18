@@ -58,6 +58,8 @@ export interface SportsState {
   bets: SportsBet[];
   ember: number;
   revision: number;
+  /** Valorant room only: heartbeat of the Polymarket feed, so an empty room can say "updating" instead of "nothing". */
+  feed?: { updatedAt: string | null; stale: boolean };
 }
 export interface SportsOperation {
   operationId: string;
