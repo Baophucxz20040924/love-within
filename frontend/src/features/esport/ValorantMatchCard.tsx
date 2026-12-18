@@ -1,7 +1,11 @@
 import { useEffect, useId, useReducer, useRef, useState } from 'react';
+import { Icon } from '../../components/Icon';
 import { calculatePayout, formatEmber, formatKickoff, formatOdds } from '../sports/presentation';
-import type { SportsMatch, SportsOdd } from '../sports/types';
-import { LOCK_LEAD_MS, mapPips, marketGroups, matchPhase, pickTitle, valorantLocked } from './valorantPresentation';
+import type { SportsBet, SportsMatch, SportsOdd } from '../sports/types';
+import {
+  LOCK_LEAD_MS, closingSoon, countdown, dayLabel, mapPips, marketGroups, matchPhase, oddsMoves, pickTitle, stakePresets, valorantLocked,
+  type OddsMove,
+} from './valorantPresentation';
 
 interface ValorantMatchCardProps {
   match: SportsMatch;
@@ -9,25 +13,27 @@ interface ValorantMatchCardProps {
   amount: string;
   ember: number;
   busy: boolean;
+  /** The player's tickets on this match that are still waiting for a result. */
+  myBets: readonly SportsBet[];
   onSelect: (odd: SportsOdd | null) => void;
   onAmount: (value: string) => void;
   onConfirm: () => void;
 }
 
 const MAX_STAKE = 1_000_000;
+/** Price-change arrows stay on screen this long after a refresh. */
+const MOVE_FLASH_MS = 6_000;
 const hasPrice = (odd: SportsOdd) => Number.isFinite(odd.multiplier) && odd.multiplier >= 1.01;
+export const cardDomId = (matchId: string) => `vlr-match-${matchId}`;
 
-function TeamBadge({ side, name, tag, logo }: { side: 'home' | 'away'; name: string; tag: string; logo: string }) {
+function Logo({ name, tag, logo }: { name: string; tag: string; logo: string }) {
   // A logo that fails to load (or is missing) falls back to the short tag, so a card never shows a broken image.
   const [failed, setFailed] = useState(false);
-  return <div className={`vlr-team vlr-team--${side}`}>
-    <span className="vlr-team__badge" aria-hidden="true">
-      {logo && !failed
-        ? <img src={logo} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
-        : <b>{tag || name.slice(0, 3).toUpperCase()}</b>}
-    </span>
-    <span className="vlr-team__name">{name}</span>
-  </div>;
+  return <span className="vlr-team__badge" aria-hidden="true">
+    {logo && !failed
+      ? <img src={logo} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+      : <b>{tag || name.slice(0, 3).toUpperCase()}</b>}
+  </span>;
 }
 
 function Pips({ bestOf, won }: { bestOf: number | null; won: number | null }) {
@@ -36,7 +42,14 @@ function Pips({ bestOf, won }: { bestOf: number | null; won: number | null }) {
   </span>;
 }
 
-export function ValorantMatchCard({ match, selected, amount, ember, busy, onSelect, onAmount, onConfirm }: ValorantMatchCardProps) {
+function Price({ odd, move }: { odd: SportsOdd; move: OddsMove | undefined }) {
+  return <strong className="vlr-odd__price" data-move={move}>
+    {hasPrice(odd) ? `×${formatOdds(odd.multiplier)}` : '—'}
+    {move && <Icon name={move === 'up' ? 'arrowUpRight' : 'arrowDownLeft'} size={14} />}
+  </strong>;
+}
+
+export function ValorantMatchCard({ match, selected, amount, ember, busy, myBets, onSelect, onAmount, onConfirm }: ValorantMatchCardProps) {
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -44,19 +57,41 @@ export function ValorantMatchCard({ match, selected, amount, ember, busy, onSele
   const info = match.esport;
   const phase = matchPhase(match);
   const locked = valorantLocked(match);
+  const soon = closingSoon(match);
+  const groups = marketGroups(match.odds);
+  const winner = groups.find(group => group.id === 'winner');
+  const extras = groups.filter(group => group.id !== 'winner');
+  const extraCount = extras.reduce((total, group) => total + group.rows.length * 2, 0);
+  // The series winner is bet from the team blocks; the other markets fold away on phones so a card stays short.
+  const [expanded, setExpanded] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 900px)').matches);
+  const [moves, setMoves] = useState<Map<string, OddsMove>>(() => new Map());
+  const previousOdds = useRef(match.odds);
 
-  // Re-render exactly when betting closes (five minutes before the start) and when the match starts.
+  // Re-render when the market is about to close, when it closes (five minutes before the start) and when the match starts.
   useEffect(() => {
     const start = Date.parse(match.kickoff);
-    const waits = [start - LOCK_LEAD_MS - Date.now(), start - Date.now()].filter(ms => ms > 0 && Number.isFinite(ms));
+    const waits = [start - LOCK_LEAD_MS - 30 * 60_000 - Date.now(), start - LOCK_LEAD_MS - Date.now(), start - Date.now()].filter(ms => ms > 0 && Number.isFinite(ms));
     const timers = waits.map(ms => window.setTimeout(recheck, Math.min(ms + 1, 2 ** 31 - 1)));
-    return () => timers.forEach(window.clearTimeout);
+    // The countdown text changes every minute while the match is upcoming.
+    if (start > Date.now()) timers.push(window.setInterval(recheck, 60_000));
+    return () => timers.forEach(timer => { window.clearTimeout(timer); window.clearInterval(timer); });
   }, [match.kickoff]);
+
+  // Arrow up or down next to a price that changed on the last refresh.
+  useEffect(() => {
+    const changed = oddsMoves(previousOdds.current, match.odds);
+    previousOdds.current = match.odds;
+    if (!changed.size) return;
+    setMoves(changed);
+    const timer = window.setTimeout(() => setMoves(new Map()), MOVE_FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [match.odds]);
 
   useEffect(() => { if (selected) form.current?.focus(); }, [selected]);
   useEffect(() => { if (locked && selected) onSelect(null); }, [locked, onSelect, selected]);
+  // A pick chosen inside the folded markets (for example from a ticket link) must be visible.
+  useEffect(() => { if (selected && !['home', 'away'].includes(selected.key)) setExpanded(true); }, [selected]);
 
-  const groups = marketGroups(match.odds);
   const current = selected && match.odds.find(odd => odd.key === selected.key);
   const quoteChanged = selected !== null && (!current || !hasPrice(current) || current.multiplier !== selected.multiplier);
   const stake = /^\d+$/.test(amount) ? Number(amount) : 0;
@@ -68,57 +103,96 @@ export function ValorantMatchCard({ match, selected, amount, ember, busy, onSele
   const payout = selected && hasPrice(selected) && validStake ? calculatePayout(stake, selected.multiplier) : null;
   const ready = !busy && !locked && !quoteChanged && validStake && !insufficient;
   const showScore = phase !== 'upcoming';
+  const presets = stakePresets(ember, MAX_STAKE);
 
   function cancel() {
     onSelect(null);
     trigger.current?.focus();
   }
 
+  function choose(odd: SportsOdd, pressed: boolean, button: HTMLButtonElement) {
+    if (valorantLocked(match)) { recheck(); return; }
+    trigger.current = button;
+    onSelect(pressed ? null : odd);
+  }
+
   function renderOdd(odd: SportsOdd) {
     const pressed = selected?.key === odd.key && !quoteChanged;
     return <button key={odd.key} type="button" className="vlr-odd" aria-pressed={pressed}
-      disabled={busy || locked || !hasPrice(odd)}
-      onClick={event => {
-        if (valorantLocked(match)) { recheck(); return; }
-        trigger.current = event.currentTarget;
-        onSelect(pressed ? null : odd);
-      }}>
+      disabled={busy || locked || !hasPrice(odd)} onClick={event => choose(odd, pressed, event.currentTarget)}>
       <span className="vlr-odd__label">{pickTitle(odd, match)}</span>
-      <strong className="vlr-odd__price">{hasPrice(odd) ? `×${formatOdds(odd.multiplier)}` : '—'}</strong>
+      <Price odd={odd} move={moves.get(odd.key)} />
     </button>;
   }
 
-  return <article className="vlr-card" data-phase={phase} aria-labelledby={`${id}-teams`}>
+  /** A team block. With an open winner market it is the button that backs that team to win the series. */
+  function renderTeam(side: 'home' | 'away') {
+    const name = side === 'home' ? match.homeTeam : match.awayTeam;
+    const tag = side === 'home' ? info?.homeTag : info?.awayTag;
+    const logo = side === 'home' ? info?.homeLogo : info?.awayLogo;
+    const won = side === 'home' ? match.scoreHome : match.scoreAway;
+    const odd = winner?.rows[0]?.odds.find(item => item.key === side);
+    const body = <>
+      <Logo name={name} tag={tag ?? ''} logo={logo ?? ''} />
+      <span className="vlr-team__name">{name}</span>
+      {showScore && <Pips bestOf={info?.bestOf ?? null} won={won} />}
+    </>;
+    if (!odd || locked) return <div className={`vlr-team vlr-team--${side}`}>{body}</div>;
+    const pressed = selected?.key === odd.key && !quoteChanged;
+    return <button type="button" className={`vlr-team vlr-team--${side} vlr-team--pick`} aria-pressed={pressed}
+      aria-label={`${name}, thắng series, hệ số ${formatOdds(odd.multiplier)}`}
+      disabled={busy || !hasPrice(odd)} onClick={event => choose(odd, pressed, event.currentTarget)}>
+      {body}
+      <Price odd={odd} move={moves.get(odd.key)} />
+    </button>;
+  }
+
+  return <article className="vlr-card" id={cardDomId(match.id)} data-phase={phase} data-mine={myBets.length > 0 || undefined} aria-labelledby={`${id}-teams`}>
     <header className="vlr-card__top">
-      <time dateTime={match.kickoff}>{formatKickoff(match.kickoff)}</time>
-      {info?.bestOf ? <span className="vlr-chip vlr-chip--strong">BO{info.bestOf}</span> : null}
-      {info?.stage ? <span className="vlr-chip">{info.stage}</span> : null}
-      {phase === 'live' && <span className="vlr-live" role="status"><i aria-hidden="true" />LIVE</span>}
-      {phase === 'final' && <span className="vlr-chip vlr-chip--final">Kết thúc</span>}
+      <time dateTime={match.kickoff} title="Giờ Việt Nam">{formatKickoff(match.kickoff)}</time>
+      {phase === 'upcoming' && <span className="vlr-card__when">{dayLabel(match.kickoff)}{countdown(match.kickoff) ? ` · ${countdown(match.kickoff)}` : ''}</span>}
+      <span className="vlr-card__tags">
+        {info?.bestOf ? <span className="vlr-chip vlr-chip--strong">BO{info.bestOf}</span> : null}
+        {info?.stage ? <span className="vlr-chip">{info.stage}</span> : null}
+        {phase === 'live' && <span className="vlr-live" role="status"><i aria-hidden="true" />LIVE</span>}
+        {phase === 'final' && <span className="vlr-chip vlr-chip--final">Kết thúc</span>}
+        {soon && <span className="vlr-chip vlr-chip--soon" role="status">Sắp khóa cược</span>}
+      </span>
     </header>
 
     <h2 className="vlr-versus" id={`${id}-teams`}>
-      <TeamBadge side="home" name={match.homeTeam} tag={info?.homeTag ?? ''} logo={info?.homeLogo ?? ''} />
-      <span className="vlr-versus__mid">
-        {showScore ? <>
-          <span className="vlr-score" aria-label={`Tỉ số map ${match.scoreHome ?? 0} ${match.scoreAway ?? 0}`}>
-            <b>{match.scoreHome ?? 0}</b><i>:</i><b>{match.scoreAway ?? 0}</b>
-          </span>
-          <span className="vlr-versus__pips"><Pips bestOf={info?.bestOf ?? null} won={match.scoreHome} /><Pips bestOf={info?.bestOf ?? null} won={match.scoreAway} /></span>
-        </> : <span className="vlr-vs">VS</span>}
+      <span className="vlr-sr">{match.homeTeam} gặp {match.awayTeam}</span>
+      {renderTeam('home')}
+      <span className="vlr-versus__mid" aria-hidden={!showScore}>
+        {showScore
+          ? <span className="vlr-score" aria-label={`Tỉ số map ${match.scoreHome ?? 0} ${match.scoreAway ?? 0}`}><b>{match.scoreHome ?? 0}</b><i>:</i><b>{match.scoreAway ?? 0}</b></span>
+          : <span className="vlr-vs">VS</span>}
+        {!locked && winner && <span className="vlr-versus__hint">Thắng series</span>}
       </span>
-      <TeamBadge side="away" name={match.awayTeam} tag={info?.awayTag ?? ''} logo={info?.awayLogo ?? ''} />
+      {renderTeam('away')}
     </h2>
+
+    {myBets.length > 0 && <ul className="vlr-mine" aria-label="Phiếu của bạn ở trận này">
+      {myBets.slice(0, 2).map(bet => <li key={bet.id}><Icon name="check" size={14} />Đã cược {pickTitle({ key: bet.pickKey }, match)} · {formatEmber(bet.amount)} Ember</li>)}
+      {myBets.length > 2 && <li>+{myBets.length - 2} phiếu nữa</li>}
+    </ul>}
 
     {phase === 'live' && <p className="vlr-note">Trận đang diễn ra. Cược đã đóng.</p>}
     {phase === 'upcoming' && locked && <p className="vlr-note">Cược đóng trước giờ đấu 5 phút.</p>}
+    {!locked && !groups.length && <p className="vlr-note">Chưa có cửa cược.</p>}
 
-    {!locked && <div className="vlr-markets">
-      {!groups.length && <p className="vlr-note">Chưa có cửa cược.</p>}
-      {groups.map(group => <section className={`vlr-market vlr-market--${group.id}`} key={group.id} aria-labelledby={`${id}-${group.id}`}>
-        <h3 id={`${id}-${group.id}`}>{group.title}</h3>
-        {group.rows.map(row => <div className="vlr-market__row" role="group" aria-label={group.title} key={row.id}>{row.odds.map(renderOdd)}</div>)}
-      </section>)}
+    {!locked && extras.length > 0 && <div className="vlr-markets">
+      <button type="button" className="vlr-more" aria-expanded={expanded} aria-controls={`${id}-extras`} onClick={() => setExpanded(value => !value)}>
+        <span>{extras.map(group => group.title).join(' · ')}</span>
+        <span className="vlr-more__count">{extraCount} cửa</span>
+        <Icon name="chevronRight" size={18} />
+      </button>
+      <div id={`${id}-extras`} className="vlr-extras" hidden={!expanded}>
+        {extras.map(group => <section className={`vlr-market vlr-market--${group.id}`} key={group.id} aria-labelledby={`${id}-${group.id}`}>
+          <h3 id={`${id}-${group.id}`}>{group.title}</h3>
+          {group.rows.map(row => <div className="vlr-market__row" role="group" aria-label={group.title} key={row.id}>{row.odds.map(renderOdd)}</div>)}
+        </section>)}
+      </div>
     </div>}
 
     {selected && !locked && <form ref={form} className="vlr-confirm" aria-labelledby={`${id}-confirm`} aria-busy={busy} tabIndex={-1} noValidate
@@ -147,9 +221,13 @@ export function ValorantMatchCard({ match, selected, amount, ember, busy, onSele
         <div className="vlr-confirm__payout">
           <span>Nếu thắng</span>
           <output htmlFor={`${id}-amount`}>{payout === null ? '—' : `${formatEmber(payout)} Ember`}</output>
-          <small>Gồm tiền cược</small>
+          <small>{validStake && !insufficient ? `Còn lại ${formatEmber(ember - stake)} Ember` : 'Gồm tiền cược'}</small>
         </div>
       </div>
+      {presets.length > 0 && <div className="vlr-presets" role="group" aria-label="Chọn nhanh mức cược">
+        {presets.map(preset => <button type="button" key={preset.label} disabled={busy || quoteChanged} aria-pressed={stake === preset.value}
+          onClick={() => onAmount(String(preset.value))}>{preset.label}</button>)}
+      </div>}
       <div className="vlr-confirm__actions">
         <button type="button" className="vlr-btn vlr-btn--ghost" disabled={busy} onClick={cancel}>Hủy</button>
         <button type="submit" className="vlr-btn" disabled={!ready}>{busy ? 'Đang đặt cược…' : 'Đặt cược'}</button>

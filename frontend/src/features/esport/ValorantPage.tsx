@@ -1,23 +1,27 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../../components/Icon';
-import { ErrorState, Page, Skeleton } from '../../components/StatusViews';
+import { ErrorState, Page } from '../../components/StatusViews';
 import { useToast } from '../../components/Toast';
 import { ApiRequestError } from '../../lib/apiClient';
 import { sportsApi, sportsKey } from '../sports/api';
-import { formatDay, formatEmber, formatKickoff, formatOdds, matchesSearch, newOperationId } from '../sports/presentation';
-import type { SportsBet, SportsMatch, SportsOdd } from '../sports/types';
-import { ValorantMatchCard } from './ValorantMatchCard';
-import { groupByLeague, matchPhase, pickTitle, valorantLocked, type LeagueGroup } from './valorantPresentation';
+import { calculatePayout, formatDay, formatEmber, formatKickoff, formatOdds, matchesSearch, newOperationId } from '../sports/presentation';
+import type { SportsBet, SportsMatch, SportsOdd, SportsState } from '../sports/types';
+import { ValorantMatchCard, cardDomId } from './ValorantMatchCard';
+import {
+  betOutcome, countdown, dayLabel, groupByLeague, leagueBadge, leagueSlug, matchPhase, openBetsByMatch, pickTitle, seriesShortName, valorantLocked,
+  type LeagueGroup,
+} from './valorantPresentation';
 import riotWordmark from './assets/riot-games-wordmark.svg';
 import valorantMark from './assets/valorant-mark.svg';
 import valorantWordmark from './assets/valorant-wordmark.svg';
 import './valorant.css';
 
 const MAX_STAKE = 1_000_000;
-const fullDate = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
 const valorantKey = [...sportsKey, 'valorant'] as const;
+const dateOnly = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', weekday: 'long', day: '2-digit', month: '2-digit' });
+const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 function betStatus(bet: SportsBet): string {
   if (bet.status === 'won') return `Thắng · nhận ${formatEmber(bet.payout)} Ember`;
@@ -47,57 +51,101 @@ function Rules() {
   return <details className="vlr-rules">
     <summary><Icon name="bookOpen" size={16} />Luật cược Valorant</summary>
     <p>Cược đóng 5 phút trước giờ đấu. Phiếu thắng nhận tiền cược nhân hệ số đã xác nhận, đã gồm vốn. Phiếu thua mất số Ember đã đặt.</p>
-    <p><b>Thắng series:</b> đội thắng nhiều map hơn. <b>Tài/Xỉu:</b> tổng số map của hai đội vượt mốc thì Tài, không vượt thì Xỉu. <b>Chấp map:</b> cộng mức chấp vào hiệu số map, lớn hơn 0 thì thắng.</p>
-    <p>Hệ số tham chiếu giá thị trường dự đoán của Polymarket. Trận không có kết quả sau 14 ngày được hoàn vốn.</p>
+    <p><b>Thắng series:</b> bấm vào đội để cược đội đó thắng nhiều map hơn. <b>Tài/Xỉu:</b> tổng số map của hai đội vượt mốc thì Tài, không vượt thì Xỉu. <b>Chấp map:</b> cộng mức chấp vào hiệu số map, lớn hơn 0 thì thắng.</p>
+    <p>Hệ số tham chiếu giá thị trường dự đoán của Polymarket và tự làm mới mỗi 45 giây. Giờ hiển thị là giờ Việt Nam. Trận không có kết quả sau 14 ngày được hoàn vốn.</p>
   </details>;
 }
 
-function Catalog({ groups }: { groups: LeagueGroup[] }) {
-  if (!groups.length) return <div className="vlr-empty" role="status"><Icon name="calendar" /><h2>Chưa có trận mở cược</h2><p>Các trận mới sẽ xuất hiện khi Polymarket có giá.</p></div>;
+/** Loading placeholders in the shape of the content: a hero, then cut-corner cards. */
+function LoadingCards({ count = 3 }: { count?: number }) {
+  return <div className="vlr-skeletons" aria-busy="true" aria-label="Đang tải">
+    {Array.from({ length: count }, (_, index) => <div key={index} className="vlr-skeleton" />)}
+  </div>;
+}
+
+/** Each competition gets its own colour and letters, so the catalog does not read as a column of identical tiles. */
+const leagueStyle = (name: string) => ({ '--vlr-league-hue': leagueBadge(name).hue } as CSSProperties);
+
+function Catalog({ groups, pending, feed }: { groups: LeagueGroup[]; pending: Map<string, SportsBet[]>; feed: SportsState['feed'] }) {
+  if (!groups.length) {
+    if (feed?.stale) return <div className="vlr-empty vlr-empty--updating" role="status"><Icon name="refresh" /><h2>Đang cập nhật</h2><p>Chưa lấy được giá mới từ Polymarket{feed.updatedAt ? `, lần cuối lúc ${formatKickoff(feed.updatedAt)}` : ''}. Các trận sẽ hiện lại khi có giá, cược không nhận giá cũ.</p></div>;
+    return <div className="vlr-empty" role="status"><Icon name="calendar" /><h2>Chưa có trận mở cược</h2><p>Các trận mới sẽ xuất hiện khi Polymarket có giá.</p></div>;
+  }
   return <ul className="vlr-leagues" aria-label="Giải đấu">
-    {groups.map(group => <li key={group.slug}>
-      <Link to={`/friends/sports/valorant/${group.slug}`} className="vlr-league" aria-label={`${group.name}, ${group.matches.length} trận`}>
-        <span className="vlr-league__icon" aria-hidden="true"><img src={valorantMark} alt="" /></span>
-        <span className="vlr-league__body">
-          <strong className="vlr-league__name">{group.name}</strong>
-          <span className="vlr-league__count">{group.matches.length} trận{group.live > 0 && <em className="vlr-live vlr-live--inline"><i aria-hidden="true" />{group.live} LIVE</em>}</span>
-          {group.series.filter(item => item.name).length > 0 && <span className="vlr-league__series">
-            {group.series.filter(item => item.name).slice(0, 3).map(item => <span key={item.name} className="vlr-chip">{item.name}</span>)}
-            {group.series.filter(item => item.name).length > 3 && <span className="vlr-chip">+{group.series.filter(item => item.name).length - 3}</span>}
-          </span>}
-          {group.next && <span className="vlr-league__next">Trận kế tiếp · {formatDay(group.next)} lúc {formatKickoff(group.next)}</span>}
-        </span>
-        <Icon name="chevronRight" size={22} />
-      </Link>
-    </li>)}
+    {groups.map(group => {
+      const upcoming = group.matches.filter(match => matchPhase(match) === 'upcoming').slice(0, 2);
+      const mine = group.matches.filter(match => pending.has(match.id)).length;
+      return <li key={group.slug}>
+        <Link to={`/friends/sports/valorant/${group.slug}`} className="vlr-league" style={leagueStyle(group.name)} aria-label={`${group.name}, ${group.matches.length} trận${mine ? `, ${mine} phiếu đang chờ` : ''}`}>
+          <span className="vlr-league__icon" aria-hidden="true">{leagueBadge(group.name).text}</span>
+          <span className="vlr-league__body">
+            <strong className="vlr-league__name">{group.name}</strong>
+            <span className="vlr-league__count">
+              {group.matches.length} trận
+              {group.live > 0 && <em className="vlr-live vlr-live--inline"><i aria-hidden="true" />{group.live} LIVE</em>}
+              {mine > 0 && <em className="vlr-chip vlr-chip--mine"><Icon name="check" size={12} />{mine} phiếu chờ</em>}
+            </span>
+            {upcoming.length > 0 && <span className="vlr-league__preview">
+              {upcoming.map(match => <span key={match.id}>
+                <time dateTime={match.kickoff}>{dayLabel(match.kickoff)} {formatKickoff(match.kickoff)}</time>
+                {match.esport?.homeTag || match.homeTeam} – {match.esport?.awayTag || match.awayTeam}
+              </span>)}
+            </span>}
+            {group.next && <span className="vlr-league__next">Trận kế tiếp {countdown(group.next) || 'sắp bắt đầu'}</span>}
+          </span>
+          <Icon name="chevronRight" size={22} />
+        </Link>
+      </li>;
+    })}
   </ul>;
+}
+
+function TicketRow({ bet }: { bet: SportsBet }) {
+  const match = bet.match;
+  const finished = match && match.status === 'closed' && !match.voided;
+  const open = betOutcome(bet) === 'open';
+  const target = match?.esport ? `/friends/sports/valorant/${leagueSlug(match.esport.tournament || 'Khác') || 'khac'}` : null;
+  const body = <>
+    <div className="vlr-history__meta">
+      {match && <time dateTime={match.kickoff}>Trận {dayLabel(match.kickoff).toLowerCase()} {formatKickoff(match.kickoff)}</time>}
+      <span>Đặt {formatDay(bet.createdAt)} {formatKickoff(bet.createdAt)}</span>
+    </div>
+    <h3>{match ? `${match.homeTeam} // ${match.awayTeam}` : 'Trận đã dọn lịch'}</h3>
+    {match?.esport && <span className="vlr-chip">{match.esport.tournament}{match.esport.series ? ` · ${seriesShortName(match.esport.series)}` : ''}</span>}
+    <p>{match ? pickTitle({ key: bet.pickKey }, match) : bet.pickKey} · ×{formatOdds(bet.multiplier)} · {formatEmber(bet.amount)} Ember</p>
+    {open && <p className="vlr-history__expect">Nếu thắng nhận {formatEmber(calculatePayout(bet.amount, bet.multiplier))} Ember</p>}
+    {finished && <p>Kết quả series {match.scoreHome ?? '—'}–{match.scoreAway ?? '—'}</p>}
+    {match && match.status === 'open' && matchPhase(match) === 'live' && <p>Đang diễn ra · {match.scoreHome ?? 0}–{match.scoreAway ?? 0}</p>}
+  </>;
+  return <article className="vlr-history__row" data-status={bet.status}>
+    {open && target && match ? <Link to={`${target}#${cardDomId(match.id)}`} className="vlr-history__link">{body}</Link> : <div>{body}</div>}
+    <strong className={`vlr-result vlr-result--${bet.status}`}>{betStatus(bet)}</strong>
+  </article>;
 }
 
 function BetHistory({ bets }: { bets: SportsBet[] }) {
   if (!bets.length) return <div className="vlr-empty" role="status"><Icon name="list" /><h2>Chưa có phiếu cược Valorant</h2></div>;
-  return <section className="vlr-history" aria-label="Lịch sử phiếu cược">
-    {bets.map(bet => {
-      const match = bet.match;
-      const finished = match && match.status === 'closed' && !match.voided;
-      return <article className="vlr-history__row" data-status={bet.status} key={bet.id}>
-        <div>
-          <time dateTime={bet.createdAt}>{formatDay(bet.createdAt)} · {formatKickoff(bet.createdAt)}</time>
-          <h2>{match ? `${match.homeTeam} // ${match.awayTeam}` : 'Trận đã dọn lịch'}</h2>
-          {match?.esport && <span className="vlr-chip">{match.esport.tournament}{match.esport.series ? ` · ${match.esport.series}` : ''}</span>}
-          <p>{match ? pickTitle({ key: bet.pickKey }, match) : bet.pickKey} · ×{formatOdds(bet.multiplier)} · {formatEmber(bet.amount)} Ember</p>
-          {finished && <p>Kết quả series {match.scoreHome ?? '—'}–{match.scoreAway ?? '—'}</p>}
-          {match && match.status === 'open' && matchPhase(match) === 'live' && <p>Đang diễn ra · {match.scoreHome ?? 0}–{match.scoreAway ?? 0}</p>}
-        </div>
-        <strong className={`vlr-result vlr-result--${bet.status}`}>{betStatus(bet)}</strong>
-      </article>;
-    })}
-  </section>;
+  const waiting = bets.filter(bet => betOutcome(bet) === 'open');
+  const done = bets.filter(bet => betOutcome(bet) !== 'open');
+  const staked = waiting.reduce((total, bet) => total + bet.amount, 0);
+  return <div className="vlr-history">
+    {waiting.length > 0 && <section aria-labelledby="vlr-history-waiting">
+      <header className="vlr-day__heading"><h2 id="vlr-history-waiting">Đang chờ</h2><span>{waiting.length} phiếu · {formatEmber(staked)} Ember</span></header>
+      <div className="vlr-history__list">{waiting.map(bet => <TicketRow key={bet.id} bet={bet} />)}</div>
+    </section>}
+    {done.length > 0 && <section aria-labelledby="vlr-history-done">
+      <header className="vlr-day__heading"><h2 id="vlr-history-done">Đã xong</h2><span>{done.length} phiếu</span></header>
+      <div className="vlr-history__list">{done.map(bet => <TicketRow key={bet.id} bet={bet} />)}</div>
+    </section>}
+  </div>;
 }
 
 interface RoomProps {
   group: LeagueGroup;
   ember: number;
   busy: boolean;
+  pending: Map<string, SportsBet[]>;
+  updatedAt: number;
   selected: { matchId: string; odd: SportsOdd } | null;
   setSelected: (value: { matchId: string; odd: SportsOdd } | null) => void;
   amounts: Record<string, string>;
@@ -106,40 +154,54 @@ interface RoomProps {
 }
 
 /** One competition: series filter, search and the matches by day. */
-function LeagueRoom({ group, ember, busy, selected, setSelected, amounts, setAmounts, place }: RoomProps) {
+function LeagueRoom({ group, ember, busy, pending, updatedAt, selected, setSelected, amounts, setAmounts, place }: RoomProps) {
   const [series, setSeries] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const names = group.series.filter(item => item.name);
   const visible = group.matches.filter(match => (series === null || (match.esport?.series ?? '') === series) && matchesSearch(match, query));
   const days = new Map<string, SportsMatch[]>();
   for (const match of visible) {
-    const key = fullDate.format(new Date(match.kickoff));
+    const key = dayKey.format(new Date(match.kickoff));
     days.set(key, [...(days.get(key) ?? []), match]);
   }
   function filter(next: string | null) {
     setSeries(next);
     if (selected && !group.matches.some(match => match.id === selected.matchId && (next === null || (match.esport?.series ?? '') === next))) setSelected(null);
   }
+  // A ticket link lands on its match card once the cards exist.
+  useEffect(() => {
+    const hash = window.location.hash.slice(1);
+    if (!hash) return;
+    const frame = window.requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView({ block: 'center' }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [group.slug]);
   return <div className="vlr-league-room">
+    <div className="vlr-room__status"><Icon name="refresh" size={14} />Hệ số cập nhật lúc <time dateTime={new Date(updatedAt).toISOString()}>{formatKickoff(new Date(updatedAt).toISOString())}</time> · giờ Việt Nam</div>
     {names.length > 1 && <div className="vlr-filters" role="group" aria-label="Chọn series">
       <button type="button" aria-pressed={series === null} onClick={() => filter(null)}>Tất cả <span>{group.matches.length}</span></button>
-      {names.map(item => <button type="button" key={item.name} aria-pressed={series === item.name} onClick={() => filter(item.name)}>{item.name} <span>{item.count}</span></button>)}
+      {names.map(item => <button type="button" key={item.name} title={item.name} aria-pressed={series === item.name} onClick={() => filter(item.name)}>{seriesShortName(item.name)} <span>{item.count}</span></button>)}
     </div>}
     <div className="vlr-search" role="search">
       <Icon name="search" size={18} />
       <input type="search" aria-label="Tìm trận" placeholder="Tìm đội…" value={query} onChange={event => { setQuery(event.target.value); setSelected(null); }} />
     </div>
     {days.size === 0 && <div className="vlr-empty" role="status"><Icon name="search" /><h2>Không tìm thấy trận</h2></div>}
-    {Array.from(days, ([date, matches]) => <section key={date} className="vlr-day" aria-label={date}>
-      <header className="vlr-day__heading"><h2>{date}</h2><span>{matches.length} trận</span></header>
-      <div className="vlr-fixtures">
-        {matches.map(match => <ValorantMatchCard key={match.id} match={match} ember={ember} busy={busy}
-          selected={selected?.matchId === match.id ? selected.odd : null} amount={amounts[match.id] ?? ''}
-          onAmount={value => setAmounts(previous => ({ ...previous, [match.id]: value }))}
-          onSelect={odd => setSelected(odd ? { matchId: match.id, odd } : null)}
-          onConfirm={() => place(match)} />)}
-      </div>
-    </section>)}
+    {Array.from(days, ([key, matches]) => {
+      const first = matches[0]!.kickoff;
+      const relative = dayLabel(first);
+      const date = dateOnly.format(new Date(first));
+      const heading = /^(Hôm|Ngày)/.test(relative) ? `${relative} · ${date}` : date.charAt(0).toUpperCase() + date.slice(1);
+      return <section key={key} className="vlr-day" aria-label={heading}>
+        <header className="vlr-day__heading"><h2>{heading}</h2><span>{matches.length} trận</span></header>
+        <div className="vlr-fixtures">
+          {matches.map(match => <ValorantMatchCard key={match.id} match={match} ember={ember} busy={busy} myBets={pending.get(match.id) ?? []}
+            selected={selected?.matchId === match.id ? selected.odd : null} amount={amounts[match.id] ?? ''}
+            onAmount={value => setAmounts(previous => ({ ...previous, [match.id]: value }))}
+            onSelect={odd => setSelected(odd ? { matchId: match.id, odd } : null)}
+            onConfirm={() => place(match)} />)}
+        </div>
+      </section>;
+    })}
   </div>;
 }
 
@@ -165,6 +227,7 @@ export function ValorantPage() {
   }, [state.data, queryClient]);
 
   const groups = useMemo(() => groupByLeague(state.data?.matches ?? []), [state.data]);
+  const pending = useMemo(() => openBetsByMatch(state.data?.bets ?? []), [state.data]);
   const group = slug ? groups.find(item => item.slug === slug) : undefined;
 
   async function place(match: SportsMatch) {
@@ -184,11 +247,13 @@ export function ValorantPage() {
       await sportsApi.placeBet({ operationId: newOperationId(), expectedRevision: state.data.revision }, match.id, odd.key, amount, odd.multiplier);
       setSelected(null);
       setAmounts(previous => ({ ...previous, [match.id]: '' }));
-      toast.success('Đã đặt cược.');
+      toast.success(`Đã đặt ${formatEmber(amount)} Ember vào ${pickTitle(odd, match)}.`);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: sportsKey }),
         queryClient.invalidateQueries({ queryKey: ['friends', 'cards'] }),
       ]);
+      // Back to the card, which now carries the "already bet" marker.
+      document.getElementById(cardDomId(match.id))?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Không đặt được cược.');
       setSelected(null);
@@ -204,18 +269,22 @@ export function ValorantPage() {
   if (!data) {
     const needsEmber = state.error instanceof ApiRequestError && state.error.code === 'CARD_NOT_ONBOARDED';
     return <Page {...pageProps}>
-      {state.isLoading ? <Skeleton height={110} count={3} /> : needsEmber
-        ? <div className="vlr-empty"><h2>Nhận Ember khởi đầu</h2><Link to="/friends/cards">Mở Ember Duel</Link></div>
-        : <ErrorState onRetry={() => void state.refetch()} />}
+      <div className="vlr-room">
+        {state.isLoading ? <LoadingCards /> : needsEmber
+          ? <div className="vlr-empty"><h2>Nhận Ember khởi đầu</h2><Link to="/friends/cards">Mở Ember Duel</Link></div>
+          : <div className="vlr-empty vlr-empty--error"><ErrorState onRetry={() => void state.refetch()} /></div>}
+      </div>
     </Page>;
   }
 
+  const waiting = data.bets.filter(bet => betOutcome(bet) === 'open').length;
+  const updatedAt = data.feed?.updatedAt ? Date.parse(data.feed.updatedAt) : state.dataUpdatedAt;
   const balance = <div className="vlr-balance" aria-label={`Số dư ${formatEmber(data.ember)} Ember`}><Icon name="coins" size={17} /><strong>{formatEmber(data.ember)}</strong><span>Ember</span></div>;
   if (slug) {
     return <Page {...pageProps} actions={balance}>
       <div className="vlr-room">
         {group
-          ? <LeagueRoom key={group.slug} group={group} ember={data.ember} busy={busy} selected={selected} setSelected={setSelected} amounts={amounts} setAmounts={setAmounts} place={match => void place(match)} />
+          ? <LeagueRoom key={group.slug} group={group} ember={data.ember} busy={busy} pending={pending} updatedAt={updatedAt} selected={selected} setSelected={setSelected} amounts={amounts} setAmounts={setAmounts} place={match => void place(match)} />
           : <div className="vlr-empty" role="status"><Icon name="calendar" /><h2>Giải này hiện không có trận mở cược</h2><Link to="/friends/sports/valorant">Xem các giải khác</Link></div>}
         <Rules />
         <Credit />
@@ -227,9 +296,10 @@ export function ValorantPage() {
       <Hero subtitle="Cược series, tổng số map và chấp map bằng Ember" />
       <nav className="vlr-tabs" aria-label="Phòng cược Valorant">
         <button type="button" aria-pressed={tab === 'catalog'} onClick={() => setTab('catalog')}>Giải đấu <span>{groups.length}</span></button>
-        <button type="button" aria-pressed={tab === 'bets'} onClick={() => { setTab('bets'); setSelected(null); }}>Phiếu của tôi <span>{data.bets.length}</span></button>
+        <button type="button" aria-pressed={tab === 'bets'} onClick={() => { setTab('bets'); setSelected(null); }}>Phiếu của tôi <span>{waiting ? `${waiting} chờ` : data.bets.length}</span></button>
+        <Link to="/friends/sports/football" className="vlr-tabs__switch">Sang phòng bóng đá<Icon name="chevronRight" size={16} /></Link>
       </nav>
-      {tab === 'bets' ? <BetHistory bets={data.bets} /> : <Catalog groups={groups} />}
+      {tab === 'bets' ? <BetHistory bets={data.bets} /> : <Catalog groups={groups} pending={pending} feed={data.feed} />}
       <Rules />
       <Credit />
     </div>

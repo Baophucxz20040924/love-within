@@ -1,21 +1,51 @@
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Icon } from '../../components/Icon';
 import { Page } from '../../components/StatusViews';
+import { sportsApi, sportsKey } from '../sports/api';
+import { formatEmber } from '../sports/presentation';
+import type { SportsMatch, SportsState } from '../sports/types';
+import stadium from '../sports/stadium.webp';
 import valorantMark from './assets/valorant-mark.svg';
 import valorantWordmark from './assets/valorant-wordmark.svg';
 import './valorant.css';
 import './esport-lobby.css';
 
+/** Open and live counts of one room, from the same state the room itself reads, so the cache is warm on entry. */
+function summary(state: SportsState | undefined) {
+  if (!state) return null;
+  const live = (match: SportsMatch) => match.status === 'open' && (match.isLive || Date.parse(match.kickoff) <= Date.now());
+  return { open: state.matches.filter(match => match.status === 'open' && !live(match)).length, live: state.matches.filter(live).length, waiting: state.bets.filter(bet => bet.status === 'open' || bet.status === 'pending').length };
+}
+
+function Counts({ data, loading }: { data: ReturnType<typeof summary>; loading: boolean }) {
+  if (!data) return <span className="esport-card__counts" aria-hidden="true">{loading ? '…' : ''}</span>;
+  return <span className="esport-card__counts">
+    <span>{data.open} trận mở cược</span>
+    {data.live > 0 && <em className="vlr-live vlr-live--inline"><i aria-hidden="true" />{data.live} LIVE</em>}
+    {data.waiting > 0 && <span className="esport-card__mine"><Icon name="check" size={12} />{data.waiting} phiếu chờ</span>}
+  </span>;
+}
+
 /** The Esport lobby: pick football or Valorant. Both rooms share one Ember balance. */
 export function EsportLobbyPage() {
-  return <Page title="Esport" subtitle="Cược bằng Ember" back="/friends/cards" bell={false} width="wide" className="esport-lobby-page">
+  // The same query keys as the two rooms: whichever room the player opens next starts from this data.
+  const football = useQuery({ queryKey: sportsKey, queryFn: ({ signal }) => sportsApi.state(signal, 'all'), staleTime: 15_000 });
+  const valorant = useQuery({ queryKey: [...sportsKey, 'valorant'], queryFn: ({ signal }) => sportsApi.state(signal, 'valorant'), staleTime: 15_000 });
+  const ember = valorant.data?.ember ?? football.data?.ember;
+  const balance = ember !== undefined
+    ? <div className="vlr-balance" aria-label={`Số dư ${formatEmber(ember)} Ember`}><Icon name="coins" size={17} /><strong>{formatEmber(ember)}</strong><span>Ember</span></div>
+    : undefined;
+  return <Page title="Esport" subtitle="Cược bằng Ember" back="/friends/cards" bell={false} width="wide" className="esport-lobby-page" actions={balance}>
     <div className="esport-lobby">
       <p className="esport-lobby__intro">Chọn môn để cược. Hai phòng dùng chung số dư Ember.</p>
       <div className="esport-lobby__grid">
         <Link to="/friends/sports/football" className="esport-card esport-card--football" aria-label="Vào phòng Cược bóng đá">
-          <span className="esport-card__art" aria-hidden="true"><span className="esport-card__ball">⚽</span></span>
+          <span className="esport-card__art" aria-hidden="true"><img src={stadium} alt="" decoding="async" /></span>
           <span className="esport-card__body">
             <strong>Cược bóng đá</strong>
             <span>Premier League · La Liga</span>
+            <Counts data={summary(football.data)} loading={football.isLoading} />
             <span className="esport-card__cta">Vào phòng</span>
           </span>
         </Link>
@@ -24,6 +54,7 @@ export function EsportLobbyPage() {
           <span className="esport-card__body">
             <img className="esport-card__word" src={valorantWordmark} alt="Valorant" height="20" />
             <span>VCT · VCL · Esports World Cup và nhiều giải khác</span>
+            <Counts data={summary(valorant.data)} loading={valorant.isLoading} />
             <span className="esport-card__cta">Vào phòng</span>
           </span>
         </Link>

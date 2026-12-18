@@ -45,8 +45,14 @@ export function CardsHubPage() {
           <BattleCard p={p} catalog={catalog} />
           {/* Inside the grid so phones can lift navigation right under the battle card; wide screens pin it below. */}
           <nav className="cards-tiles" aria-label="Các mục của game">
-            <Link to="/friends/sports" className="cards-tile cards-tile--gold">
-              <span className="cards-tile__icon" aria-hidden="true">🎮</span>
+            <Link to="/friends/sports" className="cards-tile cards-tile--esport">
+              <span className="cards-tile__icon cards-tile__icon--esport" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M7 7h10a4.5 4.5 0 0 1 4.5 4.5l-.7 5.2a2.2 2.2 0 0 1-3.9 1.1L14.6 15H9.4l-2.3 2.8a2.2 2.2 0 0 1-3.9-1.1l-.7-5.2A4.5 4.5 0 0 1 7 7Z" />
+                  <path d="M8.5 10.5v3M7 12h3" />
+                  <circle cx="15.3" cy="11" r=".9" fill="currentColor" stroke="none" /><circle cx="17.6" cy="13" r=".9" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
               <strong>Esport</strong>
               <span className="cards-tile__desc">Cược bóng đá và Valorant bằng Ember</span>
             </Link>

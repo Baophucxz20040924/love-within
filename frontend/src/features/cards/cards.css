@@ -54,6 +54,12 @@
 .app-shell--cards .cards-tile--gold { background: linear-gradient(145deg, #40351b, #211e2b); border-color: #9e7926; }
 .app-shell--cards .cards-tile--aviator { background: linear-gradient(145deg, #1d204a, #161c35); border-color: #6571c7; }
 .app-shell--cards .cards-tile--slot { background: linear-gradient(145deg, #4a2214, #2a1430); border-color: #c2410c; box-shadow: inset 0 0 24px rgba(255, 122, 26, .12); }
+/* Esport tile: the Valorant room's red on the hub's dark blue, a drawn icon instead of an emoji. */
+.app-shell--cards .cards-tile--esport { background: linear-gradient(145deg, #3b1620, #171a2e); border-color: #b4293a; box-shadow: inset 0 0 24px rgba(255, 70, 85, .1); }
+.cards-tile--esport { border-color: #fda4af; background: linear-gradient(160deg, #fff1f2, var(--surface)); }
+.cards-tile__icon--esport { display: inline-grid; place-items: center; width: 26px; height: 26px; color: #ff4655; }
+.cards-tile__icon--esport svg { width: 26px; height: 26px; }
+.cards-page--hub .cards-tile__icon--esport, .cards-page--hub .cards-tile__icon--esport svg { width: 24px; height: 24px; }
 .app-shell--cards .cards-quests li, .app-shell--cards .cards-stats li, .app-shell--cards .cards-board__list li.is-me { background: rgba(38, 52, 83, .7); }
 .app-shell--cards .cards-howto li { background: rgba(39, 47, 83, .72); border-color: #51477f; }
 .app-shell--cards .cards-onboard__cast span { background: #202c49; }

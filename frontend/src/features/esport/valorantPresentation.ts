@@ -109,3 +109,123 @@ export function betOutcome(bet: SportsBet): 'won' | 'lost' | 'cancelled' | 'open
   if (bet.status === 'cancelled') return 'cancelled';
   return 'open';
 }
+
+/** Tickets still waiting for a result, by match id, newest first. Everything the "already bet" markers need. */
+export function openBetsByMatch(bets: readonly SportsBet[]): Map<string, SportsBet[]> {
+  const byMatch = new Map<string, SportsBet[]>();
+  for (const bet of bets) {
+    if (betOutcome(bet) !== 'open') continue;
+    byMatch.set(bet.matchId, [...(byMatch.get(bet.matchId) ?? []), bet]);
+  }
+  return byMatch;
+}
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+/** From this long before the lock the card says the market is about to close. */
+export const CLOSING_SOON_MS = 30 * MINUTE;
+
+/** Days between two instants in the Vietnam calendar (the players' timezone), 0 for the same day. */
+function dayDistance(target: number, now: number, timeZone = 'Asia/Ho_Chi_Minh'): number {
+  const key = (ms: number) => {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+    return Date.UTC(Number(parts.slice(0, 4)), Number(parts.slice(5, 7)) - 1, Number(parts.slice(8, 10)));
+  };
+  return Math.round((key(target) - key(now)) / (24 * HOUR));
+}
+
+const weekday = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', weekday: 'long', day: '2-digit', month: '2-digit' });
+
+/** "Hôm nay", "Ngày mai", or the weekday and date, always in Vietnam time. */
+export function dayLabel(kickoff: string, now = Date.now()): string {
+  const distance = dayDistance(Date.parse(kickoff), now);
+  if (distance === 0) return 'Hôm nay';
+  if (distance === 1) return 'Ngày mai';
+  if (distance === -1) return 'Hôm qua';
+  const text = weekday.format(new Date(kickoff));
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Time left until the start, in words: "còn 12 phút", "còn 2 giờ 10 phút", "còn 3 ngày". Empty once started. */
+export function countdown(kickoff: string, now = Date.now()): string {
+  const left = Date.parse(kickoff) - now;
+  if (!Number.isFinite(left) || left <= 0) return '';
+  if (left < MINUTE) return 'còn dưới 1 phút';
+  if (left < HOUR) return `còn ${Math.floor(left / MINUTE)} phút`;
+  if (left < 24 * HOUR) {
+    const hours = Math.floor(left / HOUR);
+    const minutes = Math.floor((left % HOUR) / MINUTE);
+    return minutes ? `còn ${hours} giờ ${minutes} phút` : `còn ${hours} giờ`;
+  }
+  return `còn ${Math.floor(left / (24 * HOUR))} ngày`;
+}
+
+/** True in the last half hour before the market locks (five minutes before the start). */
+export function closingSoon(match: SportsMatch, now = Date.now()): boolean {
+  const untilLock = Date.parse(match.kickoff) - LOCK_LEAD_MS - now;
+  return !valorantLocked(match, now) && untilLock > 0 && untilLock <= CLOSING_SOON_MS;
+}
+
+const SERIES_WORDS: [RegExp, string][] = [
+  [/last chance qualifier/i, 'LCQ'],
+  [/regular season/i, 'Mùa chính'],
+  [/group stage/i, 'Vòng bảng'],
+  [/qualifiers?/i, 'Vòng loại'],
+  [/playoffs?/i, 'Playoffs'],
+  [/stage (\d)/i, 'Stage $1'],
+  [/split (\d)/i, 'Split $1'],
+  [/\bchampions\b/i, 'Champions'],
+];
+
+/** A series name short enough for a filter chip: "Americas Kickoff: Last Chance Qualifier" becomes "Americas Kickoff · LCQ". */
+export function seriesShortName(name: string): string {
+  const parts = name.split(/\s*(?::|\s[-–—]\s)\s*/).map(part => part.trim()).filter(Boolean);
+  const shortened = parts.map(part => SERIES_WORDS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), part));
+  return shortened.join(' · ');
+}
+
+export interface LeagueBadge {
+  /** Up to four characters shown in the badge. */
+  text: string;
+  /** Hue of the badge, so each competition reads differently at a glance. */
+  hue: number;
+}
+
+const LEAGUE_BADGES: Record<string, LeagueBadge> = {
+  'vct': { text: 'VCT', hue: 352 },
+  'vcl': { text: 'VCL', hue: 205 },
+  'esports world cup': { text: 'EWC', hue: 42 },
+  'china national tournament': { text: 'CNT', hue: 150 },
+  'asia pacific predator league': { text: 'APL', hue: 268 },
+};
+
+/** The badge of a competition: a fixed one for the allowed leagues, initials and a hue derived from the name otherwise. */
+export function leagueBadge(name: string): LeagueBadge {
+  const known = LEAGUE_BADGES[name.trim().toLowerCase()];
+  if (known) return known;
+  const initials = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(word => word[0]!.toUpperCase()).join('').slice(0, 4);
+  let hash = 0;
+  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) % 360;
+  return { text: initials || '?', hue: hash };
+}
+
+export type OddsMove = 'up' | 'down';
+
+/** Which picks changed price between two snapshots of the same match. */
+export function oddsMoves(previous: readonly SportsOdd[], current: readonly SportsOdd[]): Map<string, OddsMove> {
+  const before = new Map(previous.map(odd => [odd.key, odd.multiplier]));
+  const moves = new Map<string, OddsMove>();
+  for (const odd of current) {
+    const old = before.get(odd.key);
+    if (old !== undefined && old !== odd.multiplier) moves.set(odd.key, odd.multiplier > old ? 'up' : 'down');
+  }
+  return moves;
+}
+
+/** Stake shortcuts for the confirm form: fixed steps the player can afford, then everything they have. */
+export function stakePresets(ember: number, max: number): { label: string; value: number }[] {
+  const cap = Math.min(ember, max);
+  const presets = [10, 50, 100, 500, 1000].filter(value => value < cap).map(value => ({ label: String(value), value }));
+  if (cap >= 1) presets.push({ label: 'Tất cả', value: cap });
+  return presets;
+}
