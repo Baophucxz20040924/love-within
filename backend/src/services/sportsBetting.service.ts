@@ -8,7 +8,7 @@ import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { resolveMarketWinnerKeys } from './sportsBetting/espn.js';
 import { listingMarketFilter, openMarketFilter, syncIfStale, syncAllLeagues } from './sportsBetting/sync.js';
-import { valorantFeedInfo } from './sportsBetting/valorantSync.js';
+import { confirmLivePrice, valorantFeedInfo, valorantLiveFilter } from './sportsBetting/valorantSync.js';
 
 export interface SportsOperation {
   operationId: string;
@@ -44,6 +44,8 @@ export interface SportsBetView {
   pickKey: string;
   amount: number;
   multiplier: number;
+  /** Taken on an in-play price. */
+  inPlay: boolean;
   status: SportsBetDoc['status'];
   payout: number;
   createdAt: string;
@@ -51,21 +53,32 @@ export interface SportsBetView {
   match: SportsMatchView | null;
 }
 
+function esportView(info: SportsMatchDoc['esport']): SportsEsportInfo | null {
+  if (!info) return null;
+  return {
+    tournament: info.tournament, series: info.series, stage: info.stage, bestOf: info.bestOf,
+    homeTag: info.homeTag, awayTag: info.awayTag, homeLogo: info.homeLogo, awayLogo: info.awayLogo, holdReason: info.holdReason ?? '',
+    maps: (info.maps ?? []).map(map => ({ name: map.name, home: map.home, away: map.away, state: map.state })),
+    mapWinners: [...(info.mapWinners ?? [])],
+  };
+}
+
 function matchView(match: SportsMatchDoc | null): SportsMatchView | null {
   if (!match) return null;
+  const running = match.isLive && match.status === 'open';
   return {
     id: String(match._id), espnEventId: match.espnEventId, league: match.league, homeTeam: match.homeTeam, awayTeam: match.awayTeam,
     stadium: match.stadium, kickoff: match.kickoff.toISOString(), odds: match.odds.map(odd => ({ key: odd.key, multiplier: odd.multiplier })), scoreHome: match.scoreHome, scoreAway: match.scoreAway,
-    liveOdds: match.isLive && match.status === 'open' ? (match.liveOdds ?? []).map(odd => ({ key: odd.key, multiplier: odd.multiplier })) : [],
-    liveOddsAt: match.isLive && match.status === 'open' ? match.liveOddsAt?.toISOString() ?? null : null,
+    liveOdds: running ? (match.liveOdds ?? []).map(odd => ({ key: odd.key, multiplier: odd.multiplier })) : [],
+    liveOddsAt: running ? match.liveOddsAt?.toISOString() ?? null : null,
     isLive: match.isLive, betLocked: match.betLocked, status: match.status, voided: match.voided, winnerKeys: [...match.winnerKeys],
-    esport: match.esport ? { tournament: match.esport.tournament, series: match.esport.series, stage: match.esport.stage, bestOf: match.esport.bestOf, homeTag: match.esport.homeTag, awayTag: match.esport.awayTag, homeLogo: match.esport.homeLogo, awayLogo: match.esport.awayLogo, holdReason: match.esport.holdReason ?? '' } : null,
+    esport: esportView(match.esport),
   };
 }
 
 function betView(bet: SportsBetDoc, match: SportsMatchDoc | null): SportsBetView {
   return {
-    id: String(bet._id), matchId: String(bet.matchId), pickKey: bet.pickKey, amount: bet.amount, multiplier: bet.multiplier,
+    id: String(bet._id), matchId: String(bet.matchId), pickKey: bet.pickKey, amount: bet.amount, multiplier: bet.multiplier, inPlay: bet.inPlay ?? false,
     status: bet.status, payout: bet.payout, createdAt: bet.createdAt.toISOString(), settledAt: bet.settledAt?.toISOString() ?? null, match: matchView(match),
   };
 }
@@ -93,6 +106,21 @@ function openMatch(matchId: Types.ObjectId | string, now = new Date(), league?: 
   const { league: _legacyLeague, ...unscopedMarket } = market;
   return SportsMatch.findOne({ _id: matchId, ...unscopedMarket }).exec();
 }
+
+/** A running Valorant match taking in-play tickets. */
+function liveMatch(matchId: Types.ObjectId | string, now = new Date()) {
+  if (!env.sports.valorantLiveBetting) return Promise.resolve(null);
+  return SportsMatch.findOne({ _id: matchId, ...valorantLiveFilter(now) }).exec();
+}
+
+/** Still taking this ticket: the pre-match market for a pre-match ticket, the running match for an in-play one. */
+function stillBettable(bet: Pick<SportsBetDoc, 'matchId' | 'inPlay'>, league?: SportsLeague) {
+  return bet.inPlay ? liveMatch(bet.matchId) : openMatch(bet.matchId, new Date(), league);
+}
+
+/** The price a ticket is checked against: in-play prices for an in-play ticket. */
+const priceOf = (match: SportsMatchDoc, pickKey: string, inPlay: boolean) =>
+  (inPlay ? match.liveOdds ?? [] : match.odds).find(odd => odd.key === pickKey)?.multiplier;
 
 async function debitForBet(bet: SportsBetDoc): Promise<void> {
   const ticket: SportsTicket = {
@@ -172,8 +200,17 @@ async function settleOpen(bet: SportsBetDoc, match: SportsMatchDoc): Promise<Spo
   // guard for legacy or manually closed rows so settlement never treats an
   // unknown score as zero.
   if (match.scoreHome === null || match.scoreAway === null) return recordDecision(bet, 'cancelled', bet.amount);
-  const winnerKeys = resolveMarketWinnerKeys(match.scoreHome, match.scoreAway, [{ key: bet.pickKey }]);
-  if (!winnerKeys.includes(bet.pickKey)) return recordDecision(bet, 'lost', 0);
+  // "Map N winner" tickets follow the map's own result. A map that was not played, or a match closed by hand
+  // without map results, refunds them.
+  const mapPick = /^map(\d+)_(home|away)$/.exec(bet.pickKey);
+  if (mapPick) {
+    const winner = match.esport?.mapWinners?.[Number(mapPick[1]) - 1];
+    if (winner !== 'home' && winner !== 'away') return recordDecision(bet, 'cancelled', bet.amount);
+    if (winner !== mapPick[2]) return recordDecision(bet, 'lost', 0);
+  } else {
+    const winnerKeys = resolveMarketWinnerKeys(match.scoreHome, match.scoreAway, [{ key: bet.pickKey }]);
+    if (!winnerKeys.includes(bet.pickKey)) return recordDecision(bet, 'lost', 0);
+  }
   // ESPN decimal odds are quoted to hundredths. Round the stake return after integer multiplication.
   const oddsHundredths = Math.round(bet.multiplier * 100);
   const payout = Math.floor((bet.amount * oddsHundredths + 50) / 100);
@@ -200,14 +237,16 @@ async function recoverBets(now: Date, userId?: Types.ObjectId): Promise<void> {
       continue;
     }
     const match = await SportsMatch.findById(bet.matchId).exec();
-    if (!match || match.status === 'closed' || match.betLocked || match.isLive || match.kickoff <= now) {
+    // An in-play ticket is still placeable while its match runs; any other ticket only before the start.
+    const runningForIt = bet.inPlay && match?.isLive && match.status === 'open';
+    if (!match || match.status === 'closed' || (!runningForIt && (match.betLocked || match.isLive || match.kickoff <= now))) {
       const current = await cancelPending(bet);
       if (current.status === 'open' && match?.status === 'closed') await settleOpen(current, match);
       continue;
     }
     const player = await playerState(bet.userId);
     if (hasTicket(player, bet)) {
-      if (await openMatch(bet.matchId)) await markOpen(bet);
+      if (await stillBettable(bet)) await markOpen(bet);
       else await cancelPending(bet);
     } else if (!player?.onboardedAt || player.revision !== bet.expectedRevision || player.ember < bet.amount ||
         now.getTime() - bet.createdAt.getTime() >= PENDING_DEBIT_TIMEOUT_MS) {
@@ -276,17 +315,32 @@ export const sportsBettingService = {
     let bet: SportsBetDoc | null = await SportsBet.findOne({ operationId: op.operationId }).exec();
     if (!bet) {
       ensureOnboarded(await playerState(userId));
-      const candidate = await SportsMatch.findById(matchId).select('league').lean().exec();
+      const candidate = await SportsMatch.findById(matchId).select('league isLive espnEventId').lean().exec();
       if (!candidate || !leagueEnabled(candidate.league as SportsLeague)) {
         throw new AppError(503, 'SPORTS_DISABLED', candidate?.league === 'valorant' ? 'Cược Valorant đang tạm dừng.' : 'Cược bóng đá đang tạm dừng.');
       }
-      const match = candidate ? await openMatch(matchId, new Date(), candidate.league as SportsLeague) : null;
+      // A running Valorant match takes in-play tickets; everything else only before the start.
+      const inPlay = candidate.league === 'valorant' && candidate.isLive === true;
+      const match = inPlay ? await liveMatch(matchId) : await openMatch(matchId, new Date(), candidate.league as SportsLeague);
       if (!match) throw locked();
-      if (match.odds.find(odd => odd.key === pickKey)?.multiplier !== expectedMultiplier) throw oddsChanged();
+      let multiplier = expectedMultiplier;
+      if (inPlay) {
+        // In-play prices move every minute: re-read the match from Polymarket now. A shorter price must be confirmed
+        // again; a longer one is given to the player.
+        let current: number | null;
+        try {
+          current = await confirmLivePrice(match._id, match.espnEventId, pickKey, new Date());
+        } catch {
+          throw locked();
+        }
+        if (current === null) throw locked();
+        if (current < expectedMultiplier) throw oddsChanged();
+        multiplier = current;
+      } else if (match.odds.find(odd => odd.key === pickKey)?.multiplier !== expectedMultiplier) throw oddsChanged();
       try {
         bet = await SportsBet.create({
           operationId: op.operationId, fingerprint: hash, expectedRevision: op.expectedRevision, userId, matchId: match._id,
-          pickKey, amount, multiplier: expectedMultiplier, status: 'pending',
+          pickKey, amount, multiplier, inPlay, status: 'pending',
         });
       } catch (error) {
         if ((error as { code?: number }).code !== 11000) throw error;
@@ -301,7 +355,7 @@ export const sportsBettingService = {
     if (bet.status === 'cancelled') throw cancelled();
     if (bet.status !== 'pending') return placementView(bet);
     const candidate = await SportsMatch.findById(bet.matchId).select('league').lean().exec();
-    const match = candidate ? await openMatch(bet.matchId, new Date(), candidate.league as SportsLeague) : null;
+    const match = candidate ? await stillBettable(bet, candidate.league as SportsLeague) : null;
     if (!match) {
       bet = await cancelPending(bet);
       if (bet.status !== 'cancelled') return placementView(bet);
@@ -309,7 +363,9 @@ export const sportsBettingService = {
     }
     const player = await playerState(userId);
     if (!hasTicket(player, bet)) {
-      if (match.odds.find(odd => odd.key === pickKey)?.multiplier !== expectedMultiplier) {
+      const price = priceOf(match, pickKey, bet.inPlay);
+      // In play the stored price was just refreshed by confirmLivePrice; it must still pay at least the ticket's price.
+      if (price === undefined || (bet.inPlay ? price < bet.multiplier : price !== expectedMultiplier)) {
         bet = await cancelPending(bet);
         if (bet.status !== 'cancelled') return placementView(bet);
         throw oddsChanged();
@@ -325,7 +381,7 @@ export const sportsBettingService = {
     }
     // The market can lock while the player update is in flight. A funded ticket still on a
     // pending row after that transition must be refunded instead of entering settlement.
-    if (!await openMatch(bet.matchId)) {
+    if (!await stillBettable(bet)) {
       bet = await cancelPending(bet);
       if (bet.status !== 'cancelled') return placementView(bet);
       throw locked();

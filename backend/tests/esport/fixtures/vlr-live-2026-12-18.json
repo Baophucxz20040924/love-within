@@ -1,0 +1,32 @@
+{
+ "status": "success",
+ "data": {
+  "status": 200,
+  "segments": [
+   {
+    "team1": "Sharper Esports",
+    "team2": "MeatZn",
+    "flag1": "flag_th",
+    "flag2": "flag_nz",
+    "team1_logo": "https://owcdn.net/img/698dc40a29cda.png",
+    "team2_logo": "https://owcdn.net/img/6b1dfce0b97a5.png",
+    "score1": "0",
+    "score2": "1",
+    "team1_round_ct": "N/A",
+    "team1_round_t": "5",
+    "team2_round_ct": "3",
+    "team2_round_t": "N/A",
+    "map_number": "2",
+    "current_map": "Bind",
+    "time_until_match": "LIVE",
+    "match_event": "VCT 2027: Pacific Kickoff - Last Chance",
+    "match_series": "Main Event: Upper Final",
+    "unix_timestamp": "2026-12-18 08:00:00",
+    "match_page": "https://www.vlr.gg/801735/sharper-esports-vs-meatzn-vct-2027-pacific-kickoff-last-chance-ubf",
+    "match_id": "801735"
+   }
+  ]
+ },
+ "meta": null,
+ "message": null
+}

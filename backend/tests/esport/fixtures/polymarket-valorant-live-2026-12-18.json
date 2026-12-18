@@ -1,0 +1,105 @@
+{
+ "id": "1577045",
+ "slug": "val-spe-meatzn-2026-12-18",
+ "title": "Valorant: Sharper Esport vs MeatZn (BO3) - VCT Pacific Kickoff - Last Chance Qualifier Playoffs",
+ "startTime": "2026-12-18T08:10:00Z",
+ "closed": false,
+ "ended": false,
+ "live": true,
+ "score": "000-000|0-1|Bo3",
+ "period": "2/3",
+ "eventMetadata": {
+  "context_requires_regen": false,
+  "gridSeriesId": null,
+  "league": "VCT",
+  "leagueTier": "5",
+  "originalStart": "2026-12-18T08:00:00.000Z",
+  "pandascoreMatchId": 1875599,
+  "serie": "Pacific Kickoff - Last Chance Qualifier",
+  "tournament": "Playoffs"
+ },
+ "teams": [
+  {
+   "name": "Sharper Esport",
+   "abbreviation": "spe",
+   "logo": "https://polymarket-upload.s3.us-east-2.amazonaws.com/team_logos/esports/valorant/valorant_sharper esport_129076.png",
+   "ordering": "home"
+  },
+  {
+   "name": "MeatZn",
+   "abbreviation": "meatzn",
+   "logo": "https://polymarket-upload.s3.us-east-2.amazonaws.com/team_logos/valorant/meatzn-139553.png",
+   "ordering": "away"
+  }
+ ],
+ "markets": [
+  {
+   "id": "7880229",
+   "question": "Valorant: Sharper Esport vs MeatZn - Map 1 Winner",
+   "groupItemTitle": "Map 1 Winner",
+   "sportsMarketType": "child_moneyline",
+   "outcomes": "[\"Sharper Esport\", \"MeatZn\"]",
+   "outcomePrices": "[\"0.0005\", \"0.9995\"]",
+   "closed": false,
+   "active": true,
+   "acceptingOrders": true,
+   "bestAsk": 0.001
+  },
+  {
+   "id": "7880230",
+   "question": "Valorant: Sharper Esport vs MeatZn - Map 2 Winner",
+   "groupItemTitle": "Map 2 Winner",
+   "sportsMarketType": "child_moneyline",
+   "outcomes": "[\"Sharper Esport\", \"MeatZn\"]",
+   "outcomePrices": "[\"0.725\", \"0.275\"]",
+   "closed": false,
+   "active": true,
+   "acceptingOrders": true,
+   "bestBid": 0.7,
+   "bestAsk": 0.75,
+   "lastTradePrice": 0.68
+  },
+  {
+   "id": "7880231",
+   "question": "Valorant: Sharper Esport vs MeatZn (BO3) - VCT Pacific Kickoff - Last Chance Qualifier Playoffs",
+   "groupItemTitle": "Match Winner",
+   "sportsMarketType": "moneyline",
+   "outcomes": "[\"Sharper Esport\", \"MeatZn\"]",
+   "outcomePrices": "[\"0.59\", \"0.41\"]",
+   "closed": false,
+   "active": true,
+   "acceptingOrders": true,
+   "bestBid": 0.58,
+   "bestAsk": 0.6,
+   "lastTradePrice": 0.53
+  },
+  {
+   "id": "7880232",
+   "question": "Games Total: O/U 2.5",
+   "groupItemTitle": "O/U 2.5 Games",
+   "sportsMarketType": "totals",
+   "line": 2.5,
+   "outcomes": "[\"Over\", \"Under\"]",
+   "outcomePrices": "[\"0.72\", \"0.28\"]",
+   "closed": false,
+   "active": true,
+   "acceptingOrders": true,
+   "bestBid": 0.66,
+   "bestAsk": 0.78,
+   "lastTradePrice": 0.67
+  },
+  {
+   "id": "7880336",
+   "question": "Map Handicap: SPE (-1.5) vs MeatZn (+1.5)",
+   "groupItemTitle": "Map Handicap: SPE (-1.5) vs MeatZn (+1.5)",
+   "sportsMarketType": "map_handicap",
+   "line": -1.5,
+   "outcomes": "[\"Sharper Esport\", \"MeatZn\"]",
+   "outcomePrices": "[\"0.005\", \"0.995\"]",
+   "closed": false,
+   "active": true,
+   "acceptingOrders": true,
+   "bestAsk": 0.01
+  }
+ ]
+}

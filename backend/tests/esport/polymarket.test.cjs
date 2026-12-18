@@ -93,7 +93,93 @@ test('markets with a wide spread are reported, not priced', () => {
   assert.ok(market(match, 'winner'), 'the busy winner market stays');
   assert.equal(market(match, 'total_maps'), undefined);
   assert.equal(market(match, 'map_handicap'), undefined);
-  assert.deepEqual(plain(match.excluded.map(item => [item.type, item.reason])), [['total_maps', 'wide_spread'], ['map_handicap', 'wide_spread']]);
+  // Map 1 Winner is 0.68/0.78: a 0.10 spread is the widest Polymarket itself still shows as a midpoint.
+  assert.ok(match.markets.some(item => item.type === 'map_winner' && item.map === 1));
+  assert.deepEqual(plain(match.excluded.map(item => [item.type, item.reason])).sort(), [['map_handicap', 'wide_spread'], ['map_winner', 'wide_spread'], ['total_maps', 'wide_spread']]);
+});
+
+test('map winner markets: keyed by map number and team name, recorded even when not priced', () => {
+  const match = parse('1565121');
+  const maps = match.markets.filter(item => item.type === 'map_winner');
+  assert.deepEqual(plain(maps.map(item => item.map)), [1, 2]);
+  // Map 1 Winner 0.62/0.64 -> mid 0.63 -> 1.52 / 2.59 with the 4% margin.
+  assert.deepEqual(plain(maps[0].odds.map(odd => [odd.key, odd.multiplier])), [['map1_home', 1.52], ['map1_away', 2.59]]);
+  assert.deepEqual(plain(match.mapMarkets), [1, 2]);
+  assert.deepEqual(plain(parse('1569411').mapMarkets), [1, 2], 'listed even when every book is too wide to price');
+});
+
+test('total maps and map handicap are derived from the series winner only when Polymarket has no usable book', () => {
+  const modelled = { ...DEFAULT_QUALITY, model: { ...DEFAULT_QUALITY.price, margin: 0.06 } };
+  // Revenant-like case: only the winner market has a book.
+  const sharper = buildEsportMatch(event('1577045'), NOW, modelled);
+  const total = market(sharper, 'total_maps');
+  const handicap = market(sharper, 'map_handicap');
+  assert.ok(total?.derived && handicap?.derived);
+  assert.deepEqual(plain(total.odds.map(odd => odd.key)), ['big(2.5)', 'small(2.5)']);
+  assert.deepEqual(plain(handicap.odds.map(odd => odd.key)), ['hcp_home(-1.5)', 'hcp_away(1.5)'], 'the favourite carries the -1.5');
+  for (const entry of [total, handicap]) {
+    for (const odd of entry.odds) assert.ok(odd.probability * odd.multiplier <= 0.94 + 1e-9, `${odd.key} keeps the 6% model margin`);
+  }
+  // FUT vs Aurora has real books for both: nothing is derived.
+  const fut = buildEsportMatch(event('1565121'), NOW, modelled);
+  assert.equal(fut.markets.filter(item => item.derived).length, 0);
+  // Never during the match, and never without the model option.
+  const live = event('1577045');
+  live.live = true;
+  assert.equal(buildEsportMatch(live, NOW, modelled).markets.filter(item => item.derived).length, 0);
+  assert.equal(parse('1577045').markets.filter(item => item.derived).length, 0);
+  // A BO5 gets the 3.5 and 4.5 lines.
+  const yfp = event('1580278');
+  const winner = yfp.markets.find(item => item.sportsMarketType === 'moneyline');
+  Object.assign(winner, { bestBid: '0.70', bestAsk: '0.74' });
+  const bo5 = buildEsportMatch(yfp, NOW, modelled);
+  assert.deepEqual(plain(bo5.markets.filter(item => item.type === 'total_maps').map(item => item.line)), [3.5, 4.5]);
+});
+
+test('the independent-maps model reproduces the totals Polymarket priced itself', () => {
+  const { mapProbabilityFor, overProbability, seriesWinProbability, finalScores } = load('seriesModel');
+  // Series winner mid -> model P(over 2.5), against Polymarket's own totals mid on 18/12/2026.
+  const observed = [[0.675, 0.465], [0.465, 0.485], [0.325, 0.465], [0.53, 0.485], [0.505, 0.475]];
+  for (const [series, total] of observed) {
+    const q = mapProbabilityFor(series, 3);
+    assert.ok(Math.abs(seriesWinProbability(q, 3) - series) < 1e-9);
+    assert.ok(Math.abs(overProbability(q, 3, 2.5) - total) < 0.03, `series ${series}: model ${overProbability(q, 3, 2.5).toFixed(3)} vs Polymarket ${total}`);
+  }
+  const scores = finalScores(0.5, 5);
+  assert.equal([...scores.values()].reduce((sum, p) => sum + p, 0).toFixed(12), '1.000000000000');
+  assert.deepEqual([...scores.keys()].sort(), ['0-3', '1-3', '2-3', '3-0', '3-1', '3-2']);
+});
+
+test('reads the live event: series score, the map in play as a priced map winner market', () => {
+  const live = require('./fixtures/polymarket-valorant-live-2026-12-18.json');
+  const match = buildEsportMatch(structuredClone(live), new Date('2026-12-18T09:50:00Z'));
+  assert.equal(match.state, 'live');
+  assert.deepEqual([match.mapScoreHome, match.mapScoreAway], [0, 1]);
+  const mapTwo = match.markets.find(item => item.type === 'map_winner' && item.map === 2);
+  assert.ok(mapTwo, 'map 2 is being played and priced');
+  assert.equal(match.markets.some(item => item.type === 'map_winner' && item.map === 1), false, 'map 1 is decided (0.0005/0.9995), so not offered');
+});
+
+test('vlr.gg: map states from the round score, team matching across spellings', () => {
+  const { readMaps, mapFinished, sameTeam, findVlrMatch, teamKey } = load('vlr');
+  const details = require('./fixtures/vlr-details-801735-2026-12-18.json').data.segments[0];
+  assert.deepEqual(plain(readMaps(details.maps, true)), [
+    { name: 'Summit', team1: 14, team2: 16, state: 'done' },
+    { name: 'Bind', team1: 5, team2: 3, state: 'live' },
+    { name: 'Haven', team1: 0, team2: 0, state: 'upcoming' },
+  ]);
+  assert.equal(mapFinished(13, 11), true);
+  assert.equal(mapFinished(13, 12), false, 'overtime is won by two');
+  assert.equal(mapFinished(16, 14), true);
+  assert.equal(sameTeam('Sharper Esport', 'Sharper Esports'), true);
+  assert.equal(sameTeam('Gen.G Esports', 'Gen.G'), true);
+  assert.equal(sameTeam('Kryon Esports', 'Kryon'), true);
+  assert.equal(sameTeam('Team Liquid', 'Team Heretics'), false);
+  assert.equal(teamKey('QT DIG∞'), 'qtdig');
+  const live = require('./fixtures/vlr-live-2026-12-18.json').data.segments.map(item => ({ id: item.match_id, team1: item.team1, team2: item.team2 }));
+  assert.deepEqual(plain(findVlrMatch('Sharper Esport', 'MeatZn', live)), { id: '801735', swapped: false });
+  assert.deepEqual(plain(findVlrMatch('MeatZn', 'Sharper Esport', live)), { id: '801735', swapped: true });
+  assert.equal(findVlrMatch('Fnatic', 'MeatZn', live), null);
 });
 
 test('a match with no usable market is parsed but not bettable', () => {
@@ -121,8 +207,8 @@ test('resolved markets are read as settled winners, keyed by team name like the 
   assert.deepEqual([match.mapScoreHome, match.mapScoreAway], [2, 0]);
   assert.equal(match.markets.length, 0, 'closed markets are never priced');
   // Two map handicap markets exist, one listing Elevate first and one Leones first; both resolve to the Leones side.
-  assert.deepEqual(settledKeys(match), [['map_handicap', 'hcp_home(-1.5)'], ['map_handicap', 'hcp_home(1.5)'], ['total_maps', 'small(2.5)'], ['winner', 'home']]);
-  assert.equal(match.settled.filter(item => item.type === 'winner').length, 1, 'child moneylines (single maps) are not series winners');
+  assert.deepEqual(settledKeys(match), [['map_handicap', 'hcp_home(-1.5)'], ['map_handicap', 'hcp_home(1.5)'], ['map_winner', 'map1_home'], ['map_winner', 'map2_home'], ['total_maps', 'small(2.5)'], ['winner', 'home']]);
+  assert.equal(match.settled.filter(item => item.type === 'winner').length, 1, 'map winners are not series winners');
 });
 
 test('a closed market without a 1/0 price is not a result', () => {

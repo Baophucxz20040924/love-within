@@ -17,6 +17,8 @@ export interface SportsBetDoc extends Document {
   pickKey: string;
   amount: number;
   multiplier: number;
+  /** Taken on an in-play price while the match was running (Valorant). */
+  inPlay: boolean;
   status: SportsBetStatus;
   payout: number;
   createdAt: Date;
@@ -33,6 +35,7 @@ const schema = new Schema<SportsBetDoc>({
   pickKey: { type: String, required: true, trim: true },
   amount: { type: Number, required: true, min: 1 },
   multiplier: { type: Number, required: true, min: 1.01 },
+  inPlay: { type: Boolean, default: false },
   status: { type: String, enum: ['pending', 'open', 'won', 'lost', 'cancelled'], default: 'pending', index: true },
   payout: { type: Number, default: 0, min: 0 },
   settledAt: { type: Date, default: null },

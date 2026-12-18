@@ -20,7 +20,7 @@ const iso = ms => new Date(Date.now() + ms).toISOString();
 const ID = n => String(n).padStart(24, '0');
 const logo = 'https://polymarket-upload.example/team.svg';
 const info = (series, stage, home, away, extra = {}) => ({ tournament: 'VCT', series, stage, bestOf: 3, homeTag: home.slice(0, 3).toUpperCase(), awayTag: away.slice(0, 3).toUpperCase(), homeLogo: logo, awayLogo: '', holdReason: '', ...extra });
-const full = [{ key: 'home', multiplier: 1.42 }, { key: 'away', multiplier: 2.95 }, { key: 'big(2.5)', multiplier: 2.08 }, { key: 'small(2.5)', multiplier: 1.77 }, { key: 'hcp_home(-1.5)', multiplier: 2.4 }, { key: 'hcp_away(1.5)', multiplier: 1.6 }];
+const full = [{ key: 'home', multiplier: 1.42 }, { key: 'away', multiplier: 2.95 }, { key: 'map1_home', multiplier: 1.52 }, { key: 'map1_away', multiplier: 2.59 }, { key: 'big(2.5)', multiplier: 2.08 }, { key: 'small(2.5)', multiplier: 1.77 }, { key: 'hcp_home(-1.5)', multiplier: 2.4 }, { key: 'hcp_away(1.5)', multiplier: 1.6 }];
 const match = (n, home, away, offset, extra) => ({
   id: ID(n), espnEventId: String(9000 + n), league: 'valorant', homeTeam: home, awayTeam: away, stadium: '', kickoff: iso(offset), odds: full,
   scoreHome: null, scoreAway: null, isLive: false, betLocked: false, status: 'open', voided: false, winnerKeys: [], ...extra,
@@ -28,7 +28,7 @@ const match = (n, home, away, offset, extra) => ({
 const matches = [
   match(1, 'FUT Esports', 'Aurora Gaming', 2 * HOUR + 10 * 60_000, { esport: info('Americas Kickoff: Last Chance Qualifier', 'Playoffs', 'FUT Esports', 'Aurora Gaming') }),
   match(2, 'Sharper Esport', 'MeatZn', 5 * HOUR, { odds: full.slice(0, 2), esport: info('Pacific Kickoff - Last Chance Qualifier', 'Playoffs', 'Sharper Esport', 'MeatZn') }),
-  match(3, 'Eintracht Frankfurt', 'Mandatory', -25 * 60_000, { odds: full.slice(0, 2), isLive: true, betLocked: true, scoreHome: 1, scoreAway: 0, liveOdds: [{ key: 'home', multiplier: 1.18 }, { key: 'away', multiplier: 5.05 }, { key: 'big(2.5)', multiplier: 1.6 }, { key: 'small(2.5)', multiplier: 2.3 }], liveOddsAt: iso(-30_000), esport: info('Americas Kickoff: Last Chance Qualifier', 'Group Stage', 'Eintracht Frankfurt', 'Mandatory') }),
+  match(3, 'Eintracht Frankfurt', 'Mandatory', -25 * 60_000, { odds: full.slice(0, 2), isLive: true, betLocked: true, scoreHome: 1, scoreAway: 0, liveOdds: [{ key: 'home', multiplier: 1.18 }, { key: 'away', multiplier: 5.05 }, { key: 'map2_home', multiplier: 1.74 }, { key: 'map2_away', multiplier: 2.13 }, { key: 'big(2.5)', multiplier: 1.6 }, { key: 'small(2.5)', multiplier: 2.3 }], liveOddsAt: iso(-30_000), esport: info('Americas Kickoff: Last Chance Qualifier', 'Group Stage', 'Eintracht Frankfurt', 'Mandatory', { maps: [{ name: 'Summit', home: 16, away: 14, state: 'done' }, { name: 'Bind', home: 5, away: 3, state: 'live' }, { name: 'Haven', home: 0, away: 0, state: 'upcoming' }] }) }),
   match(4, 'YFP Gaming', 'Leones', 26 * HOUR, { esport: info('Americas Kickoff: Last Chance Qualifier', 'Playoffs', 'YFP Gaming', 'Leones', { bestOf: 5 }) }),
   match(5, 'Team Liquid', 'CGN Esports', 4 * HOUR, { esport: { ...info('Phase 3', 'Playoffs', 'Team Liquid', 'CGN Esports'), tournament: 'Project Blender' } }),
   match(6, 'Gen.G', 'Rex Regum Qeon', 30 * HOUR, { esport: { ...info('Qualifier', 'Final', 'Gen.G', 'Rex Regum Qeon'), tournament: 'Esports World Cup' } }),
@@ -67,6 +67,11 @@ async function open(viewport, label, { feedDown = false } = {}) {
   }, 'qa-token');
   await context.route('https://polymarket-upload.example/**', route => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#3a7bd5"/><path d="M8 10l12 22 12-22" fill="none" stroke="#fff" stroke-width="5"/></svg>' }));
   const myBets = [...bets];
+  let repricedOnce = false;
+  // Each viewport starts from the same in-play prices.
+  const liveMatch = matches.find(item => item.isLive);
+  liveMatch.liveOdds = liveMatch.liveOdds.map(odd => (odd.key === 'home' ? { ...odd, multiplier: 1.18 } : odd));
+  liveMatch.liveOddsAt = iso(-30_000);
   await context.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     const p = url.pathname;
@@ -92,7 +97,14 @@ async function open(viewport, label, { feedDown = false } = {}) {
       const body = route.request().postDataJSON();
       placed.push(body);
       const target = matches.find(item => item.id === body.matchId);
-      const bet = { id: ID(99 + placed.length), matchId: body.matchId, pickKey: body.pickKey, amount: body.amount, multiplier: body.expectedMultiplier, status: 'open', payout: 0, createdAt: iso(0), settledAt: null, match: target };
+      // The first in-play attempt finds Polymarket shorter than the room showed: the server refuses and stores the new price.
+      if (target.isLive && !repricedOnce) {
+        repricedOnce = true;
+        target.liveOdds = target.liveOdds.map(odd => (odd.key === body.pickKey ? { ...odd, multiplier: 1.15 } : odd));
+        target.liveOddsAt = iso(0);
+        return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'SPORTS_ODDS_CHANGED', message: 'Hệ số đã thay đổi. Hãy chọn lại.', requestId: 'qa' } }) });
+      }
+      const bet = { id: ID(99 + placed.length), matchId: body.matchId, pickKey: body.pickKey, amount: body.amount, multiplier: body.expectedMultiplier, inPlay: target.isLive, status: 'open', payout: 0, createdAt: iso(0), settledAt: null, match: target };
       myBets.unshift(bet);
       return send({ bet, ember: 1000 - body.amount, revision: 1 });
     }
@@ -191,17 +203,20 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   await page.locator('.vlr-card').first().waitFor();
   expect(await page.locator('.vlr-card').count() === 5, 'five VCT matches');
   expect(await page.locator('.vlr-card[data-phase="live"]').count() === 1, 'one live card');
-  expect(await page.locator('.vlr-card[data-phase="live"] button').count() === 0, 'no picks while live');
   const live = page.locator('.vlr-card[data-phase="live"]');
   expect((await live.locator('.vlr-score').innerText()).replace(/\s/g, '') === '1:0', 'live map score');
   expect(await live.locator('.vlr-team .vlr-pips').count() === 2, 'map pips sit under each team');
-  // In-play prices are shown for reference next to the pre-match ones, never as buttons.
-  const inplay = live.getByRole('region', { name: 'Hệ số trong trận, chỉ tham khảo' });
-  expect(await inplay.count() === 1, 'in-play block on the live card');
-  expect(await inplay.locator('.vlr-odd__price').allInnerTexts().then(texts => texts.map(t => t.replace(/\s/g, '')).join(',')) === '×1,18,×5,05,×1,60,×2,30', 'in-play prices');
-  expect(await inplay.getByText('trước trận ×1,42').count() === 1, 'pre-match price kept for comparison');
-  expect(await inplay.locator('button').count() === 0, 'in-play prices are not bettable');
-  expect(await page.locator('.vlr-card[data-phase="upcoming"] .vlr-inplay').count() === 0, 'no in-play block before the start');
+  // Round score of every map: the finished one, the one being played, the one still to come.
+  const maps = live.getByRole('list', { name: 'Tỉ số round từng map' });
+  expect(await maps.locator('li').count() === 3, 'three maps listed');
+  expect(await maps.getByLabel('Map 2 Bind, Eintracht Frankfurt 5, Mandatory 3, đang đá').count() === 1, 'map in play with its round score');
+  expect((await maps.locator('li[data-state="done"] .vlr-maps__score').innerText()).replace(/\s/g, '') === '16–14', 'finished map score');
+  // In play the card takes tickets on in-play prices; the pre-match price is not shown anywhere.
+  const liveFrankfurt = live.getByRole('button', { name: /^Eintracht Frankfurt, thắng series, hệ số 1,18/ });
+  expect(await liveFrankfurt.count() === 1, 'live team block bets on the in-play price');
+  expect(await live.getByText(/trước trận/).count() === 0, 'no pre-match price on the live card');
+  expect(await live.getByText(/Cược trong trận · hệ số lúc \d{2}:\d{2}:\d{2}/).count() === 1, 'in-play price time');
+  expect(await page.getByText(/Đã cược/).count() === 0 && await page.locator('.vlr-mine').count() === 0, 'no "already bet" markers on the cards');
   expect(await page.locator('.vlr-team__badge img').count() >= 3, 'logos render');
   expect(await page.locator('.vlr-team__badge b').count() >= 1, 'tag fallback when there is no logo');
   expect(await page.getByText('Hệ số cập nhật lúc').count() === 1, 'refresh time shown');
@@ -210,8 +225,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   expect(whens.length === 4 && whens.every(text => /còn \d+ (giờ|phút|ngày)/.test(text)), `relative countdown on upcoming cards: ${whens}`);
   const firstDay = await page.locator('.vlr-day__heading h2').first().evaluate(el => el.textContent);
   expect(/^(Hôm nay|Ngày mai)/.test(firstDay), `day headings are relative: ${firstDay}`);
-  expect(await page.locator('.vlr-card[data-mine]').count() === 1, 'the match with my open ticket is marked');
-  expect(await page.getByText('Đã cược Tài 2,5 map · 30 Ember').count() === 1, 'marker text');
   // Series chips are short, keep the full name as the tooltip, and scroll in one row.
   const chip = page.getByRole('button', { name: /Pacific Kickoff/ });
   expect((await chip.innerText()).includes('LCQ') && (await chip.getAttribute('title')) === 'Pacific Kickoff - Last Chance Qualifier', 'series chip shortened with full title');
@@ -235,7 +248,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   expect(await teamPick.count() === 1, 'team block is the winner pick');
   const box = await teamPick.boundingBox();
   expect(box.height >= 44 && box.width >= 44, `team pick touch target ${box.width}x${box.height}`);
-  const more = card.getByRole('button', { name: /Tổng số map · Chấp map/ });
+  const more = card.getByRole('button', { name: /Thắng từng map · Tổng số map · Chấp map/ });
   expect((await more.getAttribute('aria-expanded')) === (viewport.width >= 900 ? 'true' : 'false'), 'extra markets folded on phones, open on desktop');
   if (viewport.width < 900) {
     expect(await card.locator('.vlr-extras').isHidden(), 'extras hidden before expanding');
@@ -243,7 +256,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     expect(cardBox.height < 330, `folded card height ${cardBox.height}`);
     await more.click();
   }
-  expect(await card.locator('.vlr-market').count() === 2, 'total and handicap markets');
+  expect(await card.locator('.vlr-market').count() === 3, 'map winner, total and handicap markets');
+  expect(await card.getByRole('button', { name: /^Map 1 · FUT Esports/ }).count() === 1, 'map 1 winner pick');
+  expect(await card.getByRole('button', { name: /^Tài 2,5 map/ }).count() === 1, 'over 2.5 maps');
   await card.getByRole('button', { name: /FUT Esports −1,5/ }).click();
   const form = card.getByRole('form', { name: 'Xác nhận cược' });
   await form.waitFor();
@@ -255,8 +270,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   await form.getByRole('button', { name: 'Đặt cược' }).click();
   await page.getByText('Đã đặt 100 Ember vào FUT Esports −1,5.').waitFor();
   expect(placed.at(-1).pickKey === 'hcp_home(-1.5)' && placed.at(-1).amount === 100 && placed.at(-1).expectedMultiplier === 2.4, `bet body ${JSON.stringify(placed.at(-1))}`);
-  await card.getByText('Đã cược FUT Esports −1,5 · 100 Ember').waitFor();
-  expect(await page.locator('.vlr-card[data-mine]').count() === 2, 'the card is marked after the bet');
+  expect(await page.getByText(/Đã cược/).count() === 0, 'still no marker after betting');
 
   // Betting on the team block, and an invalid stake keeps the button disabled
   await teamPick.click();
@@ -275,13 +289,32 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   await card.getByRole('form', { name: 'Xác nhận cược' }).waitFor();
   await page.keyboard.press('Escape');
 
+  // In play: the price moved on Polymarket before the click, so the server refuses once; the form stays open with
+  // the new price, and the second confirmation goes through at that price.
+  await liveFrankfurt.click();
+  const liveForm = live.getByRole('form', { name: 'Xác nhận cược trong trận' });
+  await liveForm.waitFor();
+  await liveForm.getByRole('button', { name: '50', exact: true }).click();
+  await liveForm.getByRole('button', { name: 'Đặt cược' }).click();
+  await page.getByText('Hệ số trong trận vừa đổi. Kiểm tra hệ số mới rồi đặt lại.').waitFor();
+  await liveForm.getByText('Hệ số vừa cập nhật ×1,18 → ×1,15.').waitFor();
+  expect((await liveForm.locator('.vlr-confirm__price').innerText()).replace(/\s/g, '') === '×1,15', 'the form follows the new price');
+  await shot(page, `${label}-4b-live-repriced`);
+  await liveForm.getByRole('button', { name: 'Đặt cược' }).click();
+  await page.getByText('Đã đặt 50 Ember vào Eintracht Frankfurt.').waitFor();
+  expect(placed.at(-1).pickKey === 'home' && placed.at(-1).expectedMultiplier === 1.15 && placed.at(-1).amount === 50, `in-play body ${JSON.stringify(placed.at(-1))}`);
+  // Map winner in play
+  if (viewport.width < 900) await live.getByRole('button', { name: /Thắng từng map/ }).click();
+  expect(await live.getByRole('button', { name: /^Map 2 · Mandatory/ }).count() === 1, 'the map in play can be bet on');
+
   // My bets: waiting and finished sections, the expected payout, and the link back to the match
   await page.goto('http://127.0.0.1:5173/friends/sports/valorant');
   await page.getByRole('button', { name: /Phiếu của tôi/ }).click();
   const headings = async () => (await page.getByRole('heading').allInnerTexts()).join(' | ');
   expect(await page.getByRole('heading', { name: 'Đang chờ' }).count() === 1, `${label}: waiting section; headings ${await headings()}`);
   expect(await page.getByRole('heading', { name: 'Đã xong' }).count() === 1, `${label}: finished section; headings ${await headings()}`);
-  expect(await page.locator('.vlr-history__row').count() === 4, 'four tickets');
+  expect(await page.locator('.vlr-history__row').count() === 5, 'five tickets');
+  expect(await page.locator('.vlr-chip--inplay').count() === 1, 'the in-play ticket is labelled');
   expect(await page.getByText(/Thắng · nhận 190 Ember/).count() === 1, 'won ticket');
   expect(await page.getByText('Thua', { exact: true }).count() === 1, 'lost ticket');
   expect(await page.getByText('Kết quả series 2–0').count() === 1, 'series result');
@@ -289,7 +322,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   await shot(page, `${label}-5-bets`);
   await page.locator('.vlr-history__link').filter({ hasText: 'YFP Gaming' }).click();
   await page.waitForURL(/\/friends\/sports\/valorant\/vct#vlr-match-/);
-  await page.locator('.vlr-card[data-mine]').first().waitFor();
+  await page.locator(`#${new URL(page.url()).hash.slice(1)}`).waitFor();
 
   // Unknown competition
   await page.goto('http://127.0.0.1:5173/friends/sports/valorant/khong-co');

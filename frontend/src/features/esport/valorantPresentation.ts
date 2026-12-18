@@ -21,6 +21,21 @@ export function valorantLocked(match: SportsMatch, now = Date.now()): boolean {
   return match.betLocked || match.isLive || match.status !== 'open' || Date.parse(match.kickoff) - now < LOCK_LEAD_MS;
 }
 
+/** In-play prices count as current for this long; the server refreshes them once a minute and uses the same limit. */
+export const LIVE_TTL_MS = 3 * 60_000;
+
+/** A running match taking in-play tickets: it has in-play prices and they are recent. */
+export function liveBettable(match: SportsMatch, now = Date.now()): boolean {
+  if (match.status !== 'open' || !match.isLive || !match.liveOdds?.length || !match.liveOddsAt) return false;
+  return now - Date.parse(match.liveOddsAt) <= LIVE_TTL_MS;
+}
+
+/** The prices a card bets on: in-play ones while the match runs, pre-match ones before. */
+export function bettableOdds(match: SportsMatch, now = Date.now()): SportsOdd[] {
+  if (matchPhase(match, now) === 'live') return liveBettable(match, now) ? match.liveOdds ?? [] : [];
+  return valorantLocked(match, now) ? [] : match.odds;
+}
+
 export interface LeagueGroup {
   slug: string;
   name: string;
@@ -54,10 +69,12 @@ export function groupByLeague(matches: readonly SportsMatch[], now = Date.now())
 
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 
-/** The label of a pick in Valorant terms: the team for a series winner, "Tài 2,5 map", "Team −1,5 map". */
+/** The label of a pick in Valorant terms: the team for a series winner, "Tài 2,5 map", "Team −1,5 map", "Map 2 · Team". */
 export function pickTitle(odd: Pick<SportsOdd, 'key'>, match: Pick<SportsMatch, 'homeTeam' | 'awayTeam'>): string {
   if (odd.key === 'home') return match.homeTeam;
   if (odd.key === 'away') return match.awayTeam;
+  const map = /^map(\d+)_(home|away)$/.exec(odd.key);
+  if (map) return `Map ${map[1]} · ${map[2] === 'home' ? match.homeTeam : match.awayTeam}`;
   const line = /^(big|small|hcp_home|hcp_away)\(([-+]?\d+(?:\.\d+)?)\)$/.exec(odd.key);
   if (!line) return odd.key;
   const value = Number(line[2]);
@@ -67,18 +84,25 @@ export function pickTitle(odd: Pick<SportsOdd, 'key'>, match: Pick<SportsMatch, 
   return `${team} ${value > 0 ? '+' : value < 0 ? '−' : ''}${number.format(Math.abs(value))}`;
 }
 
-export interface MarketRow { id: string; odds: SportsOdd[] }
-export interface MarketGroup { id: 'winner' | 'total' | 'handicap'; title: string; rows: MarketRow[] }
+export interface MarketRow { id: string; odds: SportsOdd[]; label?: string }
+export interface MarketGroup { id: 'winner' | 'maps' | 'total' | 'handicap'; title: string; rows: MarketRow[] }
 
 const lineOf = (key: string) => Number(/\(([-+]?\d+(?:\.\d+)?)\)/.exec(key)?.[1] ?? NaN);
 
-/** Winner, total maps and map handicap, each as rows of two opposing picks. Missing sides leave the row out. */
+/** Winner, map winners, total maps and map handicap, each as rows of two opposing picks. Missing sides leave the row out. */
 export function marketGroups(odds: readonly SportsOdd[]): MarketGroup[] {
   const find = (key: string) => odds.find(odd => odd.key === key);
   const groups: MarketGroup[] = [];
 
   const winner = [find('home'), find('away')].filter((odd): odd is SportsOdd => !!odd);
   if (winner.length) groups.push({ id: 'winner', title: 'Thắng series', rows: [{ id: 'winner', odds: winner }] });
+
+  const mapNumbers = [...new Set(odds.map(odd => Number(/^map(\d+)_/.exec(odd.key)?.[1])).filter(Number.isInteger))].sort((a, b) => a - b);
+  const mapRows = mapNumbers.flatMap(map => {
+    const pair = [find(`map${map}_home`), find(`map${map}_away`)].filter((odd): odd is SportsOdd => !!odd);
+    return pair.length === 2 ? [{ id: `map-${map}`, odds: pair, label: `Map ${map}` }] : [];
+  });
+  if (mapRows.length) groups.push({ id: 'maps', title: 'Thắng từng map', rows: mapRows });
 
   const totalLines = [...new Set(odds.filter(odd => /^(big|small)\(/.test(odd.key)).map(odd => lineOf(odd.key)))].sort((a, b) => a - b);
   const totalRows = totalLines.flatMap(line => {

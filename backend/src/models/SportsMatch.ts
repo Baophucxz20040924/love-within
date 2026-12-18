@@ -25,6 +25,20 @@ export interface SportsEsportInfo {
    * winner market yet, or its resolution disagrees with the score. Empty while nothing is held.
    */
   holdReason?: EsportHoldReason;
+  /** Round score of every map from vlr.gg, home/away in Polymarket's order. Empty when vlr.gg has no match for it. */
+  maps?: EsportMapScore[];
+  vlrMatchId?: string;
+  /** vlr.gg lists the teams the other way round from Polymarket. */
+  vlrSwapped?: boolean;
+  /** Winner of each played map, set when the match closes from the feed; drives the "Map N winner" tickets. */
+  mapWinners?: string[];
+}
+
+export interface EsportMapScore {
+  name: string;
+  home: number;
+  away: number;
+  state: 'done' | 'live' | 'upcoming';
 }
 
 export type EsportHoldReason = '' | 'score_incomplete' | 'awaiting_settlement' | 'settlement_mismatch';
@@ -79,6 +93,15 @@ const esportSchema = new Schema<SportsEsportInfo>({
   homeLogo: { type: String, default: '' },
   awayLogo: { type: String, default: '' },
   holdReason: { type: String, enum: ESPORT_HOLD_REASONS, default: '' },
+  maps: { type: [new Schema<EsportMapScore>({
+    name: { type: String, required: true },
+    home: { type: Number, default: 0 },
+    away: { type: Number, default: 0 },
+    state: { type: String, enum: ['done', 'live', 'upcoming'], default: 'upcoming' },
+  }, { _id: false })], default: [] },
+  vlrMatchId: { type: String, default: '' },
+  vlrSwapped: { type: Boolean, default: false },
+  mapWinners: { type: [String], default: [] },
 }, { _id: false });
 
 const schema = new Schema<SportsMatchDoc>({

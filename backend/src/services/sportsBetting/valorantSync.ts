@@ -1,11 +1,13 @@
+import type { Types } from 'mongoose';
 import { env } from '../../config/env.js';
 import { SportsFeedCheckpoint } from '../../models/SportsFeedCheckpoint.js';
-import { SportsMatch, type EsportHoldReason, type SportsMatchDoc, type SportsOdd } from '../../models/SportsMatch.js';
+import { SportsMatch, type EsportHoldReason, type EsportMapScore, type SportsMatchDoc, type SportsOdd } from '../../models/SportsMatch.js';
 import { logger } from '../../utils/logger.js';
 import {
   DEFAULT_QUALITY, buildEsportMatch, fetchGammaEvent, fetchGammaEvents, isAllowedLeague,
   type EsportIncomingMatch, type GammaConfig, type MarketQualityOptions,
 } from '../esport/polymarket.js';
+import { fetchVlrDetails, fetchVlrLive, findVlrMatch, type VlrConfig, type VlrLiveMatch } from '../esport/vlr.js';
 import { resolveMarketWinnerKeys } from './espn.js';
 
 type Settle = (match: SportsMatchDoc) => Promise<void>;
@@ -66,7 +68,22 @@ function gammaConfig(): GammaConfig {
 }
 
 function quality(): MarketQualityOptions {
-  return { ...DEFAULT_QUALITY, price: { ...DEFAULT_QUALITY.price, margin: env.sports.valorantMargin } };
+  return {
+    ...DEFAULT_QUALITY,
+    price: { ...DEFAULT_QUALITY.price, margin: env.sports.valorantMargin },
+    model: { ...DEFAULT_QUALITY.price, margin: env.sports.valorantModelMargin },
+  };
+}
+
+/** In-play prices count as current for this long; the feed refreshes them once a minute. */
+export const VALORANT_LIVE_TTL = 3 * MINUTE;
+
+/** A running match that takes in-play tickets: its in-play prices are recent. */
+export function valorantLiveFilter(now: Date) {
+  return {
+    league: 'valorant' as const, status: 'open', isLive: true, feedState: 'in',
+    liveOddsAt: { $gte: new Date(now.getTime() - VALORANT_LIVE_TTL) }, 'liveOdds.0': { $exists: true },
+  };
 }
 
 /** A best-of-N series is finished once a team has the majority of maps. Anything else needs a human look. */
@@ -77,27 +94,50 @@ export function seriesComplete(match: Pick<EsportIncomingMatch, 'bestOf' | 'mapS
   return match.bestOf === null ? best > 0 : best >= Math.ceil(match.bestOf / 2);
 }
 
+/** Winner of each played map as Polymarket resolved its "Map N Winner" market: index 0 is map 1. */
+export function mapWinnersOf(match: Pick<EsportIncomingMatch, 'settled' | 'mapScoreHome' | 'mapScoreAway'>): Map<number, 'home' | 'away'> {
+  const played = (match.mapScoreHome ?? 0) + (match.mapScoreAway ?? 0);
+  const winners = new Map<number, 'home' | 'away'>();
+  for (const market of match.settled) {
+    if (market.type !== 'map_winner' || market.map === null || market.map > played) continue;
+    const side = /_(home|away)$/.exec(market.winnerKey)?.[1] as 'home' | 'away' | undefined;
+    if (side) winners.set(market.map, side);
+  }
+  return winners;
+}
+
+type SettlementInput = Pick<EsportIncomingMatch, 'bestOf' | 'mapScoreHome' | 'mapScoreAway' | 'settled' | 'mapMarkets'>;
+
 /**
  * Why an ended match may not be settled yet. Tickets are paid from the map score, but only once Polymarket has
- * resolved the winner market and every market it resolved agrees with that score. Two sources, one result.
+ * resolved the winner market and every market it resolved agrees with that score. Every played map that has a
+ * "Map N Winner" market must be resolved too, its winners must add up to the score, and where vlr.gg has the
+ * map's round score it must name the same winner.
  */
-export function settlementHold(match: Pick<EsportIncomingMatch, 'bestOf' | 'mapScoreHome' | 'mapScoreAway' | 'settled'>): EsportHoldReason {
+export function settlementHold(match: SettlementInput, vlrMaps: readonly EsportMapScore[] = []): EsportHoldReason {
   if (!seriesComplete(match)) return 'score_incomplete';
   if (!match.settled.some(market => market.type === 'winner')) return 'awaiting_settlement';
-  const agrees = match.settled.every(market => resolveMarketWinnerKeys(match.mapScoreHome!, match.mapScoreAway!, [{ key: market.winnerKey }]).includes(market.winnerKey));
-  return agrees ? '' : 'settlement_mismatch';
+  const seriesMarkets = match.settled.filter(market => market.type !== 'map_winner');
+  const agrees = seriesMarkets.every(market => resolveMarketWinnerKeys(match.mapScoreHome!, match.mapScoreAway!, [{ key: market.winnerKey }]).includes(market.winnerKey));
+  if (!agrees) return 'settlement_mismatch';
+
+  const played = match.mapScoreHome! + match.mapScoreAway!;
+  const winners = mapWinnersOf(match);
+  const homeMaps = [...winners.values()].filter(side => side === 'home').length;
+  const awayMaps = winners.size - homeMaps;
+  if (homeMaps > match.mapScoreHome! || awayMaps > match.mapScoreAway!) return 'settlement_mismatch';
+  for (const [index, map] of vlrMaps.entries()) {
+    const polymarket = winners.get(index + 1);
+    if (map.state !== 'done' || !polymarket) continue;
+    if ((map.home > map.away ? 'home' : 'away') !== polymarket) return 'settlement_mismatch';
+  }
+  if (match.mapMarkets.some(map => map <= played && !winners.has(map))) return 'awaiting_settlement';
+  return '';
 }
 
 export function flattenOdds(match: EsportIncomingMatch): SportsOdd[] {
   const byKey = new Map<string, SportsOdd>();
   for (const market of match.markets) for (const odd of market.odds) byKey.set(odd.key, { key: odd.key, multiplier: odd.multiplier });
-  return [...byKey.values()];
-}
-
-/** New prices replace old ones by pick key; a pick missing from the new read keeps its last price. */
-export function mergeOdds(previous: readonly SportsOdd[], current: readonly SportsOdd[]): SportsOdd[] {
-  const byKey = new Map(previous.map(odd => [odd.key, { key: odd.key, multiplier: odd.multiplier }]));
-  for (const odd of current) byKey.set(odd.key, { key: odd.key, multiplier: odd.multiplier });
   return [...byKey.values()];
 }
 
@@ -124,41 +164,107 @@ export async function refreshEsportMatch(match: EsportIncomingMatch, now: Date, 
   // Only matches players can bet on are worth a row. Anything else is stored once it already exists.
   if (!await SportsMatch.exists(identity).exec() && (state !== 'pre' || !odds.length)) return;
 
-  const hold: EsportHoldReason = match.state === 'ended' ? settlementHold(match) : '';
+  const info = {
+    tournament: match.league, series: match.series, stage: match.stage, bestOf: match.bestOf,
+    homeTag: match.homeTag, awayTag: match.awayTag, homeLogo: match.homeLogo, awayLogo: match.awayLogo,
+  };
   const fields = {
     homeTeam: match.homeTeam, awayTeam: match.awayTeam, stadium: '', kickoff: match.kickoff,
     feedState: state, isLive: state === 'in', betLocked: state !== 'pre', syncedAt: now,
     scoreHome: match.mapScoreHome, scoreAway: match.mapScoreAway,
-    esport: {
-      tournament: match.league, series: match.series, stage: match.stage, bestOf: match.bestOf,
-      homeTag: match.homeTag, awayTag: match.awayTag, homeLogo: match.homeLogo, awayLogo: match.awayLogo,
-      holdReason: hold,
-    },
-    // The pre-match prices stay on `odds` once the match starts, so the winning keys and the tickets' history keep
-    // their reference. In-play prices go to `liveOdds` (shown, never bet on), merged below so a pick whose book is
-    // momentarily too wide keeps its last price.
+    // The pre-match prices stay on `odds` once the match starts: the tickets taken before the start keep their
+    // reference. In-play prices replace `liveOdds` on every read; an empty in-play book keeps the last read, which
+    // then ages out of VALORANT_LIVE_TTL and stops taking tickets.
     ...(state === 'pre' ? { odds } : {}),
+    ...(state === 'in' && odds.length ? { liveOdds: odds, liveOddsAt: now } : {}),
   };
-  const existing = await SportsMatch.findOneAndUpdate(identity, { $setOnInsert: { ...fields, sport: 'valorant' } }, { upsert: true, new: true }).exec();
+  const existing = await SportsMatch.findOneAndUpdate(identity, { $setOnInsert: { ...fields, esport: { ...info, holdReason: '' }, sport: 'valorant' } }, { upsert: true, new: true }).exec();
   if (existing.status === 'closed') return;
-  const livePart = state === 'in' && odds.length ? { liveOdds: mergeOdds(existing.liveOdds ?? [], odds), liveOddsAt: now } : {};
+
+  const hold: EsportHoldReason = match.state === 'ended' ? settlementHold(match, existing.esport?.maps ?? []) : '';
   if (hold === 'settlement_mismatch' && existing.esport?.holdReason !== hold) {
     logger.warn('Polymarket Valorant result disagrees with the map score; tickets held', {
       event: match.providerEventId, teams: `${match.homeTeam} vs ${match.awayTeam}`, score: `${match.mapScoreHome}-${match.mapScoreAway}`,
       settled: match.settled.map(market => `${market.type}:${market.winnerKey}`),
+      vlr: (existing.esport?.maps ?? []).map(map => `${map.name} ${map.home}-${map.away} ${map.state}`),
     });
   }
 
   const closing = match.state === 'ended' && hold === '';
-  // Winning keys are the picks players could have taken: the pre-match odds stored on the row. The feed's current
-  // markets shrink as Polymarket resolves them, so they are only a fallback for a row that never stored any.
-  const winners = closing ? resolveMarketWinnerKeys(match.mapScoreHome!, match.mapScoreAway!, existing.odds.length ? existing.odds : odds) : [];
+  // Winning keys of the series markets from the stored pre-match odds (the feed's open markets shrink as Polymarket
+  // resolves them), plus the map winners. Each ticket is settled by its own key, so in-play lines are covered too.
+  const seriesWinners = closing ? resolveMarketWinnerKeys(match.mapScoreHome!, match.mapScoreAway!, existing.odds.length ? existing.odds : odds) : [];
+  const mapWinners = closing ? mapWinnersOf(match) : new Map<number, 'home' | 'away'>();
+  const mapList = Array.from({ length: (match.mapScoreHome ?? 0) + (match.mapScoreAway ?? 0) }, (_, i) => mapWinners.get(i + 1) ?? '');
+  const winners = [...seriesWinners, ...[...mapWinners].map(([map, side]) => `map${map}_${side}`)];
+  // Sub-fields of `esport` one by one, so the vlr.gg map scores stored beside them survive.
+  const esportSet = Object.fromEntries(Object.entries({ ...info, holdReason: hold }).map(([key, value]) => [`esport.${key}`, value]));
   const updated = await SportsMatch.findOneAndUpdate({
     _id: existing._id, status: 'open', ...(closing ? {} : { $or: [{ syncedAt: null }, { syncedAt: { $lte: now } }] }),
   }, {
-    $set: { ...fields, ...livePart, ...(closing && { status: 'closed', voided: false, betLocked: true, isLive: false, winnerKeys: winners, winnerKey: winners[0] ?? '', settledAt: now }) },
+    $set: {
+      ...fields, ...esportSet,
+      ...(closing && { status: 'closed', voided: false, betLocked: true, isLive: false, winnerKeys: winners, winnerKey: winners[0] ?? '', settledAt: now, 'esport.mapWinners': mapList }),
+    },
   }, { new: true }).exec();
   if (updated && closing) await settle(updated);
+}
+
+/**
+ * Re-read one running match from Polymarket right before an in-play ticket is taken, and store the fresh prices.
+ * Returns the pick's current multiplier, or null when the match is no longer running or the pick has no price.
+ */
+export async function confirmLivePrice(matchId: Types.ObjectId, providerEventId: string, pickKey: string, now: Date): Promise<number | null> {
+  const event = await fetchGammaEvent(gammaConfig(), providerEventId);
+  const match = event && buildEsportMatch(event, now, quality());
+  if (!match || (match.state !== 'live' && match.state !== 'started')) return null;
+  const odds = flattenOdds(match);
+  if (odds.length) {
+    await SportsMatch.updateOne({ _id: matchId, status: 'open', isLive: true }, {
+      $set: { liveOdds: odds, liveOddsAt: now, scoreHome: match.mapScoreHome, scoreAway: match.mapScoreAway },
+    }).exec();
+  }
+  return odds.find(odd => odd.key === pickKey)?.multiplier ?? null;
+}
+
+function vlrConfig(): VlrConfig | null {
+  const baseUrl = env.sports.valorantVlrUrl.trim().replace(/\/+$/, '');
+  return baseUrl ? { baseUrl, timeoutMs: env.sports.valorantTimeoutMs } : null;
+}
+
+/**
+ * Round scores from vlr.gg for the matches in play and those that just ended: one request finds the vlr match of a
+ * new pair, then one per match reads its maps. Failures only leave the previous scores in place.
+ */
+async function refreshVlrMaps(now: Date, onlyNew = false): Promise<void> {
+  const config = vlrConfig();
+  if (!config) return;
+  const rows = await SportsMatch.find({
+    league: 'valorant', feedState: { $in: ['in', 'post'] }, kickoff: { $gte: new Date(now.getTime() - 24 * HOUR), $lte: now },
+    $or: [{ status: 'open' }, { settledAt: { $gte: new Date(now.getTime() - 30 * MINUTE) } }],
+    ...(onlyNew ? { 'esport.vlrMatchId': { $in: ['', null] } } : {}),
+  }).select('homeTeam awayTeam esport').limit(10).exec();
+  let live: VlrLiveMatch[] | null = null;
+  for (const row of rows) {
+    try {
+      let id = row.esport?.vlrMatchId ?? '';
+      let swapped = row.esport?.vlrSwapped ?? false;
+      if (!id) {
+        live ??= await fetchVlrLive(config);
+        const found = findVlrMatch(row.homeTeam, row.awayTeam, live);
+        if (!found) continue;
+        ({ id, swapped } = found);
+      }
+      const details = await fetchVlrDetails(config, id);
+      if (!details) continue;
+      const maps: EsportMapScore[] = details.maps.map(map => ({
+        name: map.name, home: swapped ? map.team2 : map.team1, away: swapped ? map.team1 : map.team2, state: map.state,
+      }));
+      await SportsMatch.updateOne({ _id: row._id }, { $set: { 'esport.vlrMatchId': id, 'esport.vlrSwapped': swapped, 'esport.maps': maps } }).exec();
+    } catch (error) {
+      logger.warn('vlr.gg map scores unavailable', { match: String(row._id), error: error instanceof Error ? error.message : String(error) });
+    }
+  }
 }
 
 /** Atomically claim the right to call Polymarket, so two processes share one request per interval. */
@@ -209,6 +315,8 @@ export async function refreshValorant(now: Date, settle: Settle): Promise<number
     logger.warn('Polymarket Valorant events unavailable', { error: error instanceof Error ? error.message : String(error) });
     return 0;
   }
+  // Round scores first, so a match ending in this pass is cross-checked against the latest map results.
+  if (inPlay) await refreshVlrMaps(now);
 
   const seen = new Set<string>();
   for (const event of events) {
@@ -233,6 +341,8 @@ export async function refreshValorant(now: Date, settle: Settle): Promise<number
   }
 
   await voidAbandoned(now, settle);
+  // A match that went live in this pass gets its vlr.gg match and first round scores right away.
+  await refreshVlrMaps(now, true);
   await SportsFeedCheckpoint.updateOne({ _id: CHECKPOINT, lastAttemptAt: now }, { $set: { lastSuccessAt: now } }).exec();
   return seen.size;
 }

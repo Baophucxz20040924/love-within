@@ -288,7 +288,6 @@
 @media (hover: hover) { .vlr-card[data-phase="upcoming"]:hover { background: rgba(255, 70, 85, .55); } }
 .vlr-card[data-phase="live"] { background: var(--vlr-red); }
 .vlr-card[data-phase="final"] { opacity: .92; }
-.vlr-card[data-mine] { background: linear-gradient(180deg, var(--vlr-win), var(--vlr-line) 60%); }
 @keyframes vlr-enter { from { opacity: 0; transform: translate(-8px, 6px) skewX(-2deg); } }
 .vlr-card__top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .vlr-card__top time { font-family: var(--vlr-display); font-size: 1.2rem; font-weight: 600; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
@@ -338,19 +337,22 @@
 .vlr-pips i { width: 12px; height: 5px; background: rgba(236, 232, 225, .2); transform: skewX(-24deg); }
 .vlr-pips i.is-won { background: var(--vlr-red); }
 
-/* In-play prices: reference only while the match runs, refreshed every minute, never buttons. */
-.vlr-inplay { display: grid; gap: 8px; padding: 10px 12px; background: rgba(255, 70, 85, .07); box-shadow: inset 3px 0 0 var(--vlr-red); }
-.vlr-inplay header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
-.vlr-inplay h3 { margin: 0; color: var(--vlr-ink); font-family: var(--vlr-display); font-size: .85rem; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; }
-.vlr-inplay header span { color: var(--vlr-muted); font-size: .75rem; }
-.vlr-inplay__row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.vlr-inplay__pick { display: grid; gap: 1px; padding: 6px 10px; background: rgba(11, 19, 27, .55); box-shadow: inset 0 0 0 1px var(--vlr-line); }
-.vlr-inplay__pick small { color: var(--vlr-muted); font-size: .72rem; }
-.vlr-inplay__row--minor .vlr-odd__price { font-size: 1.05rem; }
-
-/* "Already bet" markers */
-.vlr-mine { display: grid; gap: 4px; margin: 0; padding: 8px 10px; list-style: none; background: rgba(70, 214, 166, .1); color: var(--vlr-win); font-size: .82rem; box-shadow: inset 3px 0 0 var(--vlr-win); }
-.vlr-mine li { display: flex; align-items: center; gap: 6px; }
+/* Round score of every map (vlr.gg) */
+.vlr-maps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.vlr-maps li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; min-height: 32px; padding: 4px 10px; background: rgba(11, 19, 27, .5); box-shadow: inset 0 0 0 1px var(--vlr-line); }
+.vlr-maps li[data-state="live"] { background: rgba(255, 70, 85, .1); box-shadow: inset 3px 0 0 var(--vlr-red), inset 0 0 0 1px rgba(255, 70, 85, .35); }
+.vlr-maps li[data-state="upcoming"] { opacity: .6; }
+.vlr-maps__name { min-width: 0; overflow: hidden; color: var(--vlr-muted); font-size: .82rem; white-space: nowrap; text-overflow: ellipsis; }
+.vlr-maps__name b { margin-right: 4px; color: var(--vlr-ink); font-family: var(--vlr-display); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.vlr-maps__score { display: inline-flex; align-items: center; gap: 6px; font-family: var(--vlr-display); font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.vlr-maps__score i { color: var(--vlr-muted); font-style: normal; }
+.vlr-maps__score b { min-width: 2ch; color: var(--vlr-muted); text-align: center; }
+.vlr-maps__score b.is-won, .vlr-maps li[data-state="live"] .vlr-maps__score b { color: var(--vlr-ink); }
+.vlr-maps__score--muted { color: var(--vlr-muted); }
+.vlr-maps__live { color: var(--vlr-red); font-family: var(--vlr-display); font-size: .75rem; font-style: normal; letter-spacing: .1em; text-transform: uppercase; }
+.vlr-note--live { display: flex; align-items: center; gap: 7px; color: var(--vlr-ink); font-size: .8rem; }
+.vlr-note--live i { width: 7px; height: 7px; border-radius: 50%; background: var(--vlr-red); animation: vlr-pulse 1.4s ease-in-out infinite; }
+.vlr-chip--inplay { margin-right: 4px; background: var(--vlr-red-btn); color: #fff; vertical-align: 1px; }
 
 /* Markets */
 .vlr-markets { display: grid; gap: 10px; }
@@ -511,7 +513,7 @@
 
 .vlr-page :focus-visible, .esport-lobby :focus-visible { outline: 2px solid var(--vlr-ink); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
-  .vlr-live i, .vlr-card, .vlr-odd__price svg, .vlr-empty--updating svg, .vlr-skeleton::before { animation: none; }
+  .vlr-live i, .vlr-note--live i, .vlr-card, .vlr-odd__price svg, .vlr-empty--updating svg, .vlr-skeleton::before { animation: none; }
   .vlr-card, .vlr-league, .vlr-odd, .vlr-team--pick, .vlr-more svg { transition: none; }
 }
 @media (max-width: 420px) {

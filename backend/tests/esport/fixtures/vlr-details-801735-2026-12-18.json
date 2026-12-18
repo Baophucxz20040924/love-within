@@ -1,0 +1,101 @@
+{
+ "status": "success",
+ "data": {
+  "status": 200,
+  "segments": [
+   {
+    "match_id": "801735",
+    "event": {
+     "name": "VCT 2027: Pacific Kickoff - Last Chance Main Event: Upper Final",
+     "series": "Main Event: Upper Final",
+     "logo": "https://owcdn.net/img/640f5ae002674.png"
+    },
+    "date": "Friday, December 18 3:00 AM EST Patch 13.11",
+    "status": "live",
+    "teams": [
+     {
+      "id": "623",
+      "name": "Sharper Esports",
+      "tag": "",
+      "logo": "https://owcdn.net/img/698dc40a29cda.png",
+      "score": "0",
+      "is_winner": false
+     },
+     {
+      "id": "22234",
+      "name": "MeatZn",
+      "tag": "",
+      "logo": "https://owcdn.net/img/6b1dfce0b97a5.png",
+      "score": "1",
+      "is_winner": false
+     }
+    ],
+    "maps": [
+     {
+      "map_name": "Summit",
+      "picked_by": "PICK",
+      "duration": "1:18:05",
+      "score": {
+       "team1": 14,
+       "team2": 16
+      },
+      "score_ct": {
+       "team1": "9",
+       "team2": "9"
+      },
+      "score_t": {
+       "team1": "3",
+       "team2": "3"
+      },
+      "score_ot": {
+       "team1": "2",
+       "team2": "4"
+      }
+     },
+     {
+      "map_name": "Bind",
+      "picked_by": "PICK",
+      "duration": "-",
+      "score": {
+       "team1": 5,
+       "team2": 3
+      },
+      "score_ct": {
+       "team1": "0",
+       "team2": "3"
+      },
+      "score_t": {
+       "team1": "5",
+       "team2": "0"
+      },
+      "score_ot": {
+       "team1": "",
+       "team2": ""
+      }
+     },
+     {
+      "map_name": "Haven",
+      "picked_by": "",
+      "duration": "-",
+      "score": {
+       "team1": 0,
+       "team2": 0
+      },
+      "score_ct": {
+       "team1": "",
+       "team2": ""
+      },
+      "score_t": {
+       "team1": "",
+       "team2": ""
+      },
+      "score_ot": {
+       "team1": "",
+       "team2": ""
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

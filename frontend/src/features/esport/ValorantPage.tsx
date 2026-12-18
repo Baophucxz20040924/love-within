@@ -10,7 +10,7 @@ import { calculatePayout, formatDay, formatEmber, formatKickoff, formatOdds, mat
 import type { SportsBet, SportsMatch, SportsOdd, SportsState } from '../sports/types';
 import { ValorantMatchCard, cardDomId } from './ValorantMatchCard';
 import {
-  betOutcome, countdown, dayLabel, groupByLeague, leagueBadge, leagueSlug, matchPhase, openBetsByMatch, pickTitle, seriesShortName, valorantLocked,
+  betOutcome, countdown, dayLabel, groupByLeague, leagueBadge, leagueSlug, matchPhase, openBetsByMatch, pickTitle, seriesShortName, bettableOdds,
   type LeagueGroup,
 } from './valorantPresentation';
 import riotWordmark from './assets/riot-games-wordmark.svg';
@@ -50,9 +50,9 @@ function Credit() {
 function Rules() {
   return <details className="vlr-rules">
     <summary><Icon name="bookOpen" size={16} />Luật cược Valorant</summary>
-    <p>Cược đóng 5 phút trước giờ đấu. Phiếu thắng nhận tiền cược nhân hệ số đã xác nhận, đã gồm vốn. Phiếu thua mất số Ember đã đặt.</p>
-    <p><b>Thắng series:</b> bấm vào đội để cược đội đó thắng nhiều map hơn. <b>Tài/Xỉu:</b> tổng số map của hai đội vượt mốc thì Tài, không vượt thì Xỉu. <b>Chấp map:</b> cộng mức chấp vào hiệu số map, lớn hơn 0 thì thắng.</p>
-    <p>Hệ số tham chiếu giá thị trường dự đoán của Polymarket và tự làm mới mỗi 45 giây. Giờ hiển thị là giờ Việt Nam. Trận không có kết quả sau 14 ngày được hoàn vốn.</p>
+    <p>Cược trước trận đóng 5 phút trước giờ đấu và mở lại khi trận bắt đầu, lúc đó dùng hệ số trong trận (cập nhật mỗi phút). Phiếu thắng nhận tiền cược nhân hệ số đã xác nhận, đã gồm vốn. Phiếu thua mất số Ember đã đặt.</p>
+    <p><b>Thắng series:</b> bấm vào đội để cược đội đó thắng nhiều map hơn. <b>Thắng từng map:</b> đội thắng map đó; map không được đá thì hoàn vốn. <b>Tài/Xỉu:</b> tổng số map của hai đội vượt mốc thì Tài, không vượt thì Xỉu. <b>Chấp map:</b> cộng mức chấp vào hiệu số map, lớn hơn 0 thì thắng.</p>
+    <p>Hệ số tham chiếu giá thị trường dự đoán của Polymarket. Khi Polymarket chưa có giá Tài/Xỉu hay chấp map trước trận, hệ số được tính từ giá thắng series. Cược trong trận được kiểm lại với Polymarket lúc đặt: hệ số giảm thì phải xác nhận lại. Tỉ số round lấy từ vlr.gg. Giờ hiển thị là giờ Việt Nam. Trận không có kết quả sau 14 ngày được hoàn vốn.</p>
   </details>;
 }
 
@@ -112,9 +112,9 @@ function TicketRow({ bet }: { bet: SportsBet }) {
     </div>
     <h3>{match ? `${match.homeTeam} // ${match.awayTeam}` : 'Trận đã dọn lịch'}</h3>
     {match?.esport && <span className="vlr-chip">{match.esport.tournament}{match.esport.series ? ` · ${seriesShortName(match.esport.series)}` : ''}</span>}
-    <p>{match ? pickTitle({ key: bet.pickKey }, match) : bet.pickKey} · ×{formatOdds(bet.multiplier)} · {formatEmber(bet.amount)} Ember</p>
+    <p>{bet.inPlay && <span className="vlr-chip vlr-chip--inplay">Trong trận</span>} {match ? pickTitle({ key: bet.pickKey }, match) : bet.pickKey} · ×{formatOdds(bet.multiplier)} · {formatEmber(bet.amount)} Ember</p>
     {open && <p className="vlr-history__expect">Nếu thắng nhận {formatEmber(calculatePayout(bet.amount, bet.multiplier))} Ember</p>}
-    {finished && <p>Kết quả series {match.scoreHome ?? '—'}–{match.scoreAway ?? '—'}</p>}
+    {finished && <p>Kết quả series {match.scoreHome ?? '—'}–{match.scoreAway ?? '—'}{match.esport?.maps?.some(map => map.state === 'done') ? ` (${match.esport.maps.filter(map => map.state === 'done').map(map => `${map.name} ${map.home}–${map.away}`).join(', ')})` : ''}</p>}
     {match && match.status === 'open' && matchPhase(match) === 'live' && <p>Đang diễn ra · {match.scoreHome ?? 0}–{match.scoreAway ?? 0}</p>}
   </>;
   return <article className="vlr-history__row" data-status={bet.status}>
@@ -144,7 +144,6 @@ interface RoomProps {
   group: LeagueGroup;
   ember: number;
   busy: boolean;
-  pending: Map<string, SportsBet[]>;
   updatedAt: number;
   selected: { matchId: string; odd: SportsOdd } | null;
   setSelected: (value: { matchId: string; odd: SportsOdd } | null) => void;
@@ -154,7 +153,7 @@ interface RoomProps {
 }
 
 /** One competition: series filter, search and the matches by day. */
-function LeagueRoom({ group, ember, busy, pending, updatedAt, selected, setSelected, amounts, setAmounts, place }: RoomProps) {
+function LeagueRoom({ group, ember, busy, updatedAt, selected, setSelected, amounts, setAmounts, place }: RoomProps) {
   const [series, setSeries] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const names = group.series.filter(item => item.name);
@@ -194,7 +193,7 @@ function LeagueRoom({ group, ember, busy, pending, updatedAt, selected, setSelec
       return <section key={key} className="vlr-day" aria-label={heading}>
         <header className="vlr-day__heading"><h2>{heading}</h2><span>{matches.length} trận</span></header>
         <div className="vlr-fixtures">
-          {matches.map(match => <ValorantMatchCard key={match.id} match={match} ember={ember} busy={busy} myBets={pending.get(match.id) ?? []}
+          {matches.map(match => <ValorantMatchCard key={match.id} match={match} ember={ember} busy={busy}
             selected={selected?.matchId === match.id ? selected.odd : null} amount={amounts[match.id] ?? ''}
             onAmount={value => setAmounts(previous => ({ ...previous, [match.id]: value }))}
             onSelect={odd => setSelected(odd ? { matchId: match.id, odd } : null)}
@@ -210,7 +209,9 @@ export function ValorantPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const state = useQuery({
-    queryKey: valorantKey, queryFn: ({ signal }) => sportsApi.state(signal, 'valorant'), staleTime: 15_000, refetchInterval: 45_000,
+    queryKey: valorantKey, queryFn: ({ signal }) => sportsApi.state(signal, 'valorant'), staleTime: 15_000,
+    // In-play prices change every minute on the server: read twice a minute while a match runs.
+    refetchInterval: query => (query.state.data?.matches.some(match => match.isLive && match.status === 'open') ? 20_000 : 45_000),
   });
   const [tab, setTab] = useState<'catalog' | 'bets'>('catalog');
   const [amounts, setAmounts] = useState<Record<string, string>>({});
@@ -232,31 +233,39 @@ export function ValorantPage() {
 
   async function place(match: SportsMatch) {
     if (submitting.current || !state.data || selected?.matchId !== match.id) return;
-    if (valorantLocked(match)) { toast.error('Trận đã khóa cược.'); return; }
+    const book = bettableOdds(match);
+    if (!book.length) { toast.error('Trận đã khóa cược.'); return; }
     const odd = selected.odd;
-    if (!match.odds.some(item => item.key === odd.key && item.multiplier === odd.multiplier)) {
+    if (!book.some(item => item.key === odd.key && item.multiplier === odd.multiplier)) {
       setSelected(null);
       toast.error('Hệ số đã đổi. Vui lòng chọn lại cửa cược.');
       return;
     }
     const amount = Number(amounts[match.id]);
     if (!Number.isSafeInteger(amount) || amount < 1 || amount > Math.min(state.data.ember, MAX_STAKE)) return;
+    const inPlay = matchPhase(match) === 'live';
     submitting.current = true;
     setBusy(true);
     try {
-      await sportsApi.placeBet({ operationId: newOperationId(), expectedRevision: state.data.revision }, match.id, odd.key, amount, odd.multiplier);
+      const result = await sportsApi.placeBet({ operationId: newOperationId(), expectedRevision: state.data.revision }, match.id, odd.key, amount, odd.multiplier);
       setSelected(null);
       setAmounts(previous => ({ ...previous, [match.id]: '' }));
-      toast.success(`Đã đặt ${formatEmber(amount)} Ember vào ${pickTitle(odd, match)}.`);
+      // In play the server gives a longer price when Polymarket has moved in the player's favour.
+      const better = result.bet.multiplier > odd.multiplier ? ` với hệ số tốt hơn ×${formatOdds(result.bet.multiplier)}` : '';
+      toast.success(`Đã đặt ${formatEmber(amount)} Ember vào ${pickTitle(odd, match)}${better}.`);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: sportsKey }),
         queryClient.invalidateQueries({ queryKey: ['friends', 'cards'] }),
       ]);
-      // Back to the card, which now carries the "already bet" marker.
       document.getElementById(cardDomId(match.id))?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Không đặt được cược.');
-      setSelected(null);
+      const moved = error instanceof ApiRequestError && error.code === 'SPORTS_ODDS_CHANGED';
+      // In play the form stays open: the refetch below brings the new price into it and the player confirms again.
+      if (inPlay && moved) toast.error('Hệ số trong trận vừa đổi. Kiểm tra hệ số mới rồi đặt lại.');
+      else {
+        toast.error(error instanceof Error ? error.message : 'Không đặt được cược.');
+        setSelected(null);
+      }
       await state.refetch();
     } finally {
       submitting.current = false;
@@ -284,7 +293,7 @@ export function ValorantPage() {
     return <Page {...pageProps} actions={balance}>
       <div className="vlr-room">
         {group
-          ? <LeagueRoom key={group.slug} group={group} ember={data.ember} busy={busy} pending={pending} updatedAt={updatedAt} selected={selected} setSelected={setSelected} amounts={amounts} setAmounts={setAmounts} place={match => void place(match)} />
+          ? <LeagueRoom key={group.slug} group={group} ember={data.ember} busy={busy} updatedAt={updatedAt} selected={selected} setSelected={setSelected} amounts={amounts} setAmounts={setAmounts} place={match => void place(match)} />
           : <div className="vlr-empty" role="status"><Icon name="calendar" /><h2>Giải này hiện không có trận mở cược</h2><Link to="/friends/sports/valorant">Xem các giải khác</Link></div>}
         <Rules />
         <Credit />

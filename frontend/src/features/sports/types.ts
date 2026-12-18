@@ -19,6 +19,17 @@ export interface SportsEsportInfo {
   awayLogo: string;
   /** Why an ended match is still waiting for its result; empty when nothing is held. */
   holdReason?: "" | "score_incomplete" | "awaiting_settlement" | "settlement_mismatch";
+  /** Round score of every map from vlr.gg, in play order. Empty when vlr.gg has no data for the match. */
+  maps?: SportsMapScore[];
+  /** Winner of each played map once the match is settled. */
+  mapWinners?: string[];
+}
+
+export interface SportsMapScore {
+  name: string;
+  home: number;
+  away: number;
+  state: "done" | "live" | "upcoming";
 }
 
 export interface SportsMatch {
@@ -30,7 +41,7 @@ export interface SportsMatch {
   stadium: string;
   kickoff: string;
   odds: SportsOdd[];
-  /** Valorant only: in-play prices for reference while the match runs (refreshed once a minute). Not bettable. */
+  /** Valorant only: in-play prices while the match runs (refreshed once a minute), bettable while recent. */
   liveOdds?: SportsOdd[];
   liveOddsAt?: string | null;
   scoreHome: number | null;
@@ -50,6 +61,8 @@ export interface SportsBet {
   pickKey: string;
   amount: number;
   multiplier: number;
+  /** Taken on an in-play price (Valorant). */
+  inPlay?: boolean;
   status: SportsBetStatus;
   payout: number;
   createdAt: string;

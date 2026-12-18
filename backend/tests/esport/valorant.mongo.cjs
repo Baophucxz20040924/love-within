@@ -27,6 +27,7 @@ const env = {
     laligaEspnBaseUrl: '', laligaSyncDaysAhead: 7, laligaEspnTimeoutMs: 1000,
     valorantEnabled: true, valorantGammaUrl: 'https://gamma.test', valorantSeriesId: 10369, valorantTimeoutMs: 1000,
     valorantMargin: 0.04, valorantLeagues: ['VCT', 'Project Blender'], valorantIdleMinutes: 30,
+    valorantModelMargin: 0.06, valorantLiveBetting: true, valorantVlrUrl: 'https://vlr.test',
   },
 };
 stub('config/env.js', { env, isProd: false });
@@ -45,12 +46,17 @@ const HOUR = 3_600_000;
 const user = new mongoose.Types.ObjectId();
 const code = c => e => { assert.equal(e.code, c, e.message); return true; };
 
-// ---- fake Polymarket -------------------------------------------------------------------------------------------
-const feed = { open: [], byId: new Map(), requests: [] };
+// ---- fake Polymarket and vlr.gg -----------------------------------------------------------------------------------
+const feed = { open: [], byId: new Map(), requests: [], vlrLive: [], vlrDetails: new Map() };
 globalThis.fetch = async url => {
   const target = new URL(url);
   feed.requests.push(target.pathname + target.search);
   const json = async () => {
+    if (target.host === 'vlr.test') {
+      if (target.pathname === '/v2/match') return { data: { status: 200, segments: feed.vlrLive } };
+      const found = feed.vlrDetails.get(target.searchParams.get('match_id'));
+      return { data: { status: 200, segments: found ? [found] : [] } };
+    }
     if (target.pathname === '/events') return feed.open;
     const found = feed.byId.get(target.pathname.split('/').pop());
     if (!found) throw new Error('unknown event');
@@ -58,6 +64,11 @@ globalThis.fetch = async url => {
   };
   return { ok: true, status: 200, json };
 };
+/** vlr.gg's view of a match: series score, then each map's round score in play order. */
+function vlrMatch(id, team1, team2, maps, status = 'live') {
+  feed.vlrLive = status === 'live' ? [{ match_id: id, team1, team2 }] : [];
+  feed.vlrDetails.set(id, { match_id: id, status, teams: [{ name: team1 }, { name: team2 }], maps: maps.map(([name, a, b]) => ({ map_name: name, score: { team1: a, team2: b } })) });
+}
 
 /** A copy of a captured event moved to a new start time, with a fresh id so scenarios do not collide. */
 function eventAt(id, startsInMs, overrides = {}) {
@@ -72,12 +83,13 @@ function publish(...events) {
   feed.byId = new Map(events.map(event => [event.id, event]));
 }
 /** Resolve one market the way Polymarket does: closed, the paid outcome at 1 and the other at 0. */
-function resolve(event, sportsMarketType, paidOutcome) {
-  const market = event.markets.find(item => item.sportsMarketType === sportsMarketType);
+function resolve(event, sportsMarketType, paidOutcome, map = null) {
+  const market = event.markets.find(item => item.sportsMarketType === sportsMarketType && (map === null || new RegExp(`Map ${map} Winner`).test(item.question)));
   const outcomes = JSON.parse(market.outcomes);
   assert.ok(outcomes.includes(paidOutcome), `${paidOutcome} is not an outcome of ${market.question}`);
   Object.assign(market, { closed: true, acceptingOrders: false, outcomePrices: JSON.stringify(outcomes.map(name => (name === paidOutcome ? '1' : '0'))) });
 }
+const mapMarket = (event, map) => event.markets.find(item => item.sportsMarketType === 'child_moneyline' && new RegExp(`Map ${map} Winner`).test(item.question));
 async function sync() {
   await SportsFeedCheckpoint.deleteMany({}); // skip the interval so each call talks to the fake feed
   return service.syncAndSettle(new Date());
@@ -114,11 +126,14 @@ async function main() {
     const stored = await row('9001');
     assert.equal(stored.sport, 'valorant');
     assert.equal(stored.stadium, '');
-    assert.deepEqual(stored.odds.map(item => item.key).sort(), ['big(2.5)', 'hcp_away(-1.5)', 'hcp_home(1.5)', 'home', 'away', 'small(2.5)'].sort());
+    assert.deepEqual(stored.odds.map(item => item.key).sort(), ['big(2.5)', 'hcp_away(-1.5)', 'hcp_home(1.5)', 'home', 'away', 'small(2.5)', 'map1_home', 'map1_away', 'map2_home', 'map2_away'].sort());
     assert.equal(stored.esport.tournament, 'Project Blender');
     assert.equal(stored.esport.series, 'Phase 3');
     assert.equal(stored.esport.bestOf, 3);
     assert.match(stored.esport.homeLogo, /^https:\/\//);
+    // Sharper vs MeatZn has no usable totals or handicap book: both are priced from the series winner instead.
+    const sharperRow = await row('9002');
+    assert.ok(['big(2.5)', 'small(2.5)', 'hcp_home(-1.5)', 'hcp_away(1.5)'].every(key => sharperRow.odds.some(item => item.key === key)), sharperRow.odds.map(item => item.key).join(' '));
   });
 
   await step('one request lists every match, and a second pass inside the interval makes none', async () => {
@@ -221,29 +236,69 @@ async function main() {
     await SportsMatch.updateOne({ _id: soon._id }, { $set: { syncedAt: new Date(), kickoff: new Date(Date.now() + 3 * HOUR) } });
   });
 
-  await step('when the match goes live the row locks, keeps its pre-match prices, shows the map score and the in-play prices apart', async () => {
-    Object.assign(frankfurt, { startTime: new Date(Date.now() - 10 * 60_000).toISOString(), live: true, score: '000-000|1-0|Bo3', period: '1/3' });
+  await step('when the match goes live the row locks pre-match betting, keeps its pre-match prices and stores in-play prices and round scores', async () => {
+    Object.assign(frankfurt, { startTime: new Date(Date.now() - 10 * 60_000).toISOString(), live: true, score: '000-000|1-0|Bo3', period: '2/3' });
     const winner = frankfurt.markets.find(item => item.sportsMarketType === 'moneyline');
     Object.assign(winner, { bestBid: '0.80', bestAsk: '0.82' }); // Frankfurt up a map: the in-play price moves
+    Object.assign(mapMarket(frankfurt, 1), { bestBid: '0.995', bestAsk: '0.999' }); // map 1 is decided: out of range
+    Object.assign(mapMarket(frankfurt, 2), { bestBid: '0.55', bestAsk: '0.60' }); // map 2 is being played
+    vlrMatch('7001', 'Eintracht Frankfurt', 'Mandatory', [['Ascent', 13, 8], ['Bind', 5, 7], ['Haven', 0, 0]]);
     await sync();
     const live = await row('9001');
     assert.equal(live.isLive, true);
     assert.equal(live.betLocked, true);
     assert.deepEqual([live.scoreHome, live.scoreAway], [1, 0]);
     assert.equal(oddOf(live, 'home'), oddOf(m1, 'home'), 'pre-match prices stay on the row');
-    assert.ok(live.liveOdds.some(item => item.key === 'home'), `in-play prices stored: ${JSON.stringify(live.liveOdds)} (feedState ${live.feedState}, winner book ${winner.bestBid}/${winner.bestAsk} accepting ${winner.acceptingOrders} closed ${winner.closed})`);
     const liveHome = live.liveOdds.find(item => item.key === 'home').multiplier;
     assert.ok(liveHome < oddOf(m1, 'home'), `in-play price ${liveHome} is shorter than the pre-match ${oddOf(m1, 'home')}`);
-    assert.ok(live.liveOddsAt && Date.now() - live.liveOddsAt.getTime() < 10_000);
+    assert.ok(live.liveOdds.some(item => item.key === 'map2_away'), 'the map in play is offered');
+    assert.equal(live.liveOdds.some(item => item.key.startsWith('map1_')), false, 'a decided map is not');
+    assert.deepEqual(live.esport.maps.map(map => [map.name, map.home, map.away, map.state]), [['Ascent', 13, 8, 'done'], ['Bind', 5, 7, 'live'], ['Haven', 0, 0, 'upcoming']]);
+    assert.equal(live.esport.vlrMatchId, '7001');
     const view = (await service.listMatches(user, new Date(), 'valorant')).matches.find(item => item.espnEventId === '9001');
     assert.equal(view.liveOdds.length, live.liveOdds.length, 'the room sees the in-play prices');
-    assert.equal(view.odds.find(item => item.key === 'home').multiplier, oddOf(m1, 'home'));
-    await assert.rejects(bet(live, 'home', 10, oddOf(live, 'home')), code('SPORTS_BET_LOCKED'));
-    await assert.rejects(bet(live, 'home', 10, liveHome), code('SPORTS_BET_LOCKED'), 'in-play prices are not bettable');
-    // A momentarily empty in-play book keeps the last in-play price.
-    winner.bestBid = '0.10'; winner.bestAsk = '0.90';
-    await sync();
-    assert.equal((await row('9001')).liveOdds.find(item => item.key === 'home').multiplier, liveHome);
+    assert.equal(view.esport.maps.length, 3, 'and the round scores');
+  });
+
+  let inPlayTickets = [];
+  await step('in-play tickets: taken at the in-play price after a fresh Polymarket read, never at a shorter one', async () => {
+    const live = await row('9001');
+    const liveOdd = key => live.liveOdds.find(item => item.key === key).multiplier;
+    const winner = frankfurt.markets.find(item => item.sportsMarketType === 'moneyline');
+    await assert.rejects(bet(live, 'home', 10, oddOf(m1, 'home')), code('SPORTS_ODDS_CHANGED'), 'the pre-match price is gone');
+    feed.requests.length = 0;
+    const before = (await player()).ember;
+    const first = (await bet(live, 'home', 10, liveOdd('home'))).bet;
+    assert.ok(feed.requests.includes('/events/9001'), 'the price is re-read from Polymarket at placement');
+    assert.deepEqual([first.status, first.inPlay, first.multiplier], ['open', true, liveOdd('home')]);
+    const mapTicket = (await bet(live, 'map2_away', 20, liveOdd('map2_away'))).bet;
+    assert.equal(mapTicket.status, 'open');
+    assert.equal((await player()).ember, before - 30);
+    // Polymarket shortened Frankfurt since the room was read: the player must confirm the new price.
+    Object.assign(winner, { bestBid: '0.86', bestAsk: '0.88' });
+    await assert.rejects(bet(live, 'home', 10, liveOdd('home')), code('SPORTS_ODDS_CHANGED'));
+    assert.ok((await row('9001')).liveOdds.find(item => item.key === 'home').multiplier < liveOdd('home'), 'the fresh price is stored for the room');
+    // It lengthened instead: the ticket gets the longer price.
+    Object.assign(winner, { bestBid: '0.70', bestAsk: '0.72' });
+    const kept = (await bet(live, 'home', 10, liveOdd('home'))).bet;
+    assert.ok(kept.multiplier > liveOdd('home'), `${kept.multiplier} beats the confirmed ${liveOdd('home')}`);
+    assert.equal(kept.multiplier, (await row('9001')).liveOdds.find(item => item.key === 'home').multiplier);
+    Object.assign(winner, { bestBid: '0.80', bestAsk: '0.82' });
+    // No price for the pick on Polymarket right now (book too wide): no ticket.
+    Object.assign(mapMarket(frankfurt, 2), { bestBid: '0.30', bestAsk: '0.70' });
+    await assert.rejects(bet(live, 'map2_away', 10, liveOdd('map2_away')), code('SPORTS_BET_LOCKED'));
+    Object.assign(mapMarket(frankfurt, 2), { bestBid: '0.55', bestAsk: '0.60' });
+    // In-play prices older than three minutes (the feed stopped) take no ticket.
+    await SportsMatch.updateOne({ _id: live._id }, { $set: { liveOddsAt: new Date(Date.now() - 4 * 60_000) } });
+    await assert.rejects(bet(live, 'home', 10, liveOdd('home')), code('SPORTS_BET_LOCKED'));
+    await SportsMatch.updateOne({ _id: live._id }, { $set: { liveOddsAt: new Date() } });
+    // The switch turns in-play betting off without touching the rest.
+    env.sports.valorantLiveBetting = false;
+    await assert.rejects(bet(live, 'home', 10, liveOdd('home')), code('SPORTS_BET_LOCKED'));
+    env.sports.valorantLiveBetting = true;
+    assert.equal((await player()).ember, before - 40);
+    inPlayTickets = [first, mapTicket, kept];
+    await sync(); // back to the regular in-play prices
   });
 
   await step('an ended match with no usable score is not settled: 0-0, and an unfinished series', async () => {
@@ -253,7 +308,7 @@ async function main() {
       const held = await row('9001');
       assert.equal(held.status, 'open', score);
       assert.equal(held.esport.holdReason, 'score_incomplete', score);
-      assert.equal(await SportsBet.countDocuments({ matchId: held._id, status: 'open' }), 4, score);
+      assert.equal(await SportsBet.countDocuments({ matchId: held._id, status: 'open' }), 7, score);
     }
   });
 
@@ -263,12 +318,12 @@ async function main() {
     const held = await row('9001');
     assert.equal(held.status, 'open');
     assert.equal(held.esport.holdReason, 'awaiting_settlement');
-    assert.equal(await SportsBet.countDocuments({ matchId: held._id, status: 'open' }), 4);
+    assert.equal(await SportsBet.countDocuments({ matchId: held._id, status: 'open' }), 7);
     const status = await esportFeedStatus(new Date());
     const entry = status.held.find(item => item.providerEventId === '9001');
     assert.ok(entry, 'ops sees the held match');
     assert.equal(entry.holdReason, 'awaiting_settlement');
-    assert.deepEqual([entry.openTickets, entry.stakedEmber, entry.needsReview], [4, 210, false]);
+    assert.deepEqual([entry.openTickets, entry.stakedEmber, entry.needsReview], [7, 250, false]);
     assert.ok(status.checkpoint.lastSuccessAt, 'ops sees the feed heartbeat');
   });
 
@@ -284,24 +339,45 @@ async function main() {
     assert.equal(warnings.filter(item => /disagrees/.test(String(item[0]))).length, 1, 'no repeat while nothing changes');
   });
 
-  await step('the result arrives after Polymarket drops the match from its open list', async () => {
+  await step('map winners: every played map must be resolved, add up to the score and agree with vlr.gg', async () => {
     resolve(frankfurt, 'moneyline', 'Eintracht Frankfurt');
     resolve(frankfurt, 'totals', 'Over');
+    // Series markets agree now, but the "Map N Winner" markets are still open: wait for them.
+    await sync();
+    assert.equal((await row('9001')).esport.holdReason, 'awaiting_settlement');
+    // Polymarket says Mandatory took map 2, vlr.gg's round score says Frankfurt did: hold.
+    resolve(frankfurt, 'child_moneyline', 'Eintracht Frankfurt', 1);
+    resolve(frankfurt, 'child_moneyline', 'Mandatory', 2);
+    vlrMatch('7001', 'Eintracht Frankfurt', 'Mandatory', [['Ascent', 13, 8], ['Bind', 13, 10], ['Haven', 13, 11]]);
+    await sync();
+    const held = await row('9001');
+    assert.equal(held.esport.holdReason, 'settlement_mismatch');
+    assert.equal(held.status, 'open');
+  });
+
+  let emberBeforeSettle = 0;
+  await step('the result arrives after Polymarket drops the match from its open list', async () => {
+    vlrMatch('7001', 'Eintracht Frankfurt', 'Mandatory', [['Ascent', 13, 8], ['Bind', 10, 13], ['Haven', 13, 11]], 'completed');
     frankfurt.closed = true;
     publish(sharper); // gone from the list, only reachable by id
     feed.byId.set('9001', frankfurt);
     feed.requests.length = 0;
+    emberBeforeSettle = (await player()).ember;
     await sync();
     assert.ok(feed.requests.includes('/events/9001'), feed.requests.join(' '));
     const done = await row('9001');
     assert.equal(done.status, 'closed');
     assert.equal(done.esport.holdReason, '');
     assert.deepEqual([done.scoreHome, done.scoreAway], [2, 1]);
-    assert.deepEqual([...done.winnerKeys].sort(), ['big(2.5)', 'hcp_home(1.5)', 'home'].sort());
+    assert.deepEqual([...done.winnerKeys].sort(), ['big(2.5)', 'hcp_home(1.5)', 'home', 'map1_home', 'map2_away'].sort());
+    assert.deepEqual([...done.esport.mapWinners], ['home', 'away', ''], 'map 3 had no market on Polymarket');
+    assert.deepEqual(done.esport.maps.map(map => `${map.home}-${map.away}`), ['13-8', '10-13', '13-11'], 'final round scores kept');
   });
 
   await step('winners are paid at the stored multiplier, losers pay nothing', async () => {
-    const byPick = Object.fromEntries((await SportsBet.find({ matchId: m1._id })).map(item => [item.pickKey, item]));
+    const tickets = await SportsBet.find({ matchId: m1._id });
+    const byId = new Map(tickets.map(item => [String(item._id), item]));
+    const byPick = Object.fromEntries(tickets.filter(item => !item.inPlay).map(item => [item.pickKey, item]));
     const payout = (stake, multiplier) => Math.floor((stake * Math.round(multiplier * 100) + 50) / 100);
     assert.equal(byPick.home.status, 'won');
     assert.equal(byPick.home.payout, payout(100, ticketHome.multiplier));
@@ -309,8 +385,14 @@ async function main() {
     assert.equal(byPick['big(2.5)'].payout, payout(50, ticketBig.multiplier));
     assert.equal(byPick['hcp_away(-1.5)'].status, 'lost', 'Mandatory lost, so its -1.5 handicap loses');
     assert.equal(byPick.away.status, 'lost');
-    const expected = 1000 - 190 - 20 - 10 - 10 + byPick.home.payout + byPick['big(2.5)'].payout;
-    assert.equal((await player()).ember, expected);
+    // In play: Frankfurt to win the series twice, Mandatory to win map 2. All three won, each at its own price.
+    for (const ticket of inPlayTickets) {
+      const settled = byId.get(ticket.id);
+      assert.equal(settled.status, 'won', ticket.pickKey);
+      assert.equal(settled.payout, payout(ticket.amount, ticket.multiplier), ticket.pickKey);
+    }
+    const paid = tickets.filter(item => item.status === 'won').reduce((total, item) => total + item.payout, 0);
+    assert.equal((await player()).ember, emberBeforeSettle + paid);
     assert.equal((await player()).sportsTickets?.filter(item => item.matchId === String(m1._id)).length ?? 0, 0, 'tickets are cleared');
   });
 

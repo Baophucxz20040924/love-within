@@ -1,14 +1,15 @@
 import { DEFAULT_PRICE_OPTIONS, multipliersFromProbabilities, type PriceOptions } from './pricing.js';
+import { handicapProbability, mapProbabilityFor, modelLines, overProbability } from './seriesModel.js';
 
 export const POLYMARKET_GAMMA_URL = 'https://gamma-api.polymarket.com';
 /** `series` of the `val` entry in GET /sports. */
 export const VALORANT_SERIES_ID = 10369;
 
 export type EsportMatchState = 'pre' | 'started' | 'live' | 'ended';
-export type EsportMarketType = 'winner' | 'total_maps' | 'map_handicap';
+export type EsportMarketType = 'winner' | 'total_maps' | 'map_handicap' | 'map_winner';
 
 export interface EsportOdd {
-  /** Stable pick key stored on tickets: home, away, big(2.5), small(2.5), hcp_home(-1.5), hcp_away(1.5). */
+  /** Stable pick key stored on tickets: home, away, big(2.5), small(2.5), hcp_home(-1.5), hcp_away(1.5), map2_home. */
   key: string;
   label: string;
   multiplier: number;
@@ -19,9 +20,13 @@ export interface EsportOdd {
 export interface EsportMarket {
   type: EsportMarketType;
   line: number | null;
+  /** Map number for a map winner market, null otherwise. */
+  map: number | null;
   providerMarketId: string;
   spread: number;
   odds: EsportOdd[];
+  /** True when priced from the series winner by the independent-maps model, because Polymarket had no usable book. */
+  derived?: boolean;
 }
 
 export interface EsportExcludedMarket {
@@ -34,6 +39,7 @@ export interface EsportExcludedMarket {
 export interface EsportSettledMarket {
   type: EsportMarketType;
   line: number | null;
+  map: number | null;
   providerMarketId: string;
   /** The pick key Polymarket paid out, in the same format as the priced odds. */
   winnerKey: string;
@@ -65,17 +71,31 @@ export interface EsportIncomingMatch {
   excluded: EsportExcludedMarket[];
   /** Markets Polymarket has already resolved. Used to confirm the map score before tickets are settled. */
   settled: EsportSettledMarket[];
+  /** Map numbers that have a "Map N Winner" market on Polymarket, priced or not. Their results are awaited before settling. */
+  mapMarkets: number[];
 }
 
 export interface MarketQualityOptions {
-  /** Widest accepted ask minus bid on the first outcome. */
+  /** Widest accepted ask minus bid on the first outcome. Polymarket itself shows the midpoint up to 0.10. */
   maxSpread: number;
   price: PriceOptions;
+  /**
+   * Pricing for total maps and map handicap derived from the series winner before the start, when Polymarket has no
+   * usable book for them. Left out, nothing is derived.
+   */
+  model?: PriceOptions;
 }
 
-export const DEFAULT_QUALITY: MarketQualityOptions = { maxSpread: 0.08, price: DEFAULT_PRICE_OPTIONS };
+export const DEFAULT_QUALITY: MarketQualityOptions = { maxSpread: 0.1, price: DEFAULT_PRICE_OPTIONS };
 
-const SUPPORTED: Record<string, EsportMarketType> = { moneyline: 'winner', totals: 'total_maps', map_handicap: 'map_handicap' };
+const SUPPORTED: Record<string, EsportMarketType> = { moneyline: 'winner', totals: 'total_maps', map_handicap: 'map_handicap', child_moneyline: 'map_winner' };
+
+/** "Map 2 Winner" in the group title or the question. */
+function mapNumber(raw: any): number | null {
+  const found = /Map (\d+) Winner/i.exec(`${raw?.groupItemTitle ?? ''} ${raw?.question ?? ''}`);
+  const value = Number(found?.[1]);
+  return Number.isInteger(value) && value >= 1 && value <= 7 ? value : null;
+}
 
 function parseJsonArray(value: unknown): unknown[] | null {
   if (Array.isArray(value)) return value;
@@ -129,6 +149,11 @@ function marketPicks(raw: any, type: EsportMarketType, home: string, away: strin
   const sides = labels.map(label => (sameName(label, home) ? 'home' : sameName(label, away) ? 'away' : null));
   if (labels.length !== 2 || sides[0] === null || sides[1] === null || sides[0] === sides[1]) return { excluded: 'unknown_team' };
   if (type === 'winner') return { line: null, picks: labels.map((label, i) => ({ key: sides[i]!, label })) };
+  if (type === 'map_winner') {
+    const map = mapNumber(raw);
+    if (map === null) return { excluded: 'unpriced' };
+    return { line: null, picks: labels.map((label, i) => ({ key: `map${map}_${sides[i]}`, label })) };
+  }
   const line = Number(raw?.line);
   if (!Number.isFinite(line)) return { excluded: 'unpriced' };
   // `line` belongs to the first outcome, the other side gets the opposite handicap.
@@ -141,7 +166,8 @@ function buildMarket(
   if (raw?.acceptingOrders !== true || raw?.closed === true || raw?.active === false) return { excluded: 'not_accepting' };
   const spread = bookSpread(raw);
   if (spread === null) return { excluded: 'no_book' };
-  if (spread > quality.maxSpread) return { excluded: 'wide_spread' };
+  // The epsilon keeps a 0.74/0.84 book (0.0999999…) and a 0.70/0.80 one on the same side of the line.
+  if (spread > quality.maxSpread + 1e-9) return { excluded: 'wide_spread' };
 
   const read = marketPicks(raw, type, home, away);
   if ('excluded' in read) return read;
@@ -152,7 +178,7 @@ function buildMarket(
   if (!multipliers) return { excluded: 'unpriced' };
   return {
     market: {
-      type, line: read.line, providerMarketId: String(raw?.id ?? ''), spread,
+      type, line: read.line, map: type === 'map_winner' ? mapNumber(raw) : null, providerMarketId: String(raw?.id ?? ''), spread,
       odds: read.picks.map((pick, i) => ({ ...pick, multiplier: multipliers[i]!, probability: probabilities[i]! })),
     },
   };
@@ -170,7 +196,45 @@ function settledMarket(raw: any, type: EsportMarketType, home: string, away: str
   if (paid === -1 || Math.abs(prices[1 - paid]!) > 1e-9) return null;
   const read = marketPicks(raw, type, home, away);
   if ('excluded' in read) return null;
-  return { type, line: read.line, providerMarketId: String(raw?.id ?? ''), winnerKey: read.picks[paid]!.key };
+  return { type, line: read.line, map: type === 'map_winner' ? mapNumber(raw) : null, providerMarketId: String(raw?.id ?? ''), winnerKey: read.picks[paid]!.key };
+}
+
+/**
+ * Total maps and map handicap from the series winner price, for the types Polymarket left without a usable book.
+ * Lines follow Polymarket's own: 2.5 maps and the favourite's -1.5 in a BO3; 3.5/4.5 and -1.5/-2.5 in a BO5.
+ */
+export function derivedSeriesMarkets(priced: readonly EsportMarket[], bestOf: number, price: PriceOptions): EsportMarket[] {
+  const winner = priced.find(market => market.type === 'winner');
+  const homeProbability = winner?.odds.find(odd => odd.key === 'home')?.probability;
+  if (homeProbability === undefined) return [];
+  const q = mapProbabilityFor(homeProbability, bestOf);
+  const lines = modelLines(bestOf);
+  const out: EsportMarket[] = [];
+  const build = (type: EsportMarketType, line: number, picks: MarketPick[], first: number) => {
+    const probabilities = [first, 1 - first];
+    const multipliers = multipliersFromProbabilities(probabilities, price);
+    if (!multipliers) return;
+    out.push({
+      type, line, map: null, providerMarketId: '', spread: 0, derived: true,
+      odds: picks.map((pick, i) => ({ ...pick, multiplier: multipliers[i]!, probability: probabilities[i]! })),
+    });
+  };
+  if (!priced.some(market => market.type === 'total_maps')) {
+    for (const line of lines.totals) {
+      build('total_maps', line, [{ key: `big(${lineKey(line)})`, label: 'Over' }, { key: `small(${lineKey(line)})`, label: 'Under' }], overProbability(q, bestOf, line));
+    }
+  }
+  if (!priced.some(market => market.type === 'map_handicap')) {
+    const favourite = q >= 0.5 ? 'home' : 'away';
+    const other = favourite === 'home' ? 'away' : 'home';
+    for (const line of lines.handicaps) {
+      build('map_handicap', line, [
+        { key: `hcp_${favourite}(${lineKey(line)})`, label: favourite },
+        { key: `hcp_${other}(${lineKey(-line)})`, label: other },
+      ], handicapProbability(q, bestOf, favourite, line));
+    }
+  }
+  return out;
 }
 
 /** Badge text: Polymarket's abbreviation, shortened to four characters. */
@@ -216,15 +280,23 @@ export function buildEsportMatch(event: any, now: Date, quality: MarketQualityOp
   const markets: EsportMarket[] = [];
   const excluded: EsportExcludedMarket[] = [];
   const settled: EsportSettledMarket[] = [];
+  const mapMarkets = new Set<number>();
   for (const raw of Array.isArray(event?.markets) ? event.markets : []) {
     const type = SUPPORTED[String(raw?.sportsMarketType ?? '')];
     if (!type) continue;
+    if (type === 'map_winner') {
+      const map = mapNumber(raw);
+      if (map !== null) mapMarkets.add(map);
+    }
     const resolved = settledMarket(raw, type, homeTeam, awayTeam);
     if (resolved) settled.push(resolved);
     const built = buildMarket(raw, type, homeTeam, awayTeam, quality);
     if ('market' in built) markets.push(built.market);
     else excluded.push({ type, question: String(raw?.question ?? ''), reason: built.excluded });
   }
+  const bestOf = Number(/\(BO(\d+)\)/i.exec(title)?.[1]) || null;
+  // Before the start only: total maps and handicap priced from the series winner when Polymarket's own book is empty.
+  if (state === 'pre' && quality.model && bestOf) markets.push(...derivedSeriesMarkets(markets, bestOf, quality.model));
 
   return {
     providerEventId: id,
@@ -236,7 +308,7 @@ export function buildEsportMatch(event: any, now: Date, quality: MarketQualityOp
     homeLogo: teamLogo(home),
     awayLogo: teamLogo(away),
     kickoff,
-    bestOf: Number(/\(BO(\d+)\)/i.exec(title)?.[1]) || null,
+    bestOf,
     league: text(metadata.league),
     series: text(metadata.serie),
     stage: text(metadata.tournament),
@@ -246,6 +318,7 @@ export function buildEsportMatch(event: any, now: Date, quality: MarketQualityOp
     markets,
     excluded,
     settled,
+    mapMarkets: [...mapMarkets].sort((a, b) => a - b),
   };
 }
 
