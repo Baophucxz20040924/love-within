@@ -53,7 +53,7 @@ function matchView(match: SportsMatchDoc | null): SportsMatchView | null {
     id: String(match._id), espnEventId: match.espnEventId, league: match.league, homeTeam: match.homeTeam, awayTeam: match.awayTeam,
     stadium: match.stadium, kickoff: match.kickoff.toISOString(), odds: match.odds.map(odd => ({ key: odd.key, multiplier: odd.multiplier })), scoreHome: match.scoreHome, scoreAway: match.scoreAway,
     isLive: match.isLive, betLocked: match.betLocked, status: match.status, voided: match.voided, winnerKeys: [...match.winnerKeys],
-    esport: match.esport ? { tournament: match.esport.tournament, series: match.esport.series, stage: match.esport.stage, bestOf: match.esport.bestOf, homeTag: match.esport.homeTag, awayTag: match.esport.awayTag, homeLogo: match.esport.homeLogo, awayLogo: match.esport.awayLogo } : null,
+    esport: match.esport ? { tournament: match.esport.tournament, series: match.esport.series, stage: match.esport.stage, bestOf: match.esport.bestOf, homeTag: match.esport.homeTag, awayTag: match.esport.awayTag, homeLogo: match.esport.homeLogo, awayLogo: match.esport.awayLogo, holdReason: match.esport.holdReason ?? '' } : null,
   };
 }
 
@@ -331,4 +331,29 @@ export const sportsBettingService = {
     await recoverBets(now);
     return synced;
   },
+
+  /**
+   * Operator decision for a match the feed cannot finish on its own (see opsEsport.service.ts): refund every
+   * ticket, or close it with the score the operator read elsewhere and pay tickets from that score. Only an open
+   * row can be closed, and a closed result never changes again.
+   */
+  async closeManually(matchId: Types.ObjectId, result: ManualResult, now = new Date()): Promise<SportsMatchDoc> {
+    const existing = await SportsMatch.findById(matchId).exec();
+    if (!existing) throw Errors.notFound('Trận đấu không tồn tại.');
+    if (existing.status === 'closed') throw Errors.conflict('Trận này đã đóng rồi.');
+    const winners = result.voided ? [] : resolveMarketWinnerKeys(result.scoreHome, result.scoreAway, existing.odds);
+    const match = await SportsMatch.findOneAndUpdate({ _id: existing._id, status: 'open' }, {
+      $set: {
+        status: 'closed', voided: result.voided, betLocked: true, isLive: false, feedState: 'post', settledAt: now,
+        winnerKeys: winners, winnerKey: winners[0] ?? '',
+        ...(result.voided ? {} : { scoreHome: result.scoreHome, scoreAway: result.scoreAway }),
+        ...(existing.esport ? { 'esport.holdReason': '' } : {}),
+      },
+    }, { new: true }).exec();
+    if (!match) throw Errors.conflict('Trận này đã đóng rồi.');
+    await settleMatch(match);
+    return match;
+  },
 };
+
+export type ManualResult = { voided: true } | { voided: false; scoreHome: number; scoreAway: number };

@@ -111,6 +111,45 @@ test('reads best-of and the series score for an ended BO3', () => {
   assert.equal(isBettable(match, NOW), false);
 });
 
+// Settled markets: the same match captured again after Polymarket resolved it (Leones beat Elevate 2-0).
+const closedFixture = require('./fixtures/polymarket-valorant-closed-2026-12-18.json');
+const settledKeys = match => plain(match.settled.map(item => [item.type, item.winnerKey]).sort());
+
+test('resolved markets are read as settled winners, keyed by team name like the priced odds', () => {
+  const match = buildEsportMatch(structuredClone(closedFixture), NOW);
+  assert.equal(match.state, 'ended');
+  assert.deepEqual([match.mapScoreHome, match.mapScoreAway], [2, 0]);
+  assert.equal(match.markets.length, 0, 'closed markets are never priced');
+  // Two map handicap markets exist, one listing Elevate first and one Leones first; both resolve to the Leones side.
+  assert.deepEqual(settledKeys(match), [['map_handicap', 'hcp_home(-1.5)'], ['map_handicap', 'hcp_home(1.5)'], ['total_maps', 'small(2.5)'], ['winner', 'home']]);
+  assert.equal(match.settled.filter(item => item.type === 'winner').length, 1, 'child moneylines (single maps) are not series winners');
+});
+
+test('a closed market without a 1/0 price is not a result', () => {
+  const unresolved = structuredClone(closedFixture);
+  const winner = unresolved.markets.find(item => item.sportsMarketType === 'moneyline');
+  winner.outcomePrices = '["0.49", "0.51"]';
+  assert.equal(buildEsportMatch(unresolved, NOW).settled.some(item => item.type === 'winner'), false);
+  const stillOpen = structuredClone(closedFixture);
+  stillOpen.markets.find(item => item.sportsMarketType === 'moneyline').closed = false;
+  assert.equal(buildEsportMatch(stillOpen, NOW).settled.some(item => item.type === 'winner'), false);
+  const voided = structuredClone(closedFixture);
+  voided.markets.find(item => item.sportsMarketType === 'moneyline').outcomePrices = '["0.5", "0.5"]';
+  assert.equal(buildEsportMatch(voided, NOW).settled.some(item => item.type === 'winner'), false);
+});
+
+test('a settled winner follows the outcome that paid, whatever its position', () => {
+  const flipped = structuredClone(closedFixture);
+  const winner = flipped.markets.find(item => item.sportsMarketType === 'moneyline');
+  winner.outcomes = '["Elevate", "Leones"]';
+  winner.outcomePrices = '["0", "1"]';
+  const match = buildEsportMatch(flipped, NOW);
+  assert.equal(match.settled.find(item => item.type === 'winner').winnerKey, 'home');
+  const upset = structuredClone(closedFixture);
+  upset.markets.find(item => item.sportsMarketType === 'moneyline').outcomePrices = '["0", "1"]';
+  assert.equal(buildEsportMatch(upset, NOW).settled.find(item => item.type === 'winner').winnerKey, 'away');
+});
+
 test('reads a BO5', () => {
   assert.equal(parse('1580278').bestOf, 5);
 });

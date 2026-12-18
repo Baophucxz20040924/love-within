@@ -1,0 +1,120 @@
+{
+    "id":  "1574425",
+    "slug":  "val-leones-ele-2026-12-17",
+    "title":  "Valorant: Leones vs Elevate (BO3) - VCT Americas Kickoff: Last Chance Qualifier Group Stage",
+    "startTime":  "2026-12-18T00:30:00Z",
+    "closed":  true,
+    "ended":  true,
+    "live":  false,
+    "score":  "000-000|2-0|Bo3",
+    "eventMetadata":  {
+                          "context_requires_regen":  true,
+                          "gridSeriesId":  "3028148",
+                          "league":  "VCT",
+                          "leagueTier":  "4",
+                          "originalStart":  "2026-12-18T00:00:00.000Z",
+                          "pandascoreMatchId":  1861232,
+                          "serie":  "Americas Kickoff: Last Chance Qualifier",
+                          "tournament":  "Group Stage"
+                      },
+    "teams":  [
+                  {
+                      "name":  "Leones",
+                      "abbreviation":  "leones",
+                      "logo":  "https://polymarket-upload.s3.us-east-2.amazonaws.com/val-97834784e7.png",
+                      "ordering":  "home"
+                  },
+                  {
+                      "name":  "Elevate",
+                      "abbreviation":  "ele",
+                      "logo":  "https://polymarket-upload.s3.us-east-2.amazonaws.com/team_logos/esports/valorant/valorant_elevate_134327.png",
+                      "ordering":  "away"
+                  }
+              ],
+    "markets":  [
+                    {
+                        "id":  "7873531",
+                        "question":  "Valorant: Leones vs Elevate - Map 1 Winner",
+                        "sportsMarketType":  "child_moneyline",
+                        "line":  null,
+                        "outcomes":  "[\"Leones\", \"Elevate\"]",
+                        "outcomePrices":  "[\"1\", \"0\"]",
+                        "closed":  true,
+                        "active":  true,
+                        "acceptingOrders":  false,
+                        "bestBid":  0.999,
+                        "bestAsk":  1,
+                        "closedTime":  "2026-12-18 02:05:47.138396+00"
+                    },
+                    {
+                        "id":  "7873532",
+                        "question":  "Valorant: Leones vs Elevate - Map 2 Winner",
+                        "sportsMarketType":  "child_moneyline",
+                        "line":  null,
+                        "outcomes":  "[\"Leones\", \"Elevate\"]",
+                        "outcomePrices":  "[\"1\", \"0\"]",
+                        "closed":  true,
+                        "active":  true,
+                        "acceptingOrders":  false,
+                        "bestBid":  0.999,
+                        "bestAsk":  1,
+                        "closedTime":  "2026-12-18 03:03:38.333022+00"
+                    },
+                    {
+                        "id":  "7873533",
+                        "question":  "Valorant: Leones vs Elevate (BO3) - VCT Americas Kickoff: Last Chance Qualifier Group Stage",
+                        "sportsMarketType":  "moneyline",
+                        "line":  null,
+                        "outcomes":  "[\"Leones\", \"Elevate\"]",
+                        "outcomePrices":  "[\"1\", \"0\"]",
+                        "closed":  true,
+                        "active":  true,
+                        "acceptingOrders":  false,
+                        "bestBid":  0.999,
+                        "bestAsk":  1,
+                        "closedTime":  "2026-12-18 03:04:32.140772+00"
+                    },
+                    {
+                        "id":  "7873534",
+                        "question":  "Games Total: O/U 2.5",
+                        "sportsMarketType":  "totals",
+                        "line":  2.5,
+                        "outcomes":  "[\"Over\", \"Under\"]",
+                        "outcomePrices":  "[\"0\", \"1\"]",
+                        "closed":  true,
+                        "active":  true,
+                        "acceptingOrders":  false,
+                        "bestBid":  null,
+                        "bestAsk":  0.001,
+                        "closedTime":  "2026-12-18 03:04:32.94872+00"
+                    },
+                    {
+                        "id":  "7878733",
+                        "question":  "Map Handicap: ELE (-1.5) vs Leones (+1.5)",
+                        "sportsMarketType":  "map_handicap",
+                        "line":  -1.5,
+                        "outcomes":  "[\"Elevate\", \"Leones\"]",
+                        "outcomePrices":  "[\"0\", \"1\"]",
+                        "closed":  true,
+                        "active":  true,
+                        "acceptingOrders":  false,
+                        "bestBid":  null,
+                        "bestAsk":  0.001,
+                        "closedTime":  "2026-12-18 03:04:32.545126+00"
+                    },
+                    {
+                        "id":  "7892169",
+                        "question":  "Map Handicap: Leones (-1.5) vs Elevate (+1.5)",
+                        "sportsMarketType":  "map_handicap",
+                        "line":  -1.5,
+                        "outcomes":  "[\"Leones\", \"Elevate\"]",
+                        "outcomePrices":  "[\"1\", \"0\"]",
+                        "closed":  true,
+                        "active":  true,
+                        "acceptingOrders":  false,
+                        "bestBid":  0.999,
+                        "bestAsk":  1,
+                        "closedTime":  "2026-12-18 03:04:32.749105+00"
+                    }
+                ]
+}

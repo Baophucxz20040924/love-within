@@ -20,7 +20,15 @@ export interface SportsEsportInfo {
   awayTag: string;
   homeLogo: string;
   awayLogo: string;
+  /**
+   * Why an ended match is still open: the map score is not a finished series, Polymarket has not resolved the
+   * winner market yet, or its resolution disagrees with the score. Empty while nothing is held.
+   */
+  holdReason?: EsportHoldReason;
 }
+
+export type EsportHoldReason = '' | 'score_incomplete' | 'awaiting_settlement' | 'settlement_mismatch';
+export const ESPORT_HOLD_REASONS = ['', 'score_incomplete', 'awaiting_settlement', 'settlement_mismatch'] as const satisfies readonly EsportHoldReason[];
 
 export interface SportsOdd {
   key: string;
@@ -67,6 +75,7 @@ const esportSchema = new Schema<SportsEsportInfo>({
   awayTag: { type: String, default: '' },
   homeLogo: { type: String, default: '' },
   awayLogo: { type: String, default: '' },
+  holdReason: { type: String, enum: ESPORT_HOLD_REASONS, default: '' },
 }, { _id: false });
 
 const schema = new Schema<SportsMatchDoc>({

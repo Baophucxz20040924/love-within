@@ -17,6 +17,8 @@ export interface SportsEsportInfo {
   awayTag: string;
   homeLogo: string;
   awayLogo: string;
+  /** Why an ended match is still waiting for its result; empty when nothing is held. */
+  holdReason?: "" | "score_incomplete" | "awaiting_settlement" | "settlement_mismatch";
 }
 
 export interface SportsMatch {

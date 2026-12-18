@@ -1,6 +1,6 @@
 import { env } from '../../config/env.js';
 import { SportsFeedCheckpoint } from '../../models/SportsFeedCheckpoint.js';
-import { SportsMatch, type SportsMatchDoc, type SportsOdd } from '../../models/SportsMatch.js';
+import { SportsMatch, type EsportHoldReason, type SportsMatchDoc, type SportsOdd } from '../../models/SportsMatch.js';
 import { logger } from '../../utils/logger.js';
 import {
   DEFAULT_QUALITY, buildEsportMatch, fetchGammaEvent, fetchGammaEvents, isAllowedLeague,
@@ -20,7 +20,9 @@ const ACTIVE_INTERVAL = MINUTE;
 /** Polymarket settles a match that is not played within two weeks at the last fair price; tickets are refunded then. */
 const ABANDON_AFTER = 14 * 24 * 60 * MINUTE;
 const FOLLOW_UP_LIMIT = 20;
-const CHECKPOINT = 'valorant:feed';
+/** Id of the SportsFeedCheckpoint row that paces the Polymarket requests. */
+export const VALORANT_CHECKPOINT_ID = 'valorant:feed';
+const CHECKPOINT = VALORANT_CHECKPOINT_ID;
 
 export function valorantUpcomingFilter(now: Date) {
   return {
@@ -58,13 +60,24 @@ export function seriesComplete(match: Pick<EsportIncomingMatch, 'bestOf' | 'mapS
   return match.bestOf === null ? best > 0 : best >= Math.ceil(match.bestOf / 2);
 }
 
+/**
+ * Why an ended match may not be settled yet. Tickets are paid from the map score, but only once Polymarket has
+ * resolved the winner market and every market it resolved agrees with that score. Two sources, one result.
+ */
+export function settlementHold(match: Pick<EsportIncomingMatch, 'bestOf' | 'mapScoreHome' | 'mapScoreAway' | 'settled'>): EsportHoldReason {
+  if (!seriesComplete(match)) return 'score_incomplete';
+  if (!match.settled.some(market => market.type === 'winner')) return 'awaiting_settlement';
+  const agrees = match.settled.every(market => resolveMarketWinnerKeys(match.mapScoreHome!, match.mapScoreAway!, [{ key: market.winnerKey }]).includes(market.winnerKey));
+  return agrees ? '' : 'settlement_mismatch';
+}
+
 export function flattenOdds(match: EsportIncomingMatch): SportsOdd[] {
   const byKey = new Map<string, SportsOdd>();
   for (const market of match.markets) for (const odd of market.odds) byKey.set(odd.key, { key: odd.key, multiplier: odd.multiplier });
   return [...byKey.values()];
 }
 
-/** Store one parsed match. A final score closes it and settles tickets; a closed result never changes again. */
+/** Store one parsed match. A confirmed final score closes it and settles tickets; a closed result never changes again. */
 export async function refreshEsportMatch(match: EsportIncomingMatch, now: Date, settle: Settle): Promise<void> {
   const state = match.state === 'pre' ? 'pre' : match.state === 'ended' ? 'post' : 'in';
   const odds = flattenOdds(match);
@@ -72,6 +85,7 @@ export async function refreshEsportMatch(match: EsportIncomingMatch, now: Date, 
   // Only matches players can bet on are worth a row. Anything else is stored once it already exists.
   if (!await SportsMatch.exists(identity).exec() && (state !== 'pre' || !odds.length)) return;
 
+  const hold: EsportHoldReason = match.state === 'ended' ? settlementHold(match) : '';
   const fields = {
     homeTeam: match.homeTeam, awayTeam: match.awayTeam, stadium: '', kickoff: match.kickoff,
     feedState: state, isLive: state === 'in', betLocked: state !== 'pre', syncedAt: now,
@@ -79,6 +93,7 @@ export async function refreshEsportMatch(match: EsportIncomingMatch, now: Date, 
     esport: {
       tournament: match.league, series: match.series, stage: match.stage, bestOf: match.bestOf,
       homeTag: match.homeTag, awayTag: match.awayTag, homeLogo: match.homeLogo, awayLogo: match.awayLogo,
+      holdReason: hold,
     },
     // Live prices are never stored: betting is closed once the match starts, and the pre-match
     // prices stay on the row so the winning keys can still be worked out.
@@ -86,8 +101,14 @@ export async function refreshEsportMatch(match: EsportIncomingMatch, now: Date, 
   };
   const existing = await SportsMatch.findOneAndUpdate(identity, { $setOnInsert: { ...fields, sport: 'valorant' } }, { upsert: true, new: true }).exec();
   if (existing.status === 'closed') return;
+  if (hold === 'settlement_mismatch' && existing.esport?.holdReason !== hold) {
+    logger.warn('Polymarket Valorant result disagrees with the map score; tickets held', {
+      event: match.providerEventId, teams: `${match.homeTeam} vs ${match.awayTeam}`, score: `${match.mapScoreHome}-${match.mapScoreAway}`,
+      settled: match.settled.map(market => `${market.type}:${market.winnerKey}`),
+    });
+  }
 
-  const closing = match.state === 'ended' && seriesComplete(match);
+  const closing = match.state === 'ended' && hold === '';
   const winners = closing ? resolveMarketWinnerKeys(match.mapScoreHome!, match.mapScoreAway!, odds.length ? odds : existing.odds) : [];
   const updated = await SportsMatch.findOneAndUpdate({
     _id: existing._id, status: 'open', ...(closing ? {} : { $or: [{ syncedAt: null }, { syncedAt: { $lte: now } }] }),

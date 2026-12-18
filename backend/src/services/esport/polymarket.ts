@@ -30,6 +30,15 @@ export interface EsportExcludedMarket {
   reason: 'not_accepting' | 'no_book' | 'wide_spread' | 'unknown_team' | 'unpriced';
 }
 
+/** A market Polymarket has resolved: closed, with one outcome priced at 1 and the other at 0. */
+export interface EsportSettledMarket {
+  type: EsportMarketType;
+  line: number | null;
+  providerMarketId: string;
+  /** The pick key Polymarket paid out, in the same format as the priced odds. */
+  winnerKey: string;
+}
+
 export interface EsportIncomingMatch {
   providerEventId: string;
   slug: string;
@@ -54,6 +63,8 @@ export interface EsportIncomingMatch {
   mapScoreAway: number | null;
   markets: EsportMarket[];
   excluded: EsportExcludedMarket[];
+  /** Markets Polymarket has already resolved. Used to confirm the map score before tickets are settled. */
+  settled: EsportSettledMarket[];
 }
 
 export interface MarketQualityOptions {
@@ -100,6 +111,30 @@ function bookSpread(market: any): number | null {
   return Number.isFinite(spread) && spread >= 0 ? spread : null;
 }
 
+type MarketPick = { key: string; label: string };
+
+/**
+ * The two picks of a market and its line, mapped to home/away by team name. Outcome order is not stable
+ * across market types (a handicap lists the handicapped team first), so position is never used.
+ * Returns the exclusion reason when the outcomes cannot be read.
+ */
+function marketPicks(raw: any, type: EsportMarketType, home: string, away: string): { line: number | null; picks: MarketPick[] } | { excluded: EsportExcludedMarket['reason'] } {
+  const labels = parseJsonArray(raw?.outcomes)?.map(String) ?? [];
+  if (type === 'total_maps') {
+    const line = Number(raw?.line);
+    if (labels.length !== 2 || !Number.isFinite(line)) return { excluded: 'unpriced' };
+    if (!sameName(labels[0]!, 'over') || !sameName(labels[1]!, 'under')) return { excluded: 'unpriced' };
+    return { line, picks: [{ key: `big(${lineKey(line)})`, label: labels[0]! }, { key: `small(${lineKey(line)})`, label: labels[1]! }] };
+  }
+  const sides = labels.map(label => (sameName(label, home) ? 'home' : sameName(label, away) ? 'away' : null));
+  if (labels.length !== 2 || sides[0] === null || sides[1] === null || sides[0] === sides[1]) return { excluded: 'unknown_team' };
+  if (type === 'winner') return { line: null, picks: labels.map((label, i) => ({ key: sides[i]!, label })) };
+  const line = Number(raw?.line);
+  if (!Number.isFinite(line)) return { excluded: 'unpriced' };
+  // `line` belongs to the first outcome, the other side gets the opposite handicap.
+  return { line, picks: labels.map((label, i) => ({ key: `hcp_${sides[i]}(${lineKey(i === 0 ? line : -line)})`, label })) };
+}
+
 function buildMarket(
   raw: any, type: EsportMarketType, home: string, away: string, quality: MarketQualityOptions,
 ): { market: EsportMarket } | { excluded: EsportExcludedMarket['reason'] } {
@@ -108,41 +143,34 @@ function buildMarket(
   if (spread === null) return { excluded: 'no_book' };
   if (spread > quality.maxSpread) return { excluded: 'wide_spread' };
 
-  // Outcome order is not stable across market types (a handicap lists the handicapped team first), so
-  // every outcome is mapped to home or away by team name and never by position.
-  const labels = parseJsonArray(raw?.outcomes)?.map(String) ?? [];
+  const read = marketPicks(raw, type, home, away);
+  if ('excluded' in read) return read;
   const mid = firstOutcomeMid(raw);
   if (mid === null) return { excluded: 'no_book' };
   const probabilities = [mid, 1 - mid];
-  let line: number | null = null;
-  let picks: { key: string; label: string }[];
-
-  if (type === 'total_maps') {
-    line = Number(raw?.line);
-    if (labels.length !== 2 || !Number.isFinite(line)) return { excluded: 'unpriced' };
-    if (!sameName(labels[0]!, 'over') || !sameName(labels[1]!, 'under')) return { excluded: 'unpriced' };
-    picks = [{ key: `big(${lineKey(line)})`, label: labels[0]! }, { key: `small(${lineKey(line)})`, label: labels[1]! }];
-  } else {
-    const sides = labels.map(label => (sameName(label, home) ? 'home' : sameName(label, away) ? 'away' : null));
-    if (labels.length !== 2 || sides[0] === null || sides[1] === null || sides[0] === sides[1]) return { excluded: 'unknown_team' };
-    if (type === 'winner') {
-      picks = labels.map((label, i) => ({ key: sides[i]!, label }));
-    } else {
-      line = Number(raw?.line);
-      if (!Number.isFinite(line)) return { excluded: 'unpriced' };
-      // `line` belongs to the first outcome, the other side gets the opposite handicap.
-      picks = labels.map((label, i) => ({ key: `hcp_${sides[i]}(${lineKey(i === 0 ? line! : -line!)})`, label }));
-    }
-  }
-
   const multipliers = multipliersFromProbabilities(probabilities, quality.price);
   if (!multipliers) return { excluded: 'unpriced' };
   return {
     market: {
-      type, line, providerMarketId: String(raw?.id ?? ''), spread,
-      odds: picks.map((pick, i) => ({ ...pick, multiplier: multipliers[i]!, probability: probabilities[i]! })),
+      type, line: read.line, providerMarketId: String(raw?.id ?? ''), spread,
+      odds: read.picks.map((pick, i) => ({ ...pick, multiplier: multipliers[i]!, probability: probabilities[i]! })),
     },
   };
+}
+
+/**
+ * A resolved market: Polymarket closes it and prices the paid outcome at exactly 1 and the other at 0.
+ * A closed market with any other prices (a 50/50 void, or not resolved yet) is not a result.
+ */
+function settledMarket(raw: any, type: EsportMarketType, home: string, away: string): EsportSettledMarket | null {
+  if (raw?.closed !== true) return null;
+  const prices = parseJsonArray(raw?.outcomePrices)?.map(Number) ?? [];
+  if (prices.length !== 2 || !prices.every(Number.isFinite)) return null;
+  const paid = prices.findIndex(price => Math.abs(price - 1) < 1e-9);
+  if (paid === -1 || Math.abs(prices[1 - paid]!) > 1e-9) return null;
+  const read = marketPicks(raw, type, home, away);
+  if ('excluded' in read) return null;
+  return { type, line: read.line, providerMarketId: String(raw?.id ?? ''), winnerKey: read.picks[paid]!.key };
 }
 
 /** Badge text: Polymarket's abbreviation, shortened to four characters. */
@@ -187,9 +215,12 @@ export function buildEsportMatch(event: any, now: Date, quality: MarketQualityOp
 
   const markets: EsportMarket[] = [];
   const excluded: EsportExcludedMarket[] = [];
+  const settled: EsportSettledMarket[] = [];
   for (const raw of Array.isArray(event?.markets) ? event.markets : []) {
     const type = SUPPORTED[String(raw?.sportsMarketType ?? '')];
     if (!type) continue;
+    const resolved = settledMarket(raw, type, homeTeam, awayTeam);
+    if (resolved) settled.push(resolved);
     const built = buildMarket(raw, type, homeTeam, awayTeam, quality);
     if ('market' in built) markets.push(built.market);
     else excluded.push({ type, question: String(raw?.question ?? ''), reason: built.excluded });
@@ -214,6 +245,7 @@ export function buildEsportMatch(event: any, now: Date, quality: MarketQualityOp
     mapScoreAway: score ? Number(score[2]) : null,
     markets,
     excluded,
+    settled,
   };
 }
 
