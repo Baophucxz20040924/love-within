@@ -212,7 +212,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   expect(chips.map(text => text.replace(/\s+/g, ' ').trim()).join(',') === 'Tất cả 7,VCT 5,Project Blender 1,Esports World Cup 1', `league chips ${chips}`);
   expect(await page.locator('.vlr-row .vlr-chip--soon').count() === 1, '"Sắp khóa" on the match starting in 20 minutes');
   const times = await page.locator('.vlr-row__status time').allInnerTexts();
-  expect(times.every(text => /^(Hôm nay|Ngày mai) \d{2}:\d{2}$/.test(text)), `relative day and Vietnam time: ${times}`);
+  expect(times.every(text => /^(Hôm nay|Ngày mai|[^,]+, \d{2}\/\d{2}) \d{2}:\d{2}$/.test(text)), `relative day (or weekday and date) and Vietnam time: ${times}`);
   expect(await page.getByText(/Cập nhật \d{2}:\d{2} · giờ Việt Nam/).count() === 1, 'refresh time shown');
   if (viewport.width >= 720) expect(await page.locator('.vlr-group__cols').first().innerText().then(text => text.replace(/\s+/g, ' ').trim()) === '1 2 TÀI XỈU CHẤP 1 CHẤP 2', 'column headers');
   await shot(page, `${label}-3-upcoming`);

@@ -168,7 +168,7 @@ export const env = {
     /** House margin taken from every Valorant market. 0.04 means 4%. */
     valorantMargin: asFraction(optional('SPORTS_VALORANT_MARGIN', '0.04'), 'SPORTS_VALORANT_MARGIN', 0, 0.3),
     /** Competitions shown to players, matched by name. Use * for every competition Polymarket lists. */
-    valorantLeagues: asNameList(optional('SPORTS_VALORANT_LEAGUES', 'VCT,VCL,Esports World Cup,China National Tournament,Asia Pacific Predator League,Project Blender'), 'SPORTS_VALORANT_LEAGUES'),
+    valorantLeagues: asNameList(optional('SPORTS_VALORANT_LEAGUES', 'VCT,VCL,Esports World Cup,China National Tournament,Asia Pacific Predator League,Project Blender,Gwangju Esports Series'), 'SPORTS_VALORANT_LEAGUES'),
   },
 
   /** Ember Duel crash rounds. Ember remains an internal game currency and is never linked to the couple wallet. */
