@@ -1,4 +1,5 @@
-// Screenshot the Valorant room against the real local backend (Vite proxy to :4000) as a throwaway QA player.
+// Screenshot the Valorant room against the real local backend (Vite proxy to :4000) as a throwaway QA player:
+// the LIVE tab, the upcoming tab, one match page and the bet slip.
 //   node tests/esport/snapshot-real.mjs <email> <password> <outDir> [width]
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -25,14 +26,25 @@ await context.addInitScript(({ accessToken, refreshToken }) => {
 }, tokens);
 const page = await context.newPage();
 page.on('pageerror', error => console.log('pageerror', error.message));
-await page.goto('http://127.0.0.1:5173/friends/sports/valorant/vct', { waitUntil: 'load' });
-await page.locator('.vlr-card').first().waitFor({ timeout: 20_000 });
+const shot = name => page.screenshot({ path: path.join(outDir, `real-${width}-${name}.png`), fullPage: true });
+
+await page.goto('http://127.0.0.1:5173/friends/sports/valorant', { waitUntil: 'load' });
+await page.locator('.vlr-tabs').waitFor({ timeout: 20_000 });
 await page.waitForTimeout(800);
-await page.screenshot({ path: path.join(outDir, `real-${width}-vct.png`), fullPage: true });
-const live = page.locator('.vlr-card[data-phase="live"]').first();
-if (await live.count()) {
-  await live.screenshot({ path: path.join(outDir, `real-${width}-live-card.png`) });
-  console.log('live card:', (await live.innerText()).replace(/\s+/g, ' ').slice(0, 300));
+await shot('1-live');
+await page.getByRole('button', { name: /^Sắp diễn ra/ }).click();
+await page.waitForTimeout(400);
+await shot('2-upcoming');
+const first = page.locator('.vlr-row .vlr-cell[data-col="w1"]').first();
+if (await first.count()) { await first.click(); await page.waitForTimeout(400); await shot('3-slip'); await page.keyboard.press('Escape'); }
+await page.getByRole('button', { name: /^LIVE/ }).click();
+const more = page.locator('.vlr-row__more').first();
+if (await more.count()) {
+  await more.click();
+  await page.locator('.vlr-detail').waitFor();
+  await page.waitForTimeout(600);
+  await shot('4-detail');
+  console.log('detail:', (await page.locator('.vlr-detail').innerText()).replace(/\s+/g, ' ').slice(0, 400));
 }
 console.log('saved to', outDir);
 await browser.close();

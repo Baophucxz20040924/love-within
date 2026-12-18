@@ -253,3 +253,82 @@ export function stakePresets(ember: number, max: number): { label: string; value
   if (cap >= 1) presets.push({ label: 'Tất cả', value: cap });
   return presets;
 }
+
+/** The six columns of a list row, 1xBet style: series winner 1 and 2, the first total line, the first handicap line. */
+export interface MainColumns {
+  home: SportsOdd | null;
+  away: SportsOdd | null;
+  over: SportsOdd | null;
+  under: SportsOdd | null;
+  handicapHome: SportsOdd | null;
+  handicapAway: SportsOdd | null;
+}
+
+export function mainColumns(book: readonly SportsOdd[]): MainColumns {
+  const groups = marketGroups(book);
+  const total = groups.find(group => group.id === 'total')?.rows[0]?.odds ?? [];
+  const handicap = groups.find(group => group.id === 'handicap')?.rows[0]?.odds ?? [];
+  const find = (key: string) => book.find(odd => odd.key === key) ?? null;
+  return {
+    home: find('home'), away: find('away'),
+    over: total[0] ?? null, under: total[1] ?? null,
+    handicapHome: handicap.find(odd => odd.key.startsWith('hcp_home')) ?? null,
+    handicapAway: handicap.find(odd => odd.key.startsWith('hcp_away')) ?? null,
+  };
+}
+
+/** Number of markets (pairs of opposing picks) a match offers: the "+N" of a list row. */
+export function marketCount(book: readonly SportsOdd[]): number {
+  return marketGroups(book).reduce((total, group) => total + group.rows.length, 0);
+}
+
+/** The line of a total or handicap pick for a compact cell: "2,5", "−1,5", "+1,5". */
+export function lineLabel(key: string): string {
+  const line = /\(([-+]?\d+(?:\.\d+)?)\)/.exec(key);
+  if (!line) return '';
+  const value = Number(line[1]);
+  const text = number.format(Math.abs(value));
+  return key.startsWith('hcp_') ? `${value > 0 ? '+' : value < 0 ? '−' : ''}${text}` : text;
+}
+
+export interface DetailSection { id: string; title: string; rows: MarketRow[] }
+
+/** The markets of the match page, one section per market: series, each map, total maps, handicap. */
+export function detailSections(book: readonly SportsOdd[]): DetailSection[] {
+  const sections: DetailSection[] = [];
+  for (const group of marketGroups(book)) {
+    if (group.id === 'maps') {
+      for (const row of group.rows) sections.push({ id: row.id, title: `Thắng ${(row.label ?? 'Map').replace('Map', 'map')}`, rows: [row] });
+    } else {
+      sections.push({ id: group.id, title: group.title, rows: group.rows });
+    }
+  }
+  return sections;
+}
+
+/** The name of a pick inside its own market: the team for winners, "Tài 2,5" for totals, "Team −1,5" for handicaps. */
+export function outcomeLabel(odd: Pick<SportsOdd, 'key'>, match: Pick<SportsMatch, 'homeTeam' | 'awayTeam'>): string {
+  const map = /^map\d+_(home|away)$/.exec(odd.key);
+  if (map) return map[1] === 'home' ? match.homeTeam : match.awayTeam;
+  return pickTitle(odd, match).replace(/ map$/, '');
+}
+
+/** The market a pick belongs to, for the bet slip: "Thắng series", "Thắng map 2", "Tổng số map", "Chấp map". */
+export function marketName(key: string): string {
+  if (key === 'home' || key === 'away') return 'Thắng series';
+  const map = /^map(\d+)_/.exec(key);
+  if (map) return `Thắng map ${map[1]}`;
+  if (/^(big|small)\(/.test(key)) return 'Tổng số map';
+  if (/^hcp_/.test(key)) return 'Chấp map';
+  return '';
+}
+
+/** The map being played with its round score, from vlr.gg: "Map 2 · 10–8", or the period alone without vlr data. */
+export function liveMapLabel(match: SportsMatch): string {
+  const maps = match.esport?.maps ?? [];
+  const index = maps.findIndex(map => map.state === 'live');
+  if (index >= 0) return `Map ${index + 1} · ${maps[index]!.home}–${maps[index]!.away}`;
+  const played = (match.scoreHome ?? 0) + (match.scoreAway ?? 0);
+  return `Map ${played + 1}`;
+}
+
