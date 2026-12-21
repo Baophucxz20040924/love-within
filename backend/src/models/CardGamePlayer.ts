@@ -83,6 +83,8 @@ export interface CardPlayer {
   crazyTickets?: DerbyTicket[];
   /** Funded Ember Blackjack bets (main, side bets, doubles, splits, insurance), the same way. */
   blackjackTickets?: DerbyTicket[];
+  /** Funded Sicbo Ember slips, the same way. */
+  sicboTickets?: DerbyTicket[];
   /** Ember Slot: active seed and next nonce. Absent until the player opens the slot. */
   slot?: SlotPointer;
 }
@@ -123,6 +125,10 @@ const schema = new Schema<CardPlayer>({
     roundId: { type: String, required: true }, amount: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
   }, { _id: false })], default: undefined },
   blackjackTickets: { type: [new Schema<DerbyTicket>({
+    betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
+    roundId: { type: String, required: true }, amount: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
+  }, { _id: false })], default: undefined },
+  sicboTickets: { type: [new Schema<DerbyTicket>({
     betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
     roundId: { type: String, required: true }, amount: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
   }, { _id: false })], default: undefined },

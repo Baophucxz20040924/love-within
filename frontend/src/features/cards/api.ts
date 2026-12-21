@@ -3,6 +3,8 @@ import type { Action, Board, BuyResult, Catalog, Difficulty, EmberDuelInbox, Mat
 import type { AviatorState, AviatorBet, AviatorRound } from './aviatorTypes';
 import type { DerbyBet, DerbyHistory, DerbyRound, DerbyStakes, DerbyState } from './derbyTypes';
 import type { CrazyBet, CrazyHistory, CrazyRound, CrazyStakes, CrazyState, Flapper } from './crazyTypes';
+import type { SicboBet, SicboHistory, SicboRound, SicboStakes, SicboState } from './sicboTypes';
+import type { MoveChange } from './betTable';
 import type { BlackjackAction, BlackjackBet, BlackjackHistoryRow, BlackjackRound, BlackjackState, SideKind } from './blackjackTypes';
 import type { SlotHistoryResponse, SlotMath, SlotRotateResponse, SlotSpinResponse, SlotSpinView, SlotState } from './slotTypes';
 import type { MistHistoryResponse, MistMath, MistMode, MistSpinResponse, MistSpinView, MistState, SlotLobby } from './mistTypes';
@@ -48,7 +50,21 @@ export const cardsApi = {
   /** Held open by the server until the round's next mark (at most 25 s), then the round as it stands. */
   crazyWatch: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: CrazyRound }>(`${base}/crazy/rounds/${encodeURIComponent(roundId)}/watch`, { signal, timeoutMs: 40_000 }),
   crazyBet: (op: Operation, roundId: string, stakes: Partial<CrazyStakes>) => apiRequest<CrazyState & { bet: CrazyBet }>(`${base}/crazy/bets`, { method: 'POST', body: { ...op, roundId, stakes }, timeoutMs: 20_000 }),
+  /** Taking a slip back (its Ember comes back) and moving Ember between spots, while betting is open. */
+  derbyWithdraw: (betId: string) => apiRequest<DerbyState>(`${base}/derby/bets/${encodeURIComponent(betId)}/withdraw`, { method: 'POST', body: {}, timeoutMs: 20_000 }),
+  derbyMove: (operationId: string, roundId: string, change: MoveChange) => apiRequest<DerbyState>(`${base}/derby/moves`, { method: 'POST', body: { operationId, roundId, ...change }, timeoutMs: 20_000 }),
+  crazyWithdraw: (betId: string) => apiRequest<CrazyState>(`${base}/crazy/bets/${encodeURIComponent(betId)}/withdraw`, { method: 'POST', body: {}, timeoutMs: 20_000 }),
+  crazyMove: (operationId: string, roundId: string, change: MoveChange) => apiRequest<CrazyState>(`${base}/crazy/moves`, { method: 'POST', body: { operationId, roundId, ...change }, timeoutMs: 20_000 }),
+  sicboWithdraw: (betId: string) => apiRequest<SicboState>(`${base}/sicbo/bets/${encodeURIComponent(betId)}/withdraw`, { method: 'POST', body: {}, timeoutMs: 20_000 }),
+  sicboMove: (operationId: string, roundId: string, change: MoveChange) => apiRequest<SicboState>(`${base}/sicbo/moves`, { method: 'POST', body: { operationId, roundId, ...change }, timeoutMs: 20_000 }),
   crazyPick: (roundId: string, kind: 'chest' | 'flap', value: number) => apiRequest<{ picks: { chest: number | null; flap: Flapper | null } }>(`${base}/crazy/rounds/${encodeURIComponent(roundId)}/pick`, { method: 'POST', body: { kind, value }, timeoutMs: 15_000 }),
+  /** Sicbo Ember (plan/EMBER_SICBO.md): three dice, 52 spots, lightning. */
+  sicboState: (signal?: AbortSignal) => apiRequest<SicboState>(`${base}/sicbo/state`, { signal, timeoutMs: 15_000 }),
+  sicboHistory: (signal?: AbortSignal) => apiRequest<SicboHistory>(`${base}/sicbo/history`, { signal, timeoutMs: 15_000 }),
+  sicboRound: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: SicboRound }>(`${base}/sicbo/rounds/${encodeURIComponent(roundId)}`, { signal, timeoutMs: 15_000 }),
+  /** Held open by the server until the round's next mark (at most 25 s), then the round as it stands. */
+  sicboWatch: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: SicboRound }>(`${base}/sicbo/rounds/${encodeURIComponent(roundId)}/watch`, { signal, timeoutMs: 40_000 }),
+  sicboBet: (op: Operation, roundId: string, stakes: SicboStakes) => apiRequest<SicboState & { bet: SicboBet }>(`${base}/sicbo/bets`, { method: 'POST', body: { ...op, roundId, stakes }, timeoutMs: 20_000 }),
   /** Ember Blackjack (plan/EMBER_BLACKJACK.md): sits the player at their table, or the first table with a free box. */
   blackjackJoin: () => apiRequest<{ tableId: string; number: number }>(`${base}/blackjack/join`, { method: 'POST', body: {}, timeoutMs: 15_000 }),
   blackjackTable: (tableId: string, signal?: AbortSignal) => apiRequest<BlackjackState>(`${base}/blackjack/tables/${encodeURIComponent(tableId)}`, { signal, timeoutMs: 15_000 }),

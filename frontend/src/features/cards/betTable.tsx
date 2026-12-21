@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { ApiRequestError } from '../../lib/apiClient';
+import { chipLabel } from './derbyLogic';
+
+/**
+ * The betting table's hands, shared by Derby Lửa, Crazy Ember and Sicbo Ember:
+ * - a chip dragged from the rail onto a spot bets it there (a tap on the spot still bets the chosen chip);
+ * - a stack dragged from one spot to another moves that Ember there (the server moves it within the slips);
+ * - "Hoàn tác" takes back the last thing done this round: a slip (its Ember comes back) or a move (undone exactly).
+ * Spots mark themselves with `data-drop-spot`; the one under the finger gets `data-drop-over`.
+ */
+export type DragSource = { kind: 'chip'; value: number } | { kind: 'stack'; spot: string; amount: number };
+export interface DragState { source: DragSource; x: number; y: number; over: string | null }
+export type MoveChange = { from: string; to: string; amount: number } | { revert: string };
+type Step = { kind: 'bet'; betId: string } | { kind: 'move'; op: string };
+
+export interface BetTableOptions {
+  roundId: string | null;
+  /** Betting is open: chips can be dropped, stacks moved, steps undone. */
+  open: boolean;
+  /** The player's open slips this round, oldest first (after a reload, "Hoàn tác" takes the newest back). */
+  openBetIds: readonly string[];
+  /** Chips still on their way to the server: undo waits for them. */
+  sending: boolean;
+  dropChip: (spot: string, value: number) => void;
+  withdraw: (betId: string) => Promise<void>;
+  move: (operationId: string, change: MoveChange) => Promise<void>;
+  onError: (error: unknown) => void;
+  onSound?: (kind: 'pick' | 'drop' | 'undo') => void;
+}
+
+/** How far a press must travel before it becomes a drag (a shorter one stays a tap). */
+const DRAG_START_PX = 8;
+/**
+ * A stack dragged from a spot and let go over that same spot makes the browser click it; that click, arriving this
+ * soon, belongs to the drag and must not bet. Taps on other spots right after a drop are real.
+ */
+const CLICK_AFTER_DROP_MS = 400;
+
+export function useBetTable(options: BetTableOptions) {
+  const ref = useRef(options);
+  ref.current = options;
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const press = useRef<{ source: DragSource; id: number; x: number; y: number; active: boolean } | null>(null);
+  const dropped = useRef<{ spot: string; at: number } | null>(null);
+  const [steps, setSteps] = useState<{ roundId: string | null; list: Step[] }>({ roundId: null, list: [] });
+  const [busy, setBusy] = useState(false);
+
+  const push = useCallback((step: Step) => {
+    const roundId = ref.current.roundId;
+    setSteps(previous => ({ roundId, list: [...(previous.roundId === roundId ? previous.list : []), step] }));
+  }, []);
+  const drop = useCallback((step: Step) => setSteps(previous => ({ ...previous, list: previous.list.filter(item => item !== step) })), []);
+
+  const moveStack = useCallback(async (from: string, to: string, amount: number) => {
+    const current = ref.current;
+    const op = crypto.randomUUID();
+    setBusy(true);
+    try {
+      await current.move(op, { from, to, amount });
+      push({ kind: 'move', op });
+      current.onSound?.('drop');
+    } catch (error) {
+      current.onError(error);
+    } finally {
+      setBusy(false);
+    }
+  }, [push]);
+
+  useEffect(() => {
+    const spotAt = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest('[data-drop-spot]') as HTMLElement | null)?.dataset.dropSpot ?? null;
+    const onMove = (event: PointerEvent) => {
+      const current = press.current;
+      if (!current || current.id !== event.pointerId) return;
+      if (!current.active) {
+        if (Math.hypot(event.clientX - current.x, event.clientY - current.y) < DRAG_START_PX) return;
+        current.active = true;
+        ref.current.onSound?.('pick');
+      }
+      event.preventDefault();
+      setDrag({ source: current.source, x: event.clientX, y: event.clientY, over: spotAt(event.clientX, event.clientY) });
+    };
+    const onUp = (event: PointerEvent) => {
+      const current = press.current;
+      if (!current || current.id !== event.pointerId) return;
+      press.current = null;
+      if (!current.active) return;
+      if (current.source.kind === 'stack') dropped.current = { spot: current.source.spot, at: Date.now() };
+      setDrag(null);
+      const spot = spotAt(event.clientX, event.clientY);
+      if (!spot || !ref.current.open) return;
+      if (current.source.kind === 'chip') ref.current.dropChip(spot, current.source.value);
+      else if (spot !== current.source.spot) void moveStack(current.source.spot, spot, current.source.amount);
+    };
+    const onCancel = (event: PointerEvent) => {
+      if (press.current?.id !== event.pointerId) return;
+      press.current = null;
+      setDrag(null);
+    };
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
+  }, [moveStack]);
+
+  // Betting closed or a new round: nothing is held any more.
+  useEffect(() => {
+    if (options.open) return;
+    press.current = null;
+    setDrag(null);
+  }, [options.open, options.roundId]);
+
+  const begin = (source: DragSource) => (event: ReactPointerEvent<HTMLElement>) => {
+    if (!ref.current.open || event.button > 0 || press.current) return;
+    press.current = { source, id: event.pointerId, x: event.clientX, y: event.clientY, active: false };
+  };
+
+  const list = steps.roundId === options.roundId ? steps.list : [];
+  // A slip taken back elsewhere (or refused) is no longer there to undo.
+  const live = list.filter(step => step.kind === 'move' || options.openBetIds.includes(step.betId));
+  const listed = new Set(list.flatMap(step => (step.kind === 'bet' ? [step.betId] : [])));
+  const unlisted = options.openBetIds.filter(id => !listed.has(id));
+  const next: Step | null = live[live.length - 1] ?? (unlisted.length ? { kind: 'bet', betId: unlisted[unlisted.length - 1]! } : null);
+
+  async function undo(): Promise<void> {
+    const current = ref.current;
+    if (!next || busy || !current.open || current.sending) return;
+    setBusy(true);
+    try {
+      if (next.kind === 'bet') await current.withdraw(next.betId);
+      else await current.move(crypto.randomUUID(), { revert: next.op });
+      drop(next);
+      current.onSound?.('undo');
+    } catch (error) {
+      // A step the server can no longer undo is let go, so the one before it can be.
+      if (error instanceof ApiRequestError && error.status >= 400 && error.status < 500 && error.code !== 'CONFLICT' && !/LOCKED/.test(error.code)) drop(next);
+      current.onError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return {
+    drag,
+    /** For a chip on the rail. */
+    beginChip: (value: number) => begin({ kind: 'chip', value }),
+    /** For the stack on a spot (only what the server has taken, not chips still on their way). */
+    beginStack: (spot: string, amount: number) => begin({ kind: 'stack', spot, amount }),
+    /** False for the click that ends a drag of this spot's stack. */
+    clickAllowed: (spot: string) => !(dropped.current && dropped.current.spot === spot && Date.now() - dropped.current.at < CLICK_AFTER_DROP_MS),
+    recordBet: useCallback((betId: string) => push({ kind: 'bet', betId }), [push]),
+    undo,
+    canUndo: options.open && !busy && !options.sending && Boolean(next),
+    busy,
+  };
+}
+
+const shortEmber = (value: number) => (value >= 1_000_000 ? `${(value / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}M`
+  : value >= 1_000 ? `${(value / 1_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}K` : String(value));
+
+/** The chip (or stack) following the finger. */
+export function DragGhost({ drag, chips }: { drag: DragState | null; chips: readonly number[] }) {
+  if (!drag) return null;
+  const value = drag.source.kind === 'chip' ? drag.source.value : drag.source.amount;
+  const tier = Math.max(0, chips.reduce((best, chip, index) => (chip <= value ? index : best), 0));
+  return <span className={`dby-chip dby-ghost${drag.over ? ' is-over' : ''}`} data-tier={tier} style={{ left: drag.x, top: drag.y }} aria-hidden="true">
+    <span>{drag.source.kind === 'chip' ? chipLabel(value) : shortEmber(value)}</span>
+  </span>;
+}
+
+export function UndoIcon({ size = 16 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+  </svg>;
+}

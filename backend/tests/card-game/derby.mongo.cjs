@@ -191,6 +191,7 @@ async function main() {
     assert.equal(aliceHome.amount, 100);
   });
 
+  let lonelyEnds;
   await step('a round nobody looks at is settled by the scheduler', async () => {
     const { round: lonely } = await service.state(bob, at(t0, 6800));
     await service.placeBet(bob, await op(bob), lonely.id, { draw: 50 }, at(t0, 6900));
@@ -199,6 +200,26 @@ async function main() {
     const stored = await DerbyRound.findById(lonely.id).select(DERBY_SECRET_FIELDS).lean();
     assert.equal(stored.phase, 'settled');
     assert.equal((await player(bob)).ember, before + logic.payoutFor({ home: 0, draw: 50, away: 0 }, stored.winner));
+    lonelyEnds = stored.endsAt;
+  });
+
+  await step('while betting is open a slip comes back with its Ember and Ember moves between sides; Nhà and Khách still never together', async () => {
+    const { round: next } = await service.state(alice, new Date(lonelyEnds.getTime() + 1));
+    const opened = new Date(next.openAt);
+    const start = (await player(alice)).ember;
+    await service.placeBet(alice, await op(alice), next.id, { home: 60 }, at(opened, 100));
+    const second = await service.placeBet(alice, await op(alice), next.id, { draw: 20 }, at(opened, 150));
+    assert.equal((await service.withdraw(alice, second.bet.id, at(opened, 200))).ember, start - 60);
+    await assert.rejects(service.placeBet(alice, await op(alice), next.id, { draw: 30 }, at(opened, 250)).then(() => service.move(alice, { operationId: randomUUID() }, next.id, { from: 'draw', to: 'away', amount: 30 }, at(opened, 260))), code('DERBY_BOTH_SIDES'));
+    const moved = await service.move(alice, { operationId: randomUUID() }, next.id, { from: 'home', to: 'away', amount: 60 }, at(opened, 300));
+    assert.equal(moved.ember, start - 90, 'a move changes no balance');
+    const open = await DerbyBet.find({ userId: alice, roundId: next.id, status: 'open' }).lean();
+    const totals = open.reduce((sum, slip) => ({ home: sum.home + slip.stakes.home, draw: sum.draw + slip.stakes.draw, away: sum.away + slip.stakes.away }), { home: 0, draw: 0, away: 0 });
+    assert.deepEqual(totals, { home: 0, draw: 30, away: 60 });
+    await assert.rejects(service.withdraw(alice, open[0]._id.toString(), new Date(next.lockAt)), code('DERBY_BET_LOCKED'));
+    const stored = await DerbyRound.findById(next.id).select(DERBY_SECRET_FIELDS).lean();
+    await service.state(alice, new Date(stored.revealAt.getTime() + 10));
+    assert.equal((await player(alice)).ember, start - 90 + logic.payoutFor({ home: 0, draw: 30, away: 60 }, stored.winner));
   });
 
   console.log(`PASS ${results.length} Derby Lửa scenarios on MongoDB`);

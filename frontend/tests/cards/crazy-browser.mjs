@@ -20,8 +20,11 @@ const require = createRequire(import.meta.url);
 const tooling = process.env.LW_PW_HOME || path.join(os.tmpdir(), 'lw_pw');
 const { chromium } = createRequire(path.join(tooling, 'package.json'))('playwright-core');
 const executablePath = process.env.CHROME || path.join(process.env.LOCALAPPDATA || '', 'ms-playwright', 'chromium-1243', 'chrome-win64', 'chrome.exe');
-const API = 'http://127.0.0.1:4000/api';
-const UI = 'http://localhost:5173';
+// Its own ports, so it never runs against a dev server (npm run dev on 4000 and 5173) or its database.
+const API_PORT = process.env.LW_CZ_API_PORT || '4300';
+const UI_PORT = process.env.LW_CZ_UI_PORT || '5473';
+const API = `http://127.0.0.1:${API_PORT}/api`;
+const UI = `http://localhost:${UI_PORT}`;
 const shots = path.join(os.tmpdir(), 'lw_crazy');
 await mkdir(shots, { recursive: true });
 
@@ -32,10 +35,11 @@ const CHIP = 10;
 
 const children = [];
 const runtime = {
-  PORT: '4000', MONGODB_URI: `mongodb://127.0.0.1:27017/lw_crazy_browser_${Date.now()}`, NODE_ENV: 'test',
+  // A throwaway database on the private test mongod (never the dev database); LW_TEST_MONGO points elsewhere.
+  PORT: API_PORT, LW_TEST_API_ORIGIN: `http://127.0.0.1:${API_PORT}`, MONGODB_URI: process.env.LW_TEST_MONGO || `mongodb://127.0.0.1:27555/lw_crazy_browser_${Date.now()}`, NODE_ENV: 'test',
   AI_PROVIDER: 'mock', AI_CHAT_PROVIDER: 'mock', STORAGE_PROVIDER: 'memory', PUSH_PROVIDER: 'mock', BANK_PROVIDER: 'mock',
   SCHEDULER_ENABLED: 'true', CORS_ORIGIN: UI, CARD_GAME_BROWSER_TEST_STARTER_EMBER: '5000',
-  CRAZY_BETTING_MS: '6000', CRAZY_PICK_MS: '6000', CRAZY_TEST_FORCE: '5,coin,chests,pachinko,crazy',
+  CRAZY_BETTING_MS: '9000', CRAZY_PICK_MS: '6000', CRAZY_TEST_FORCE: '5,coin,chests,pachinko,crazy',
 };
 function run(cmd, args, cwd) {
   const child = spawn(cmd, args, { cwd, env: { ...process.env, BROWSER: 'none', ...runtime }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -59,6 +63,27 @@ async function waitFor(url, label, ms = 90_000) {
   }
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** Drags with the mouse from the middle of one element to the middle of another (a chip, a stack, a spot). */
+async function dragTo(page, from, to) {
+  const a = await from.boundingBox();
+  const b = await to.boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2 + 14, a.y + a.height / 2 - 14, { steps: 3 });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  assert.equal(await page.locator('.dby-ghost').count(), 1, 'a chip follows the pointer');
+  await page.mouse.up();
+}
+/** Polls until `read()` deep-equals `want`. */
+async function becomes(read, want, label) {
+  let last;
+  for (let i = 0; i < 40; i++) {
+    last = await read();
+    if (JSON.stringify(last) === JSON.stringify(want)) return;
+    await sleep(150);
+  }
+  throw new Error(`${label}: ${JSON.stringify(last)}, wanted ${JSON.stringify(want)}`);
+}
 const until = async (ms, timeoutLabel) => { const wait = ms - Date.now(); if (wait > 0) await sleep(wait); else if (wait < -60_000) throw new Error(`${timeoutLabel} long past`); };
 
 /** Runs in the page: every frame, note the stage, the balance and which result or scene is up. */
@@ -94,8 +119,13 @@ function winMultiple(round, picks) {
 
 let browser;
 try {
+  // Never run against something already answering on these ports: this check starts its own backend and Vite.
+  for (const url of [`${API}/health`, UI]) {
+    const busy = await fetch(url, { signal: AbortSignal.timeout(1_500) }).then(() => true, () => false);
+    if (busy) throw new Error(`${url} already answers. This check needs ports ${API_PORT} and ${UI_PORT} for its own backend and Vite (set LW_CZ_API_PORT / LW_CZ_UI_PORT).`);
+  }
   const backend = run(process.execPath, [require.resolve('tsx/cli', { paths: [path.join(root, 'backend')] }), 'src/server.ts'], path.join(root, 'backend'));
-  const vite = run(process.execPath, [path.join(root, 'frontend', 'node_modules', 'vite', 'bin', 'vite.js'), '--port', '5173', '--strictPort'], path.join(root, 'frontend'));
+  const vite = run(process.execPath, [path.join(root, 'frontend', 'node_modules', 'vite', 'bin', 'vite.js'), '--config', 'tests/cards/vite.test-ports.config.mjs', '--port', UI_PORT, '--strictPort'], path.join(root, 'frontend'));
   await waitFor(`${API}/health`, 'backend').catch(e => { throw new Error(`${e.message}\n${backend.logs.slice(-1500)}`); });
   await waitFor(UI, 'vite').catch(e => { throw new Error(`${e.message}\n${vite.logs.slice(-1500)}`); });
 
@@ -138,7 +168,7 @@ try {
   await page.goto(`${UI}/friends/cards`);
   await page.getByRole('link', { name: /^Casino/ }).click();
   await page.getByRole('link', { name: 'Chơi Crazy Ember' }).waitFor({ timeout: 30_000 });
-  assert.equal(await page.locator('.casino-card').count(), 3, 'three tables in the Casino');
+  assert.equal(await page.locator('.casino-card').count(), 4, 'four tables in the Casino');
   await shot('0-casino');
   await page.getByRole('link', { name: 'Chơi Crazy Ember' }).click();
   await page.locator('.cz-stage').waitFor({ timeout: 30_000 });
@@ -150,7 +180,7 @@ try {
     let state;
     for (;;) {
       state = await api('/crazy/state');
-      if (state.round.phase === 'betting' && Date.parse(state.round.lockAt) - Date.now() > 4_000) break;
+      if (state.round.phase === 'betting' && Date.parse(state.round.lockAt) - Date.now() > (roundNo === 0 ? 7_000 : 4_000)) break;
       await sleep(300);
     }
     const roundId = state.round.id;
@@ -159,6 +189,25 @@ try {
     assert.equal(state.round.resultAt, null, 'no result time before the reveal');
     for (const spot of SPOTS) await page.locator('.cz-spot').nth(SPOTS.indexOf(spot)).click();
     await page.waitForFunction(() => !document.querySelector('.cz-spot small'), null, { timeout: 10_000 });
+    if (roundNo === 0) {
+      // A chip dragged onto 1, the stack on 1 dragged across to 10, then "Hoàn tác" twice: back to one chip a spot.
+      const on = async () => {
+        const sum = Object.fromEntries(SPOTS.map(spot => [spot, 0]));
+        for (const bet of (await api('/crazy/state')).bets) if (bet.status !== 'cancelled') for (const spot of SPOTS) sum[spot] += bet.stakes[spot];
+        return [sum['1'], sum['10']];
+      };
+      const cell = spot => page.locator('.cz-spot').nth(SPOTS.indexOf(spot));
+      await dragTo(page, page.getByRole('radio', { name: `Chip ${CHIP} Ember` }), cell('1'));
+      await becomes(on, [2 * CHIP, CHIP], 'chip dragged onto 1');
+      await dragTo(page, cell('1').locator('.cz-spot__stake'), cell('10'));
+      await becomes(on, [0, 3 * CHIP], 'stack moved from 1 to 10');
+      await shot('1b-moved');
+      await page.getByRole('button', { name: /Hoàn tác/ }).click();
+      await becomes(on, [2 * CHIP, CHIP], 'undo moves it back');
+      await page.getByRole('button', { name: /Hoàn tác/ }).click();
+      await becomes(on, [CHIP, CHIP], 'undo takes the dragged chip back');
+      await page.waitForFunction(() => !document.querySelector('.cz-spot small'), null, { timeout: 10_000 });
+    }
     const placed = await api('/crazy/state');
     const staked = placed.bets.filter(bet => bet.status !== 'cancelled').reduce((sum, bet) => sum + bet.amount, 0);
     assert.equal(staked, CHIP * 8, 'one chip on every spot');

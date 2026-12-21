@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { SPOT_COLOR, SPOT_NAME, SPOT_SHORT, formatEmber, isBonus, segmentDeg, signedEmber, spinAngle, times } from './crazyLogic';
 import type { BonusSpot, CrazyMine, CrazyRoadRow, CrazySpot, TopSlot } from './crazyTypes';
 
@@ -145,18 +145,23 @@ interface SpotButtonProps {
   boost: number | null;
   outcome: 'win' | 'lose' | null;
   onBet: () => void;
+  /** A dragged chip or stack is over this spot. */
+  dropOver?: boolean;
+  /** Starts dragging this spot's stack to another spot. */
+  onStackDown?: (event: ReactPointerEvent<HTMLElement>) => void;
 }
 
-export function SpotButton({ spot, placed, pending, chip, disabled, note, boost, outcome, onBet }: SpotButtonProps) {
+export function SpotButton({ spot, placed, pending, chip, disabled, note, boost, outcome, onBet, dropOver, onStackDown }: SpotButtonProps) {
   const staked = placed + pending;
   const bonus = isBonus(spot);
   return <button type="button" className={`cz-spot${bonus ? ' cz-spot--bonus' : ''}`} style={{ '--tone': SPOT_COLOR[spot] } as CSSProperties}
-    data-outcome={outcome ?? undefined} disabled={disabled} onClick={onBet}
+    data-outcome={outcome ?? undefined} disabled={disabled} onClick={onBet} data-drop-spot={spot} data-drop-over={dropOver || undefined}
     aria-label={`${bonus ? SPOT_NAME[spot] : `Ô ${spot}`}${bonus ? ', vào trò thưởng' : `, trả 1 ăn ${spot}`}. ${disabled ? note ?? 'Đang khóa' : `Đặt ${formatEmber(chip)} Ember`}${staked ? `. Bạn đã đặt ${formatEmber(staked)} Ember` : ''}`}>
     {boost && <span className="cz-spot__boost">{times(boost)}</span>}
     <span className="cz-spot__face">{bonus ? <BonusIcon spot={spot as BonusSpot} size={26} /> : spot}</span>
     <span className="cz-spot__name">{bonus ? SPOT_NAME[spot] : `1 ăn ${spot}`}</span>
-    <span className="cz-spot__stake" data-empty={staked === 0 || undefined}>
+    <span className={`cz-spot__stake${onStackDown ? ' dby-grab' : ''}`} data-empty={staked === 0 || undefined} onPointerDown={onStackDown}
+      title={onStackDown ? 'Kéo sang ô khác để chuyển' : undefined}>
       {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{formatEmber(staked)}{pending > 0 && <small> đang gửi</small>}</> : note ?? ' '}
     </span>
   </button>;

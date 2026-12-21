@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from '../../components/Icon';
 import {
   RANK_LABELS, SIDE_LABEL, TEAMS, WINNER_LABEL, chipLabel, formatEmber, longestStreak, signedEmber, verifyDeal,
@@ -40,28 +40,38 @@ interface BetSpotProps {
   note: string | null;
   outcome: SpotOutcome;
   onBet: () => void;
+  /** A dragged chip or stack is over this spot. */
+  dropOver?: boolean;
+  /** Starts dragging this spot's stack to another spot (only while there is one to move). */
+  onStackDown?: (event: ReactPointerEvent<HTMLElement>) => void;
 }
 
 /** One of the three betting spots. The player's stake sits on it as a chip; the winning spot glows at the result. */
-export function BetSpot({ side, ratio, placed, pending, chip, disabled, note, outcome, onBet }: BetSpotProps) {
+export function BetSpot({ side, ratio, placed, pending, chip, disabled, note, outcome, onBet, dropOver, onStackDown }: BetSpotProps) {
   const staked = placed + pending;
   const subtitle = side === 'draw' ? 'Hai lá bằng điểm' : TEAMS[side].team;
   return <button type="button" className={`dby-spot dby-spot--${side}`} data-outcome={outcome ?? undefined} disabled={disabled} onClick={onBet}
+    data-drop-spot={side} data-drop-over={dropOver || undefined}
     aria-label={`${SIDE_LABEL[side]}, trả ${ratio}. ${disabled ? note ?? 'Đang khóa' : `Đặt ${formatEmber(chip)} Ember`}${staked ? `. Bạn đã đặt ${formatEmber(staked)} Ember` : ''}`}>
     {side !== 'draw' && <span className="dby-spot__emblem" style={iconStyle(TEAMS[side].icon)} aria-hidden="true" />}
     <span className="dby-spot__label">{SIDE_LABEL[side]}</span>
     <span className="dby-spot__team">{subtitle}</span>
     <span className="dby-spot__ratio">{ratio}</span>
-    <span className="dby-spot__stake" data-empty={staked === 0 || undefined}>
+    <span className={`dby-spot__stake${onStackDown ? ' dby-grab' : ''}`} data-empty={staked === 0 || undefined} onPointerDown={onStackDown}
+      title={onStackDown ? 'Kéo sang ô khác để chuyển' : undefined}>
       {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{formatEmber(staked)}{pending > 0 && <small> đang gửi</small>}</> : note ?? ' '}
     </span>
   </button>;
 }
 
-/** Chip values to bet with; the chosen one is lifted. */
-export function ChipRail({ chips, value, onChange, disabledAbove }: { chips: readonly number[]; value: number; onChange: (chip: number) => void; disabledAbove: number }) {
+/** Chip values to bet with; the chosen one is lifted. With `onChipDown`, a chip can also be dragged onto a spot. */
+export function ChipRail({ chips, value, onChange, disabledAbove, onChipDown }: {
+  chips: readonly number[]; value: number; onChange: (chip: number) => void; disabledAbove: number;
+  onChipDown?: (chip: number) => (event: ReactPointerEvent<HTMLElement>) => void;
+}) {
   return <div className="dby-chips" role="radiogroup" aria-label="Chọn mệnh giá chip">
     {chips.map((chip, index) => <button key={chip} type="button" role="radio" aria-checked={chip === value} className="dby-chip" data-tier={index}
+      data-draggable={onChipDown ? '' : undefined} onPointerDown={onChipDown?.(chip)}
       disabled={chip > disabledAbove} aria-label={`Chip ${formatEmber(chip)} Ember`} onClick={() => onChange(chip)}>
       <span>{chipLabel(chip)}</span>
     </button>)}

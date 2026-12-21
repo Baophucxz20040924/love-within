@@ -19,8 +19,11 @@ const require = createRequire(import.meta.url);
 const tooling = process.env.LW_PW_HOME || path.join(os.tmpdir(), 'lw_pw');
 const { chromium } = createRequire(path.join(tooling, 'package.json'))('playwright-core');
 const executablePath = process.env.CHROME || path.join(process.env.LOCALAPPDATA || '', 'ms-playwright', 'chromium-1243', 'chrome-win64', 'chrome.exe');
-const API = 'http://127.0.0.1:4000/api';
-const UI = 'http://localhost:5173';
+// Its own ports, so it never runs against a dev server (npm run dev on 4000 and 5173) or its database.
+const API_PORT = process.env.LW_DBY_API_PORT || '4400';
+const UI_PORT = process.env.LW_DBY_UI_PORT || '5573';
+const API = `http://127.0.0.1:${API_PORT}/api`;
+const UI = `http://localhost:${UI_PORT}`;
 const shots = path.join(os.tmpdir(), 'lw_derby');
 await mkdir(shots, { recursive: true });
 
@@ -35,10 +38,11 @@ const payoutFor = (stakes, winner) => (winner === 'draw' ? stakes.draw * 12 + Ma
 
 const children = [];
 const runtime = {
-  PORT: '4000', MONGODB_URI: `mongodb://127.0.0.1:27017/lw_derby_browser_${Date.now()}`, NODE_ENV: 'test',
+  // A throwaway database on the private test mongod (never the dev database); LW_TEST_MONGO points elsewhere.
+  PORT: API_PORT, LW_TEST_API_ORIGIN: `http://127.0.0.1:${API_PORT}`, MONGODB_URI: process.env.LW_TEST_MONGO || `mongodb://127.0.0.1:27555/lw_derby_browser_${Date.now()}`, NODE_ENV: 'test',
   AI_PROVIDER: 'mock', AI_CHAT_PROVIDER: 'mock', STORAGE_PROVIDER: 'memory', PUSH_PROVIDER: 'mock', BANK_PROVIDER: 'mock',
   SCHEDULER_ENABLED: 'true', CORS_ORIGIN: UI, CARD_GAME_BROWSER_TEST_STARTER_EMBER: '5000',
-  DERBY_BETTING_MS: '6000', DERBY_LOCK_MS: '600', DERBY_SHOW_MS: '5000',
+  DERBY_BETTING_MS: '9000', DERBY_LOCK_MS: '600', DERBY_SHOW_MS: '5000',
 };
 function run(cmd, args, cwd) {
   const child = spawn(cmd, args, { cwd, env: { ...process.env, BROWSER: 'none', ...runtime }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -62,6 +66,27 @@ async function waitFor(url, label, ms = 90_000) {
   }
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** Drags with the mouse from the middle of one element to the middle of another (a chip, a stack, a spot). */
+async function dragTo(page, from, to) {
+  const a = await from.boundingBox();
+  const b = await to.boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2 + 14, a.y + a.height / 2 - 14, { steps: 3 });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  assert.equal(await page.locator('.dby-ghost').count(), 1, 'a chip follows the pointer');
+  await page.mouse.up();
+}
+/** Polls until `read()` deep-equals `want`. */
+async function becomes(read, want, label) {
+  let last;
+  for (let i = 0; i < 40; i++) {
+    last = await read();
+    if (JSON.stringify(last) === JSON.stringify(want)) return;
+    await sleep(150);
+  }
+  throw new Error(`${label}: ${JSON.stringify(last)}, wanted ${JSON.stringify(want)}`);
+}
 
 /** Runs in the page: every frame, note the stage, which cards are face up, the balance and the round hash. */
 function instrument() {
@@ -85,8 +110,13 @@ function instrument() {
 
 let browser;
 try {
+  // Never run against something already answering on these ports: this check starts its own backend and Vite.
+  for (const url of [`${API}/health`, UI]) {
+    const busy = await fetch(url, { signal: AbortSignal.timeout(1_500) }).then(() => true, () => false);
+    if (busy) throw new Error(`${url} already answers. This check needs ports ${API_PORT} and ${UI_PORT} for its own backend and Vite (set LW_DBY_API_PORT / LW_DBY_UI_PORT).`);
+  }
   const backend = run(process.execPath, [require.resolve('tsx/cli', { paths: [path.join(root, 'backend')] }), 'src/server.ts'], path.join(root, 'backend'));
-  const vite = run(process.execPath, [path.join(root, 'frontend', 'node_modules', 'vite', 'bin', 'vite.js'), '--port', '5173', '--strictPort'], path.join(root, 'frontend'));
+  const vite = run(process.execPath, [path.join(root, 'frontend', 'node_modules', 'vite', 'bin', 'vite.js'), '--config', 'tests/cards/vite.test-ports.config.mjs', '--port', UI_PORT, '--strictPort'], path.join(root, 'frontend'));
   await waitFor(`${API}/health`, 'backend').catch(e => { throw new Error(`${e.message}\n${backend.logs.slice(-1500)}`); });
   await waitFor(UI, 'vite').catch(e => { throw new Error(`${e.message}\n${vite.logs.slice(-1500)}`); });
 
@@ -138,10 +168,10 @@ try {
     await shot('0-open');
 
     // A betting window with time to spare.
-    const fresh = async () => {
+    const fresh = async (spare = 3_500) => {
       for (;;) {
         const state = await api('/derby/state');
-        if (state.round.phase === 'betting' && Date.parse(state.round.lockAt) - Date.now() > 3_500) return state;
+        if (state.round.phase === 'betting' && Date.parse(state.round.lockAt) - Date.now() > spare) return state;
         await sleep(300);
       }
     };
@@ -200,7 +230,7 @@ try {
     await dialog.getByRole('button', { name: 'Đóng' }).click();
 
     // Next round: "Đặt lại" puts the same stakes back, "Gấp đôi" doubles them.
-    state = await fresh();
+    state = await fresh(7_500);
     await page.waitForFunction(id => document.querySelector('.dby-link')?.textContent.includes(id.slice(-6)), state.round.id, { timeout: 15_000 });
     await page.getByRole('button', { name: /Đặt lại/ }).click();
     await page.waitForFunction(() => document.querySelector('.dby-spot--home .dby-spot__stake')?.textContent === '200', null, { timeout: 10_000 });
@@ -210,6 +240,21 @@ try {
     const total = again.bets.filter(bet => bet.status !== 'cancelled').reduce((sum, bet) => sum + bet.amount, 0);
     assert.equal(total, 600, 'repeat 300 + double 300');
     await shot('4-repeat-double');
+
+    // Drag and undo: a chip dragged onto Hòa, the Nhà stack dragged across to Khách, then "Hoàn tác" three times
+    // (the move, the dragged chip, the doubling) leaves the repeat alone, with its Ember back.
+    const sides = async () => (await api('/derby/state')).bets.filter(bet => bet.status !== 'cancelled')
+      .reduce((sum, bet) => ({ home: sum.home + bet.stakes.home, draw: sum.draw + bet.stakes.draw, away: sum.away + bet.stakes.away }), { home: 0, draw: 0, away: 0 });
+    await dragTo(page, page.getByRole('radio', { name: 'Chip 100 Ember' }), spot('draw'));
+    await becomes(sides, { home: 400, draw: 300, away: 0 }, 'chip dragged onto Hòa');
+    await dragTo(page, spot('home').locator('.dby-spot__stake'), spot('away'));
+    await becomes(sides, { home: 0, draw: 300, away: 400 }, 'Nhà moved across to Khách');
+    await shot('4b-moved');
+    for (const [want, label] of [[{ home: 400, draw: 300, away: 0 }, 'the move'], [{ home: 400, draw: 200, away: 0 }, 'the dragged chip'], [{ home: 200, draw: 100, away: 0 }, 'the doubling']]) {
+      await page.getByRole('button', { name: /Hoàn tác/ }).click();
+      await becomes(sides, want, `undo ${label}`);
+    }
+    assert.equal((await api('/derby/state')).ember, again.ember + 300, 'the doubling and the dragged chip came back');
 
     // "Của tôi" lists the first round with what it paid.
     await page.getByRole('button', { name: 'Của tôi' }).click();

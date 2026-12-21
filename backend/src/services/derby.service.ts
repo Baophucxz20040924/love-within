@@ -8,6 +8,7 @@ import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { friendshipRepository, pairKeyOf } from '../repositories/friendship.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { HeldRequests } from '../utils/heldRequests.js';
+import { moveStake, revertMove, withdrawSlip, type MoveChange } from './shared/slipEdits.js';
 import { commitServerSeed, newServerSeed } from './aviator/logic.js';
 import { DERBY_ALGORITHM, DERBY_SIDES, DRAW_RETURN, SIDE_RETURN, dealRound, payoutFor, stakeTotal, type DerbySide, type DerbyStakes } from './derby/logic.js';
 import { profileOf, profileService, type PublicProfile } from './profile.service.js';
@@ -417,6 +418,33 @@ export const derbyService = {
       if (bet.status === 'cancelled') throw locked();
     }
     return { bet: betView(bet), ...(await this.state(userId, now)) };
+  },
+
+  /** Takes one of the player's slips back while betting is open; its Ember comes back (the "Hoàn tác" button). */
+  async withdraw(userId: Types.ObjectId, betId: string, now = new Date()) {
+    assertEnabled();
+    const owned = await DerbyBet.findOne({ _id: betId, userId }).select('roundId').lean<{ roundId: string }>().exec();
+    if (!owned) throw Errors.notFound('Không tìm thấy lần đặt này.');
+    const round = await DerbyRound.findById(owned.roundId).exec();
+    if (!round || now >= round.lockAt) throw locked();
+    await withdrawSlip(DerbyBet, userId, betId, bet => recordDecision(bet, 'cancelled', bet.amount));
+    crowdCache = null;
+    return this.state(userId, now);
+  },
+
+  /**
+   * Moves the player's Ember from one spot to another while betting is open (a chip dragged across the table), or
+   * undoes an earlier move exactly (`revert`: its operation id).
+   */
+  async move(userId: Types.ObjectId, op: { operationId: string }, roundId: string, change: MoveChange, now = new Date()) {
+    assertEnabled();
+    const round = await DerbyRound.findById(roundId).exec();
+    if (!round || now >= round.lockAt) throw locked();
+    if ('revert' in change) await revertMove(DerbyBet, DERBY_SIDES, { userId, roundId, op: op.operationId, revertOp: change.revert,
+      check: totals => { if (totals.home! > 0 && totals.away! > 0) throw bothSides(); } });
+    else await moveStake(DerbyBet, DERBY_SIDES, { userId, roundId, op: op.operationId, ...change, minBet: env.derby.minBet,
+      check: totals => { if (totals.home! > 0 && totals.away! > 0) throw bothSides(); } });
+    return this.state(userId, now);
   },
 
   /** Scheduler: settles rounds nobody looked at, and finishes or refunds slips left half-done by a restart. */

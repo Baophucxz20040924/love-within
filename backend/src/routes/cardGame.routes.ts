@@ -5,13 +5,15 @@ import { requireAuth } from '../middleware/auth.js';
 import { requireFriendsMember } from '../middleware/friendsContext.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { validate } from '../middleware/validate.js';
-import { aviatorLandingLimiter, blackjackPlayLimiter, blackjackTableLimiter, blackjackWatchLimiter, cardActionLimiter, cardWriteLimiter, crazyBetLimiter, crazyWatchLimiter, derbyBetLimiter, derbyRevealLimiter, expensiveReadLimiter, slotSpinLimiter } from '../middleware/rateLimit.js';
+import { aviatorLandingLimiter, blackjackPlayLimiter, blackjackTableLimiter, blackjackWatchLimiter, cardActionLimiter, cardWriteLimiter, crazyBetLimiter, crazyWatchLimiter, derbyBetLimiter, derbyRevealLimiter, expensiveReadLimiter, sicboBetLimiter, sicboWatchLimiter, slotSpinLimiter } from '../middleware/rateLimit.js';
 import { cardGameService } from '../services/cardGame.service.js';
 import { cardGamePvpService } from '../services/cardGamePvp.service.js';
 import { aviatorService } from '../services/aviator.service.js';
 import { derbyService } from '../services/derby.service.js';
 import { crazyService } from '../services/crazy.service.js';
 import { blackjackService } from '../services/blackjack.service.js';
+import { sicboService } from '../services/sicbo.service.js';
+import { SICBO_SPOTS } from '../services/sicbo/logic.js';
 import { ACTION_TYPES } from '../services/blackjack/logic.js';
 import { slotService } from '../services/slot.service.js';
 import { RULES } from '../config/cardGame/rules.js';
@@ -85,6 +87,18 @@ cardGameRouter.get('/derby/rounds/:roundId/reveal', derbyRevealLimiter, validate
     const result = await derbyService.reveal(me(req), req.params.roundId as string, abortOnClose(res));
     if (!res.destroyed && !res.writableEnded) ok(res, result);
   }));
+// Taking a slip back and moving Ember between spots while betting is open (Derby Lửa, Crazy Ember, Sicbo Ember).
+const withdrawParams = { params: z.object({ betId: mongoId }), body: z.object({}).strict() };
+const moveBody = <T extends z.ZodTypeAny>(spot: T) => z.union([
+  z.object({ operationId: z.uuid(), roundId: aviatorRoundId, from: spot, to: spot, amount: z.number().int().min(1).max(1_000_000_000_000) }).strict(),
+  z.object({ operationId: z.uuid(), roundId: aviatorRoundId, revert: z.uuid() }).strict(),
+]);
+const moveChange = (body: { from?: string; to?: string; amount?: number; revert?: string }) =>
+  (body.revert ? { revert: body.revert } : { from: body.from!, to: body.to!, amount: body.amount! });
+cardGameRouter.post('/derby/bets/:betId/withdraw', derbyBetLimiter, validate(withdrawParams),
+  asyncHandler(async (req, res) => ok(res, await derbyService.withdraw(me(req), req.params.betId as string))));
+cardGameRouter.post('/derby/moves', derbyBetLimiter, validate({ body: moveBody(z.enum(['home', 'draw', 'away'])) }),
+  asyncHandler(async (req, res) => ok(res, await derbyService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
 cardGameRouter.post('/derby/bets', derbyBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: z.object({ home: derbyStake, draw: derbyStake, away: derbyStake }).partial() }) }),
   asyncHandler(async (req, res) => ok(res, await derbyService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
 // Crazy Ember (plan/EMBER_WHEEL.md): the wheel with four bonus games.
@@ -103,8 +117,32 @@ cardGameRouter.get('/crazy/rounds/:roundId/watch', crazyWatchLimiter, validate({
   }));
 cardGameRouter.post('/crazy/rounds/:roundId/pick', crazyBetLimiter, validate({ params: z.object({ roundId: aviatorRoundId }), body: z.object({ kind: z.enum(['chest', 'flap']), value: z.number().int().min(0).max(200) }) }),
   asyncHandler(async (req, res) => ok(res, await crazyService.pick(me(req), req.params.roundId as string, req.body.kind, req.body.value))));
+cardGameRouter.post('/crazy/bets/:betId/withdraw', crazyBetLimiter, validate(withdrawParams),
+  asyncHandler(async (req, res) => ok(res, await crazyService.withdraw(me(req), req.params.betId as string))));
+cardGameRouter.post('/crazy/moves', crazyBetLimiter, validate({ body: moveBody(z.enum(['1', '2', '5', '10', 'coin', 'chests', 'pachinko', 'crazy'])) }),
+  asyncHandler(async (req, res) => ok(res, await crazyService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
 cardGameRouter.post('/crazy/bets', crazyBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: crazyStakes }) }),
   asyncHandler(async (req, res) => ok(res, await crazyService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
+// Sicbo Ember (plan/EMBER_SICBO.md): three dice, 52 spots, lightning. No bet maximum; the cap below only keeps sums safe.
+const sicboStake = z.number().int().min(0).max(1_000_000_000_000);
+const sicboStakes = z.object(Object.fromEntries(SICBO_SPOTS.map(spot => [spot, sicboStake]))).partial().strict();
+cardGameRouter.get('/sicbo/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await sicboService.state(me(req)))));
+cardGameRouter.get('/sicbo/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await sicboService.history(me(req)))));
+cardGameRouter.get('/sicbo/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => ok(res, await sicboService.round(req.params.roundId as string))));
+// Held open until the round's next mark (at most 25 s), so the lightning, the dice and the result reach every screen on time.
+cardGameRouter.get('/sicbo/rounds/:roundId/watch', sicboWatchLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await sicboService.watch(me(req), req.params.roundId as string, abortOnClose(res));
+    if (!res.destroyed && !res.writableEnded) ok(res, result);
+  }));
+cardGameRouter.post('/sicbo/bets/:betId/withdraw', sicboBetLimiter, validate(withdrawParams),
+  asyncHandler(async (req, res) => ok(res, await sicboService.withdraw(me(req), req.params.betId as string))));
+cardGameRouter.post('/sicbo/moves', sicboBetLimiter, validate({ body: moveBody(z.enum(SICBO_SPOTS as [string, ...string[]])) }),
+  asyncHandler(async (req, res) => ok(res, await sicboService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
+cardGameRouter.post('/sicbo/bets', sicboBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: sicboStakes }) }),
+  asyncHandler(async (req, res) => ok(res, await sicboService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
 // Ember Blackjack (plan/EMBER_BLACKJACK.md): shared tables of 6 boxes; joining sits the player at the first table with room.
 const tableParams = z.object({ tableId: mongoId });
 const tableId = (req: Request) => req.params.tableId as string;

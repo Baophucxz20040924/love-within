@@ -13,6 +13,7 @@ import {
 import { BigWheelScene, ChestScene, CoinScene, PachinkoScene, bigSegments } from './CrazyBonus';
 import { BonusIcon, CrazyMineList, CrazyRoad, SpinningWheel, SpotButton, TopSlotReels, mainSegments } from './CrazyParts';
 import { ChipRail, Dialog, SoundIcon, Winners } from './DerbyParts';
+import { DragGhost, UndoIcon, useBetTable } from './betTable';
 import type { BonusSpot, CrazyRound, CrazySpot, CrazyStakes, CrazyState, Flapper } from './crazyTypes';
 import './cards.css';
 import './derby.css';
@@ -27,7 +28,7 @@ function operation(expectedRevision: number) {
   return { operationId: crypto.randomUUID(), expectedRevision };
 }
 
-async function timed(request: () => Promise<CrazyState>): Promise<CrazySnapshot> {
+async function timed<T extends CrazyState>(request: () => Promise<T>): Promise<T & { clockOffset: number }> {
   const sentAt = Date.now();
   const state = await request();
   const receivedAt = Date.now();
@@ -199,6 +200,29 @@ export function CrazyPage() {
     Object.assign(cue, { stage, slot: slotState, tick: tickSecond, toss: tossing, pick: pickOpen, result: resultShown });
   }, [roundId, stage, slotState, tickSecond, tossing, pickOpen, resultShown, soundReady, top?.hit, outcome, myStake, myNet]);
 
+  // ---- the table's hands: chips dragged onto spots, stacks moved between spots, the last step taken back ----------
+  const bettingOpen = Boolean(frame && frame.stage === 'betting' && frame.msToLock > LAST_CALL_MS);
+  const stakeRef = useRef<(spot: CrazySpot, value: number) => void>(() => undefined);
+  const openBetIds = useMemo(() => (data && round ? data.bets.filter(bet => bet.roundId === round.id && bet.status === 'open').map(bet => bet.id) : []), [data, round]);
+  const applyState = useCallback(async (request: () => Promise<CrazyState>) => {
+    const next = await timed(request);
+    // A poll sent before this change must not land after it and put the old stakes back.
+    await queryClient.cancelQueries({ queryKey: crazyKey, exact: true });
+    queryClient.setQueryData<CrazySnapshot>(crazyKey, cached => keepNewer(cached, next));
+  }, [queryClient]);
+  const table = useBetTable({
+    roundId,
+    open: bettingOpen,
+    openBetIds,
+    sending: Boolean(pending && pending.roundId === roundId),
+    dropChip: (spot, value) => stakeRef.current(spot as CrazySpot, value),
+    withdraw: betId => applyState(() => cardsApi.crazyWithdraw(betId)),
+    move: (operationId, change) => applyState(() => cardsApi.crazyMove(operationId, roundId ?? '', change)),
+    onError: error => { toast.error(error instanceof ApiRequestError ? error.message : 'Không thực hiện được, hãy thử lại.'); void refetchState(); },
+    onSound: kind => (kind === 'drop' ? audioRef.current?.placed() : audioRef.current?.chip()),
+  });
+  const recordBet = table.recordBet;
+
   // ---- slips and picks -----------------------------------------------------------------------------------------
   const flush = useCallback(async () => {
     if (sendingRef.current) return;
@@ -215,6 +239,7 @@ export function CrazyPage() {
           try {
             const next = await timed(() => cardsApi.crazyBet(operation(current.revision), batch.roundId, stakes));
             queryClient.setQueryData<CrazySnapshot>(crazyKey, cached => keepNewer(cached, next));
+            recordBet(next.bet.id);
             audioRef.current?.placed();
             break;
           } catch (error) {
@@ -234,7 +259,7 @@ export function CrazyPage() {
     } finally {
       sendingRef.current = false;
     }
-  }, [queryClient, refetchState, toast]);
+  }, [queryClient, refetchState, toast, recordBet]);
 
   async function pick(kind: 'chest' | 'flap', value: number) {
     if (!round) return;
@@ -298,6 +323,7 @@ export function CrazyPage() {
     setPending(previous => ({ roundId: round.id, stakes: addStakes(previous && previous.roundId === round.id ? previous.stakes : ZERO, add) }));
     void flush();
   }
+  stakeRef.current = (spot, value) => stake({ ...ZERO, [spot]: value });
   function chooseChip(value: number) {
     setChipChoice(value);
     try { localStorage.setItem(CHIP_KEY, String(value)); } catch { /* ignore */ }
@@ -375,12 +401,14 @@ export function CrazyPage() {
             {[...NUMBER_SPOTS, ...BONUS_SPOTS].map(spot => {
               const block = canAdd(one(spot));
               return <SpotButton key={spot} spot={spot} placed={placed[spot]} pending={queued[spot]} chip={chip} disabled={Boolean(block)}
-                note={frame.stage === 'betting' ? block : null} boost={boostFor(spot)} outcome={stopped && outcome ? (spot === outcome ? 'win' : 'lose') : null} onBet={() => stake(one(spot))} />;
+                note={frame.stage === 'betting' ? block : null} boost={boostFor(spot)} outcome={stopped && outcome ? (spot === outcome ? 'win' : 'lose') : null} onBet={() => { if (table.clickAllowed(spot)) stake(one(spot)); }}
+                dropOver={table.drag?.over === spot} onStackDown={betting && placed[spot] ? table.beginStack(spot, placed[spot]) : undefined} />;
             })}
           </div>
           <div className="dby-controls">
-            <ChipRail chips={config.chips} value={chip} onChange={chooseChip} disabledAbove={Math.max(config.minBet, spendable)} />
+            <ChipRail chips={config.chips} value={chip} onChange={chooseChip} disabledAbove={Math.max(config.minBet, spendable)} onChipDown={betting ? table.beginChip : undefined} />
             <div className="dby-actions">
+              <button type="button" className="dby-btn dby-btn--ghost" disabled={!table.canUndo} onClick={() => void table.undo()} title="Rút lại lần đặt hoặc lần chuyển chip gần nhất"><UndoIcon />Hoàn tác</button>
               <button type="button" className="dby-btn dby-btn--ghost" disabled={Boolean(repeatBlock)} title={repeatBlock ?? undefined} onClick={() => repeat && stake(repeat)}><Icon name="refresh" size={16} />Đặt lại</button>
               <button type="button" className="dby-btn dby-btn--ghost" disabled={Boolean(doubleBlock)} title={doubleBlock ?? undefined} onClick={() => stake(placed)}>×2 Gấp đôi</button>
             </div>
@@ -424,6 +452,7 @@ export function CrazyPage() {
       <p className="dby-dialog__note">Ember chỉ là tiền trong Ember Duel, không quy đổi thành tiền thật.</p>
     </Dialog>
     <CrazyFairness roundId={fairId} layout={layout} onClose={() => setFairId(null)} />
+    <DragGhost drag={table.drag} chips={config.chips} />
   </Page>;
 }
 

@@ -1,4 +1,5 @@
 import { Schema, model, type Document, type Types } from 'mongoose';
+import { slipMovesField, type SlipMove } from '../services/shared/slipEdits.js';
 import type { CrazyStakes } from '../services/crazy/logic.js';
 
 /** One Crazy Ember slip: what a player put on each of the eight spots in one request. */
@@ -21,6 +22,8 @@ export interface CrazyBetDoc extends Document {
   decision: CrazyBetDecision | null;
   createdAt: Date;
   settledAt: Date | null;
+  /** Moves of Ember between spots made while betting was open (plan/EMBER_SICBO.md, chips moved by drag). */
+  moves?: SlipMove[];
 }
 
 const stake = { type: Number, required: true, min: 0, default: 0 };
@@ -40,6 +43,7 @@ const schema = new Schema<CrazyBetDoc>({
     at: { type: Date, required: true },
   }, { _id: false }), default: null },
   settledAt: { type: Date, default: null },
+  moves: slipMovesField,
 }, { timestamps: { createdAt: true, updatedAt: false }, versionKey: false });
 
 schema.index({ userId: 1, createdAt: -1 });

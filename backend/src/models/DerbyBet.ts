@@ -1,4 +1,5 @@
 import { Schema, model, type Document, type Types } from 'mongoose';
+import { slipMovesField, type SlipMove } from '../services/shared/slipEdits.js';
 import type { DerbyStakes } from '../services/derby/logic.js';
 
 /**
@@ -29,6 +30,8 @@ export interface DerbyBetDoc extends Document {
   decision: DerbyBetDecision | null;
   createdAt: Date;
   settledAt: Date | null;
+  /** Moves of Ember between spots made while betting was open (plan/EMBER_SICBO.md, chips moved by drag). */
+  moves?: SlipMove[];
 }
 
 const decisionSchema = new Schema<DerbyBetDecision>({
@@ -55,6 +58,7 @@ const schema = new Schema<DerbyBetDoc>({
   payout: { type: Number, required: true, min: 0, default: 0 },
   decision: { type: decisionSchema, default: null },
   settledAt: { type: Date, default: null },
+  moves: slipMovesField,
 }, { timestamps: { createdAt: true, updatedAt: false }, versionKey: false });
 
 schema.index({ userId: 1, createdAt: -1 });

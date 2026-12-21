@@ -1,0 +1,440 @@
+/*
+ * Sicbo Ember (plan/EMBER_SICBO.md): the stage (glass dome with three 3D dice, lightning), the 52-spot board, the
+ * road and its statistics. Shares Derby Lửa's tokens, table, chips, side panels and dialogs (derby.css, .derby-page).
+ * Soft style: rounded cells, charcoal-red felt, gold-white lightning.
+ */
+.sicbo-page {
+  --sb-felt: #3a0d14;
+  --sb-gold: #ffd95a;
+  --sb-big: #ff6b6b;
+  --sb-small: #5aa8ff;
+  --sb-triple: #ffc94a;
+}
+
+/* ---- stage ------------------------------------------------------------------------------------------------------ */
+.sb-stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px 14px 14px;
+  overflow: hidden;
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 0%, rgba(255, 170, 90, .16), transparent 70%),
+    radial-gradient(ellipse 80% 60% at 50% 110%, rgba(255, 90, 60, .2), transparent 70%),
+    linear-gradient(170deg, #4a1119, var(--sb-felt) 55%, #1c060b);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06), var(--dby-shadow);
+  transition: background .4s ease;
+}
+.sb-stage[data-stage="lightning"] {
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 0%, rgba(180, 160, 255, .2), transparent 70%),
+    radial-gradient(ellipse 80% 60% at 50% 110%, rgba(255, 90, 60, .16), transparent 70%),
+    linear-gradient(170deg, #2a1030, #1d0a1c 55%, #120510);
+}
+.sb-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: radial-gradient(ellipse 70% 60% at 50% 30%, rgba(255, 250, 220, .75), rgba(255, 217, 90, .18) 55%, transparent 75%);
+  pointer-events: none;
+  animation: sb-flash .45s ease-out both;
+}
+@keyframes sb-flash { from { opacity: 1; } to { opacity: 0; } }
+
+/* The plate, seen from above: a gold rim, a porcelain band, red felt; the dice lie on the felt. */
+.sb-plate { position: relative; width: min(100%, 280px); aspect-ratio: 1; }
+.sb-plate.is-shaking { animation: sb-shake .13s linear infinite; }
+@keyframes sb-shake {
+  25% { transform: translate(-4px, 2px) rotate(-1.4deg); }
+  50% { transform: translate(3px, -3px) rotate(1.1deg); }
+  75% { transform: translate(-2px, 3px) rotate(-.5deg); }
+}
+.sb-plate__dish {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #8e1d1f 0 37%, #6a1216 40.5%, transparent 41%),
+    radial-gradient(circle at 38% 32%, #ffffff, #f1e9dd 45%, #d9cdbd 70%);
+  box-shadow:
+    0 0 0 3px #d9a441, 0 0 0 5px #7a5214,
+    inset 0 0 0 2px rgba(255, 255, 255, .6),
+    0 22px 36px -14px rgba(0, 0, 0, .85);
+}
+/* A faint gold line round the felt, and its soft shadow, like a sunken dish. */
+.sb-plate__dish::after {
+  position: absolute;
+  inset: 9%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(201, 150, 58, .9), inset 0 6px 14px rgba(0, 0, 0, .45);
+  content: "";
+}
+.sb-plate__dice { position: absolute; inset: 0; }
+
+/* One die from above: a white cube's top, bevelled, with a shadow on the felt. */
+.sb-die {
+  position: absolute;
+  width: 17%;
+  aspect-ratio: 1;
+  border-radius: 22%;
+  background: linear-gradient(140deg, #ffffff, #f4ede3 55%, #ddd3c5);
+  box-shadow:
+    inset 2px 2px 2px rgba(255, 255, 255, .95),
+    inset -2px -3px 4px rgba(0, 0, 0, .18),
+    3px 6px 8px rgba(0, 0, 0, .5);
+  transform: translate(-50%, -50%) rotate(var(--turn));
+}
+.sb-die svg { display: block; width: 100%; height: 100%; }
+
+/*
+ * The bowl, seen from above: lacquer red with gold rings and a knob. It comes down onto the plate (from large, nearer
+ * the eye) for the shaking and waits there; the player slides it off by hand (it follows the finger, see DiceCover),
+ * or it lifts by itself when time is up. --fx/--fy: the direction it goes off in.
+ */
+.sb-cover {
+  position: absolute;
+  inset: 10%;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .5s cubic-bezier(.2, .8, .3, 1), opacity .4s ease;
+}
+.sb-cover.is-up { transform: scale(1.45); opacity: 0; pointer-events: none; }
+.sb-cover.is-shaking { cursor: default; }
+.sb-cover.is-open {
+  transform: translate(calc(var(--fx) * 125%), calc(var(--fy) * 125%)) scale(1.18);
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: .6s, .6s;
+}
+.sb-cover.is-dragging { cursor: grabbing; transition: none; }
+.sb-cover:focus-visible { outline: none; }
+.sb-cover:focus-visible .sb-cover__bowl { outline: 3px solid rgba(255, 217, 90, .85); outline-offset: 3px; }
+.sb-cover__bowl {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 30%),
+    radial-gradient(circle at 50% 50%, #c42d33 0 42%, #9a1a20 62%, #5e0c12 88%, #3c070c);
+  box-shadow:
+    0 0 0 2px #e0ae4c, 0 0 0 4px #7a4d10,
+    inset 0 -8px 18px rgba(0, 0, 0, .35),
+    0 16px 26px -8px rgba(0, 0, 0, .8);
+}
+.sb-cover__bowl.is-nudged { animation: sb-nudge .45s ease; }
+@keyframes sb-nudge {
+  20% { transform: scale(1.04) rotate(-4deg); }
+  45% { transform: scale(1.02) rotate(3deg); }
+  70% { transform: rotate(-1deg); }
+}
+/* An inner gold ring, a little in from the rim. */
+.sb-cover__ring { position: absolute; inset: 9%; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(255, 217, 90, .75), inset 0 0 0 4px rgba(90, 8, 14, .35); }
+.sb-cover__knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 26%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #fff3c4, #ffd95a 35%, #c08a24 75%, #7a5214);
+  box-shadow: 0 6px 10px rgba(0, 0, 0, .5), inset 0 -3px 6px rgba(0, 0, 0, .25);
+  transform: translate(-50%, -50%);
+}
+.sb-cover__emblem {
+  width: 52%;
+  aspect-ratio: 1;
+  background: linear-gradient(160deg, #b3241f, #6a0d10);
+  -webkit-mask: url("/card-art/flame.svg") center / contain no-repeat;
+  mask: url("/card-art/flame.svg") center / contain no-repeat;
+}
+.sb-cover__hint {
+  position: absolute;
+  bottom: 13%;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px 3px 7px;
+  border-radius: 999px;
+  background: rgba(20, 6, 10, .6);
+  color: #ffe9b0;
+  font-size: .72rem;
+  font-weight: 800;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.sb-cover__hint svg { animation: sb-hint 1.2s ease-in-out infinite; }
+@keyframes sb-hint { 50% { transform: scale(1.18); } }
+
+/* Above the plate: the countdown while betting, the stage, the time left to lift the bowl, then the total. */
+.sb-stage__status { position: relative; z-index: 6; display: grid; place-items: center; min-height: 54px; pointer-events: none; }
+.sb-count { display: grid; justify-items: center; padding: 6px 16px; border-radius: 18px; background: rgba(20, 6, 10, .55); }
+.sb-count strong { color: #fff3d6; font-size: 1.7rem; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.sb-count strong[data-hurry] { color: #ffb0b8; animation: dby-pulse .5s ease-in-out infinite alternate; }
+.sb-count span { color: rgba(255, 228, 210, .78); font-size: .7rem; font-weight: 700; }
+.sb-status { padding: 5px 14px; border-radius: 999px; background: rgba(20, 6, 10, .72); color: #fff0e0; font-size: .84rem; font-weight: 800; white-space: nowrap; }
+.sb-stage[data-stage="lightning"] .sb-status { color: var(--sb-gold); box-shadow: 0 0 0 1px rgba(255, 217, 90, .5), 0 0 22px -4px rgba(255, 217, 90, .8); }
+.sb-total {
+  --tone: var(--sb-gold);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(20, 6, 10, .82);
+  box-shadow: inset 0 0 0 2px var(--tone), 0 0 30px -8px var(--tone);
+  white-space: nowrap;
+  animation: sb-pop .4s var(--dby-ease) both;
+}
+.sb-total[data-verdict="big"] { --tone: var(--sb-big); }
+.sb-total[data-verdict="small"] { --tone: var(--sb-small); }
+.sb-total strong { color: #fff; font-size: 1.5rem; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; }
+.sb-total span { color: var(--tone); font-size: .95rem; font-weight: 900; }
+.sb-total em { font-style: normal; font-weight: 900; font-variant-numeric: tabular-nums; }
+.sb-total em[data-tone="up"] { color: var(--dby-win); }
+.sb-total em[data-tone="down"] { color: #ffb0b8; }
+.sb-total em[data-tone="flat"] { color: var(--dby-muted); }
+@keyframes sb-pop { from { transform: scale(.7); opacity: 0; } }
+
+/* The strikes, one pill per bolt. */
+.sb-strikes { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 28px; margin: 0; padding: 0; list-style: none; }
+.sb-strike { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px 4px 8px; border-radius: 999px; background: rgba(255, 217, 90, .14); color: #fff6d8; font-size: .78rem; font-weight: 700; box-shadow: inset 0 0 0 1px rgba(255, 217, 90, .5); animation: sb-pop .35s var(--dby-ease) both; }
+.sb-strike svg { color: var(--sb-gold); }
+.sb-strike b { color: var(--sb-gold); font-weight: 900; font-variant-numeric: tabular-nums; }
+
+/* ---- the board -------------------------------------------------------------------------------------------------- */
+.sb-board { display: grid; gap: 7px; container-type: inline-size; }
+.sb-row { display: grid; gap: 5px; }
+.sb-row--basic { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sb-row--totals { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+/* Narrow boards: doubles and "any triple" on one row of seven, triples under them; the pairs in two rows. */
+.sb-row--triples { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.sb-row--combos { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.sb-row--singles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@container (min-width: 600px) {
+  .sb-row--totals { grid-template-columns: repeat(14, minmax(0, 1fr)); }
+  .sb-row--triples { grid-template-columns: repeat(13, minmax(0, 1fr)); }
+  .sb-row--combos { grid-template-columns: repeat(15, minmax(0, 1fr)); }
+}
+
+.sb-spot {
+  --tone: #e9a37a;
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 15px 2px 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(170deg, color-mix(in srgb, var(--tone) 13%, transparent), rgba(18, 6, 10, .6) 90%);
+  color: var(--dby-text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 32%, transparent);
+  transition: transform .14s var(--dby-ease), box-shadow .2s ease, filter .25s ease, opacity .2s ease, background .25s ease;
+}
+.sb-spot:hover:not(:disabled) { transform: translateY(-2px); box-shadow: inset 0 0 0 1.5px var(--tone), 0 10px 20px -14px var(--tone); }
+.sb-spot:active:not(:disabled) { transform: translateY(0) scale(.97); }
+.sb-spot:disabled { cursor: default; }
+.sb-spot--basic { min-height: 74px; }
+.sb-spot--small { --tone: var(--sb-small); }
+.sb-spot--big { --tone: var(--sb-big); }
+.sb-spot--total { --tone: #f2c46b; }
+.sb-spot--double, .sb-spot--triple, .sb-spot--anyTriple { --tone: #c78bff; }
+.sb-spot--combo { --tone: #6fd3b8; }
+.sb-spot--single { --tone: #ff9f6b; }
+.sb-spot__face { display: grid; justify-items: center; gap: 1px; line-height: 1.1; }
+.sb-spot__face strong { font-size: 1.12rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.sb-spot--basic .sb-spot__face strong { font-size: 1.2rem; color: color-mix(in srgb, var(--tone) 70%, #fff); }
+.sb-spot__face small { color: var(--dby-muted); font-size: .64rem; font-weight: 600; white-space: nowrap; }
+.sb-spot__dice { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: 100%; }
+.sb-spot--triple .sb-spot__dice .sb-glyph { width: 12px; height: 12px; }
+.sb-spot__odds { display: inline-flex; align-items: center; gap: 1px; color: color-mix(in srgb, var(--tone) 55%, #c9bfc4); font-size: .64rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sb-spot__odds.is-struck { color: var(--sb-gold); font-weight: 900; text-shadow: 0 0 10px rgba(255, 217, 90, .8); animation: sb-bolt .45s cubic-bezier(.2, .9, .3, 1.2) both; }
+.sb-spot__any { display: grid; justify-items: center; color: color-mix(in srgb, var(--tone) 60%, #fff); font-size: .62rem; line-height: 1.15; }
+/* The player's stake: a small chip along the top edge, clear of the spot's dice and number. */
+.sb-spot__stake {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px 1px 3px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .6);
+  color: #fff4d6;
+  font-size: .62rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  transform: translateX(-50%);
+}
+.sb-spot__stake .dby-coin { width: 10px; height: 10px; }
+.sb-spot__stake.is-pending { opacity: .65; }
+@keyframes sb-bolt { from { transform: translateY(-14px) scale(1.5); opacity: 0; } }
+.sb-spot[data-struck] {
+  background: linear-gradient(170deg, rgba(255, 217, 90, .26), rgba(40, 18, 8, .7) 90%);
+  box-shadow: inset 0 0 0 1.5px var(--sb-gold), 0 0 22px -6px rgba(255, 217, 90, .85);
+  animation: sb-struck .6s ease-out both;
+}
+@keyframes sb-struck { from { background: rgba(255, 250, 220, .85); } }
+.sb-spot[data-outcome="win"] { box-shadow: inset 0 0 0 2.5px var(--dby-win), 0 0 24px -6px var(--dby-win); filter: none; animation: dby-glow 1s ease-in-out 2; --tone: var(--dby-win); }
+.sb-spot[data-outcome="lose"] { filter: grayscale(.55) brightness(.62); }
+.sb-table { position: relative; }
+/* Eight chips need the whole width: the buttons go on their own row. */
+.sb-table .dby-controls { grid-template-columns: minmax(0, 1fr); }
+.sb-table .dby-actions { justify-content: flex-end; }
+.sb-wins { margin: 0; color: var(--dby-win); font-size: .82rem; font-weight: 700; text-align: center; }
+
+/* More chip values than Derby's six. */
+.sicbo-page .dby-chip[data-tier="6"] { --chip: #1f8fb3; }
+.sicbo-page .dby-chip[data-tier="7"] { --chip: #b3305f; }
+
+/* ---- side: road, statistics ------------------------------------------------------------------------------------- */
+.sb-road { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 5px; max-height: 172px; margin: 0; padding: 0 2px 2px 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+.sb-road__item {
+  --tone: var(--sb-small);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .04);
+  color: var(--dby-text);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: inset 3px 0 0 var(--tone);
+  transition: background .15s ease;
+}
+.sb-road__item:hover { background: rgba(255, 255, 255, .08); }
+.sb-road__item[data-verdict="big"] { --tone: var(--sb-big); }
+.sb-road__item[data-verdict="triple"] { --tone: var(--sb-triple); }
+.sb-road__dice { display: inline-flex; gap: 1px; }
+.sb-road__item b { font-size: .8rem; font-variant-numeric: tabular-nums; }
+.sb-road__item i { margin-left: auto; color: var(--tone); font-size: .7rem; font-style: normal; font-weight: 900; }
+
+.sb-stats { display: grid; gap: 10px; }
+.sb-stats__split { display: flex; height: 24px; overflow: hidden; border-radius: 999px; font-size: .7rem; font-weight: 800; }
+.sb-stats__split span { display: grid; place-items: center; min-width: 26px; padding: 0 8px; white-space: nowrap; }
+.sb-stats__split .is-big { background: color-mix(in srgb, var(--sb-big) 70%, #000); }
+.sb-stats__split .is-small { background: color-mix(in srgb, var(--sb-small) 70%, #000); }
+.sb-stats__split .is-triple { background: var(--sb-triple); color: #3a2600; }
+.sb-stats__faces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sb-stats__faces li { display: grid; justify-items: center; gap: 4px; }
+.sb-stats__faces small { color: var(--dby-muted); font-size: .68rem; font-variant-numeric: tabular-nums; }
+.sb-stats__bar { display: flex; align-items: flex-end; width: 12px; height: 38px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, .06); }
+.sb-stats__bar span { width: 100%; border-radius: 999px; background: #8b97b3; transition: height .3s ease; }
+.sb-stats__faces li[data-heat="hot"] .sb-stats__bar span { background: var(--sb-big); }
+.sb-stats__faces li[data-heat="cold"] .sb-stats__bar span { background: var(--sb-small); }
+.sb-stats__note { margin: 0; color: var(--dby-muted); font-size: .72rem; }
+.sb-stats__note .is-hot { color: var(--sb-big); }
+.sb-stats__note .is-cold { color: var(--sb-small); }
+
+/* ---- dialogs ------------------------------------------------------------------------------------------------------ */
+.sb-ladder { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.sb-ladder th, .sb-ladder td { padding: 6px 8px; text-align: left; }
+.sb-ladder th { color: var(--dby-muted); font-size: .72rem; font-weight: 700; }
+.sb-ladder tbody tr { border-top: 1px solid var(--dby-line); }
+.sb-ladder td:last-child { color: var(--sb-gold); font-variant-numeric: tabular-nums; }
+.sb-fair__result { display: grid; justify-items: center; gap: 8px; }
+.sb-fair__dice { display: inline-flex; gap: 8px; }
+.sb-fair__strikes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sb-fair__strikes li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px 3px 7px; border-radius: 999px; background: rgba(255, 217, 90, .12); font-size: .78rem; }
+.sb-fair__strikes svg, .sb-fair__strikes b { color: var(--sb-gold); }
+.sb-fair__checks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: .84rem; }
+.sb-fair__checks li { display: flex; align-items: center; gap: 8px; }
+.sb-fair__checks li.is-ok { color: var(--dby-win); }
+.sb-fair__checks li.is-bad { color: var(--dby-loss); }
+
+/* ---- phones ------------------------------------------------------------------------------------------------------- */
+@media (max-width: 480px) {
+  .sb-stage { gap: 8px; padding: 18px 8px 12px; border-radius: 20px; }
+  .sb-plate { width: min(100%, 250px); }
+  .sb-stage__status { min-height: 48px; }
+  .sb-count strong { font-size: 1.4rem; }
+  .sb-total strong { font-size: 1.3rem; }
+  .sicbo-page .dby-chips { justify-content: space-between; gap: 3px; padding: 4px 0 2px; }
+  .sicbo-page .dby-chip { width: 36px; height: 36px; font-size: .6rem; }
+  .sicbo-page .dby-chip span { width: 24px; height: 24px; }
+  .sicbo-page .dby-chip[aria-checked="true"] { transform: translateY(-3px); }
+}
+
+/* ---- one screen ---------------------------------------------------------------------------------------------------
+ * Wide screens: the plate beside the board (the history goes below). Narrow ones: a short stage with the plate at its
+ * side, and a board of eight low rows, so the plate, the board, the chips and the buttons fit on one screen.
+ */
+@container (max-width: 599px) {
+  .sb-board { gap: 5px; }
+  .sb-row { gap: 4px; }
+  .sb-spot { min-height: 42px; padding: 13px 1px 4px; gap: 1px; border-radius: 11px; }
+  .sb-spot--basic { min-height: 50px; }
+  .sb-spot__face strong { font-size: .95rem; }
+  .sb-spot--basic .sb-spot__face strong { font-size: 1rem; }
+  .sb-spot__face small { font-size: .56rem; }
+  .sb-spot__dice .sb-glyph { width: 12px; height: 12px; }
+  .sb-spot--triple .sb-spot__dice .sb-glyph { width: 9px; height: 9px; }
+  .sb-spot__any { font-size: .54rem; }
+  .sb-spot__odds, .sb-spot__odds.is-struck { font-size: .56rem; }
+  .sb-spot__stake { padding: 0 4px 0 2px; font-size: .56rem; }
+}
+@media (min-width: 1024px) {
+  .dby.sb { grid-template-columns: minmax(0, 1fr); }
+  .sb .dby__main { grid-template-columns: minmax(260px, 300px) minmax(0, 1fr); align-items: stretch; }
+  .sb .dby-side { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .sb-stage { align-content: center; }
+}
+@media (max-width: 1023px) {
+  .sb-stage { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "plate status" "plate strikes"; align-items: center; justify-items: start; gap: 8px 14px; padding: 14px; }
+  .sb-stage__status { grid-area: status; place-items: center start; min-height: 0; }
+  .sb-stage .sb-plate { grid-area: plate; width: clamp(140px, 34vw, 240px); }
+  .sb-strikes { grid-area: strikes; align-self: start; justify-content: flex-start; min-height: 0; }
+}
+@media (max-width: 480px) {
+  .sb-stage { gap: 6px 10px; padding: 10px; border-radius: 18px; }
+  .sb-stage .sb-plate { width: 140px; }
+  .sb-count { padding: 4px 12px; }
+  .sb-count strong { font-size: 1.3rem; }
+  .sb-status { padding: 4px 10px; font-size: .74rem; white-space: normal; }
+  .sb-total { flex-wrap: wrap; gap: 2px 6px; padding: 5px 12px; border-radius: 16px; }
+  .sb-total strong { font-size: 1.2rem; }
+  .sb-total span, .sb-total em { font-size: .8rem; }
+  .sb-strikes { gap: 4px; }
+  .sb-strike { padding: 3px 8px 3px 6px; font-size: .66rem; }
+  .sb-cover__hint { bottom: 9%; padding: 2px 8px; font-size: .58rem; }
+  .sb-cover__hint svg { display: none; }
+  .sb-table { gap: 8px; padding: 10px; }
+  /* Read out, not shown: the lit spots and the banner over the plate already say it. */
+  .sb-table .dby-hint, .sb-wins { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sb-table .dby-controls { gap: 6px; }
+  .sb-table .dby-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .sb-table .dby-btn { min-height: 36px; padding: 0 6px; font-size: .78rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-flash, .sb-plate.is-shaking, .sb-cover__bowl.is-nudged, .sb-cover__hint svg, .sb-total, .sb-strike, .sb-spot__odds.is-struck, .sb-spot[data-struck] { animation: none; }
+  .sb-cover { transition-duration: .01s; }
+}

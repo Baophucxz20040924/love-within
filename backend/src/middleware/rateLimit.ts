@@ -144,6 +144,9 @@ export const crazyBetLimiter = make(60_000, 120, 'Bạn đặt cược quá nhan
 export const blackjackWatchLimiter = make(60_000, 240, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
 export const blackjackPlayLimiter = make(60_000, 180, 'Bạn thao tác quá nhanh, đợi một chút nhé.', true);
 export const blackjackTableLimiter = make(60_000, 30, 'Bạn đổi bàn quá nhanh, thử lại sau.', true);
+/** Sicbo Ember: watches (three marks per round per open screen) and slips (chips on many spots merge on the client). */
+export const sicboWatchLimiter = make(60_000, 90, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
+export const sicboBetLimiter = make(60_000, 240, 'Bạn đặt cược quá nhanh, đợi một chút nhé.', true);
 
 /** Finance assistant insights: 10 / hour per user (cached results also count). */
 export const assistantInsightsLimiter = make(60 * 60_000, 10, 'Bạn làm mới phân tích quá nhiều lần, thử lại sau.', true);

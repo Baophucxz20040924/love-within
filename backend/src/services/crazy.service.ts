@@ -9,6 +9,7 @@ import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { friendshipRepository, pairKeyOf } from '../repositories/friendship.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { HeldRequests } from '../utils/heldRequests.js';
+import { moveStake, revertMove, withdrawSlip, type MoveChange } from './shared/slipEdits.js';
 import { commitServerSeed, newServerSeed } from './aviator/logic.js';
 import {
   BIG_WHEEL, CHEST_COUNT, CRAZY_ALGORITHM, CRAZY_SPOTS, FLAPPERS, FLAP_OFFSET, PACHINKO_ROWS, PACHINKO_SLOTS, TIMING, TOP_MULTIPLIERS, WHEEL,
@@ -493,6 +494,31 @@ export const crazyService = {
       if (bet.status === 'cancelled') throw locked();
     }
     return { bet: betView(bet), ...(await this.state(userId, now)) };
+  },
+
+  /** Takes one of the player's slips back while betting is open; its Ember comes back (the "Hoàn tác" button). */
+  async withdraw(userId: Types.ObjectId, betId: string, now = new Date()) {
+    assertEnabled();
+    const owned = await CrazyBet.findOne({ _id: betId, userId }).select('roundId').lean<{ roundId: string }>().exec();
+    if (!owned) throw Errors.notFound('Không tìm thấy lần đặt này.');
+    const round = await CrazyRound.findById(owned.roundId).exec();
+    if (!round || now >= round.lockAt) throw locked();
+    await withdrawSlip(CrazyBet, userId, betId, bet => recordDecision(bet, 'cancelled', bet.amount));
+    crowdCache = null;
+    return this.state(userId, now);
+  },
+
+  /**
+   * Moves the player's Ember from one spot to another while betting is open (a chip dragged across the table), or
+   * undoes an earlier move exactly (`revert`: its operation id).
+   */
+  async move(userId: Types.ObjectId, op: { operationId: string }, roundId: string, change: MoveChange, now = new Date()) {
+    assertEnabled();
+    const round = await CrazyRound.findById(roundId).exec();
+    if (!round || now >= round.lockAt) throw locked();
+    if ('revert' in change) await revertMove(CrazyBet, CRAZY_SPOTS, { userId, roundId, op: op.operationId, revertOp: change.revert });
+    else await moveStake(CrazyBet, CRAZY_SPOTS, { userId, roundId, op: op.operationId, ...change, minBet: env.crazy.minBet });
+    return this.state(userId, now);
   },
 
   async tick(now = new Date()): Promise<number> {

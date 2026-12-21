@@ -11,6 +11,7 @@ import {
   type DerbyFrame, type DerbySnapshot,
 } from './derbyLogic';
 import { BetSpot, ChipRail, Dialog, FairnessDialog, MyRounds, PlayingCard, ResultRoad, SoundIcon, Winners, type SpotOutcome } from './DerbyParts';
+import { DragGhost, UndoIcon, useBetTable } from './betTable';
 import type { DerbyRound, DerbySide, DerbyStakes, DerbyState } from './derbyTypes';
 // The dark Ember Duel shell lives in cards.css; import it so a direct visit or refresh matches the hub.
 import './cards.css';
@@ -29,7 +30,7 @@ function operation(expectedRevision: number) {
 }
 
 /** Attach the server/browser clock difference, measured around the request like a tiny NTP exchange. */
-async function timed(request: () => Promise<DerbyState>): Promise<DerbySnapshot> {
+async function timed<T extends DerbyState>(request: () => Promise<T>): Promise<T & { clockOffset: number }> {
   const sentAt = Date.now();
   const state = await request();
   const receivedAt = Date.now();
@@ -205,6 +206,29 @@ export function DerbyPage() {
     Object.assign(cue, { stage, home: homeShown, away: awayShown, result: resultShown, tick: tickSecond });
   }, [roundId, stage, homeShown, awayShown, resultShown, tickSecond, soundReady, round?.result, myStake, myNet]);
 
+  // ---- the table's hands: chips dragged onto spots, stacks moved between spots, the last step taken back ----------
+  const bettingOpen = Boolean(frame && frame.stage === 'betting' && frame.msToLock > LAST_CALL_MS);
+  const stakeRef = useRef<(spot: DerbySide, value: number) => void>(() => undefined);
+  const openBetIds = useMemo(() => (data && round ? data.bets.filter(bet => bet.roundId === round.id && bet.status === 'open').map(bet => bet.id) : []), [data, round]);
+  const applyState = useCallback(async (request: () => Promise<DerbyState>) => {
+    const next = await timed(request);
+    // A poll sent before this change must not land after it and put the old stakes back.
+    await queryClient.cancelQueries({ queryKey: derbyKey, exact: true });
+    queryClient.setQueryData<DerbySnapshot>(derbyKey, cached => keepReveal(cached, next));
+  }, [queryClient]);
+  const table = useBetTable({
+    roundId,
+    open: bettingOpen,
+    openBetIds,
+    sending: Boolean(pending && pending.roundId === roundId),
+    dropChip: (spot, value) => stakeRef.current(spot as DerbySide, value),
+    withdraw: betId => applyState(() => cardsApi.derbyWithdraw(betId)),
+    move: (operationId, change) => applyState(() => cardsApi.derbyMove(operationId, roundId ?? '', change)),
+    onError: error => { toast.error(error instanceof ApiRequestError ? error.message : 'Không thực hiện được, hãy thử lại.'); void refetchState(); },
+    onSound: kind => (kind === 'drop' ? audioRef.current?.placed() : audioRef.current?.chip()),
+  });
+  const recordBet = table.recordBet;
+
   // ---- slips ---------------------------------------------------------------------------------------------------
   const flush = useCallback(async () => {
     if (sendingRef.current) return;
@@ -221,6 +245,7 @@ export function DerbyPage() {
           try {
             const next = await timed(() => cardsApi.derbyBet(operation(current.revision), batch.roundId, stakes));
             queryClient.setQueryData<DerbySnapshot>(derbyKey, cached => keepReveal(cached, next));
+            recordBet(next.bet.id);
             audioRef.current?.placed();
             break;
           } catch (error) {
@@ -244,7 +269,7 @@ export function DerbyPage() {
     } finally {
       sendingRef.current = false;
     }
-  }, [queryClient, refetchState, toast]);
+  }, [queryClient, refetchState, toast, recordBet]);
 
   if (query.isError && !data) {
     return <Page title="Derby Lửa" back="/friends/cards/casino" bell={false} className="derby-page">
@@ -287,6 +312,7 @@ export function DerbyPage() {
     setPending(previous => ({ roundId: round.id, stakes: addStakes(previous && previous.roundId === round.id ? previous.stakes : ZERO_STAKES, add) }));
     void flush();
   }
+  stakeRef.current = (side, value) => stake({ ...ZERO_STAKES, [side]: value });
 
   function chooseChip(value: number) {
     setChipChoice(value);
@@ -355,12 +381,14 @@ export function DerbyPage() {
               const block = canAdd(one(side));
               return <BetSpot key={side} side={side} ratio={side === 'draw' ? `1 ăn ${config.returns.draw - 1}` : `1 ăn ${config.returns.side - 1}`}
                 placed={placed[side]} pending={queued[side]} chip={chip} disabled={Boolean(block)} note={frame.stage === 'betting' ? block : null}
-                outcome={spotOutcome(side)} onBet={() => stake(one(side))} />;
+                outcome={spotOutcome(side)} onBet={() => { if (table.clickAllowed(side)) stake(one(side)); }}
+                dropOver={table.drag?.over === side} onStackDown={betting && placed[side] ? table.beginStack(side, placed[side]) : undefined} />;
             })}
           </div>
           <div className="dby-controls">
-            <ChipRail chips={config.chips} value={chip} onChange={chooseChip} disabledAbove={Math.max(config.minBet, spendable)} />
+            <ChipRail chips={config.chips} value={chip} onChange={chooseChip} disabledAbove={Math.max(config.minBet, spendable)} onChipDown={betting ? table.beginChip : undefined} />
             <div className="dby-actions">
+              <button type="button" className="dby-btn dby-btn--ghost" disabled={!table.canUndo} onClick={() => void table.undo()} title="Rút lại lần đặt hoặc lần chuyển chip gần nhất"><UndoIcon />Hoàn tác</button>
               <button type="button" className="dby-btn dby-btn--ghost" disabled={Boolean(repeatBlock)} title={repeatBlock ?? undefined} onClick={() => repeat && stake(repeat)}>
                 <Icon name="refresh" size={16} />Đặt lại
               </button>
@@ -405,6 +433,7 @@ export function DerbyPage() {
       <p className="dby-dialog__note">Ember chỉ là tiền trong Ember Duel, không quy đổi thành tiền thật.</p>
     </Dialog>
     <FairnessDialog round={fairRound} onClose={() => setFairRound(null)} />
+    <DragGhost drag={table.drag} chips={config.chips} />
   </Page>;
 }
 

@@ -8,6 +8,7 @@ import './casino.css';
  * all use the same Ember balance; results are random and every round can be checked from its seed.
  */
 const GAMES = [
+  { id: 'sicbo', name: 'Sicbo Ember', note: 'Tài xỉu có sét', href: '/friends/cards/casino/sicbo', isNew: true, Art: DiceArt },
   { id: 'blackjack', name: 'Ember Blackjack', note: 'Bàn chung 6 ô', href: '/friends/cards/casino/blackjack', isNew: true, Art: BlackjackArt },
   { id: 'crazy', name: 'Crazy Ember', note: 'Bánh xe 4 trò thưởng', href: '/friends/cards/casino/crazy', isNew: false, Art: WheelArt },
   { id: 'derby', name: 'Derby Lửa', note: 'Lá nào cao hơn?', href: '/friends/cards/casino/derby', isNew: false, Art: DerbyArt },
@@ -32,6 +33,26 @@ export function CasinoLobbyPage() {
       <p className="casino__note">Ember chỉ là tiền trong Ember Duel, không nạp và không quy đổi ra tiền thật.</p>
     </div>
   </Page>;
+}
+
+/** Sicbo Ember: three dice under a glass dome, a bolt of lightning. */
+function DiceArt() {
+  const pips: Record<number, [number, number][]> = { 1: [[50, 50]], 4: [[30, 30], [70, 30], [30, 70], [70, 70]], 6: [[30, 26], [70, 26], [30, 50], [70, 50], [30, 74], [70, 74]] };
+  const die = (x: number, y: number, rotate: number, value: number) => <g transform={`translate(${x} ${y}) rotate(${rotate}) scale(.2)`}>
+    <rect x="-50" y="-50" width="100" height="100" rx="22" fill="#fffaf2" />
+    {pips[value]!.map(([cx, cy], index) => <circle key={index} cx={cx - 50} cy={cy - 50} r={value === 1 ? 14 : 9.5} fill={value === 1 || value === 4 ? '#d8263b' : '#1d1a24'} />)}
+  </g>;
+  return <svg viewBox="0 0 100 100" className="casino-card__svg" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="sb-tile-bg" cx=".5" cy=".3" r=".9"><stop offset="0" stopColor="#5a1a1a" /><stop offset=".65" stopColor="#2a0b10" /><stop offset="1" stopColor="#14060a" /></radialGradient>
+      <radialGradient id="sb-tile-dome" cx=".4" cy=".3" r=".8"><stop offset="0" stopColor="rgba(255,255,255,.35)" /><stop offset=".6" stopColor="rgba(255,255,255,.06)" /><stop offset="1" stopColor="rgba(255,255,255,.14)" /></radialGradient>
+    </defs>
+    <rect width="100" height="100" fill="url(#sb-tile-bg)" />
+    <ellipse cx="50" cy="62" rx="34" ry="7" fill="#7a1c16" />
+    {die(36, 56, -12, 4)}{die(56, 58, 8, 1)}{die(47, 42, 18, 6)}
+    <path d="M16 62 A34 34 0 0 1 84 62 Z" fill="url(#sb-tile-dome)" stroke="rgba(255,236,200,.45)" strokeWidth="1" />
+    <path d="M74 6 62 28h8l-6 16 16-22h-8l6-16z" fill="#ffd95a" stroke="#fff6c9" strokeWidth=".8" />
+  </svg>;
 }
 
 /** Ember Blackjack: charcoal-red felt, an ace and a king. */

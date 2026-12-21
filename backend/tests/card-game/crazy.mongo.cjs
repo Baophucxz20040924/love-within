@@ -166,6 +166,24 @@ async function main() {
     const boost = doc.script.top.hit && doc.script.top.spot === 'coin' ? doc.script.top.multiplier : 1;
     assert.equal((await player(bob)).ember, before + 20 * (doc.script.coin[doc.script.coin.side] * boost + 1));
     assert.equal((await stored(lonely.id)).phase, 'settled');
+    round = { id: lonely.id, endsAt: doc.endsAt };
+  });
+
+  await step('while betting is open a slip comes back with its Ember and Ember moves between spots; neither after the lock', async () => {
+    const { round: next } = await service.state(alice, at(round.endsAt, 1));
+    const opened = new Date(next.openAt);
+    const start = (await player(alice)).ember;
+    await service.placeBet(alice, await op(alice), next.id, { 1: 50, 2: 20 }, at(opened, 100));
+    const second = await service.placeBet(alice, await op(alice), next.id, { coin: 30 }, at(opened, 150));
+    assert.equal((await service.withdraw(alice, second.bet.id, at(opened, 200))).ember, start - 70);
+    const moved = await service.move(alice, { operationId: randomUUID() }, next.id, { from: '1', to: '5', amount: 50 }, at(opened, 300));
+    assert.equal(moved.ember, start - 70, 'a move changes no balance');
+    await assert.rejects(service.move(alice, { operationId: randomUUID() }, next.id, { from: '5', to: 'crazy', amount: 50 }, new Date(next.lockAt)), code('CRAZY_BET_LOCKED'));
+    const doc = await stored(next.id);
+    assert.equal(doc.outcome, '5');
+    await service.state(alice, doc.resultAt);
+    const stakes = { 1: 0, 2: 20, 5: 50, 10: 0, coin: 0, chests: 0, pachinko: 0, crazy: 0 };
+    assert.equal((await player(alice)).ember, start - 70 + logic.payoutFor(stakes, doc.script, { chest: 0, flap: 'gold' }));
   });
 
   console.log(`PASS ${results.length} Crazy Ember scenarios on MongoDB`);

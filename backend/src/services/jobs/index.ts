@@ -10,6 +10,7 @@ import { aviatorJob } from './aviator.job.js';
 import { derbyJob } from './derby.job.js';
 import { crazyJob } from './crazy.job.js';
 import { blackjackJob } from './blackjack.job.js';
+import { sicboJob } from './sicbo.job.js';
 
 /**
  * Register every background job (plan/OPERATIONS.md, N2). Called once at app startup (createApp), so the loop and the
@@ -27,4 +28,5 @@ export function registerAllJobs(): void {
   registerJob(derbyJob);
   registerJob(crazyJob);
   registerJob(blackjackJob);
+  registerJob(sicboJob);
 }

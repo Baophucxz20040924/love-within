@@ -241,6 +241,23 @@ export const env = {
   },
 
   /**
+   * Sicbo Ember (plan/EMBER_SICBO.md): three dice, 52 spots, lightning on a few spots each round, shared rounds. Bets
+   * from `minBet` up with no maximum (the balance is the only limit), and no payout cap. `force` (test runs only,
+   * ignored elsewhere): each "|"-separated item steers one new round in turn, "1-1-1" for the dice, a spot name
+   * ("triple1") for a strike at its top level, or both ("1-1-1/triple1"); "*" leaves that round plain.
+   */
+  sicbo: {
+    enabled: asBool(optional('SICBO_ENABLED', 'true'), 'SICBO_ENABLED'),
+    bettingMs: asInt(optional('SICBO_BETTING_MS', '15000'), 'SICBO_BETTING_MS', 3000, 60000),
+    /** After the shaking, how long players may lift the bowl themselves before it opens by itself. */
+    peekMs: asInt(optional('SICBO_PEEK_MS', '15000'), 'SICBO_PEEK_MS', 3000, 60000),
+    minBet: asInt(optional('SICBO_MIN_BET', '10'), 'SICBO_MIN_BET', 1, 1_000_000),
+    chips: asIntList(optional('SICBO_CHIPS', '10,50,100,500,1000,5000,25000,100000'), 'SICBO_CHIPS', 1, 1_000_000_000),
+    force: (optional('NODE_ENV', 'development') === 'test' ? optional('SICBO_TEST_FORCE', '') : '')
+      .split('|').map(item => item.trim()).filter(Boolean),
+  },
+
+  /**
    * Ember Slot (plan/EMBER_SLOT.md). Bet levels are multiples of 10 so every payout of the 0.1x paytable is an
    * integer. The current math tables have no win cap. `maxPayout` (Ember) and `maxWinMultiplier` (× bet) are
    * optional operator stops on one spin's credit; 0, the default, means off.
