@@ -38,6 +38,14 @@ export interface AviatorTicket {
   autoCashoutCents: number | null;
   acceptedAt: Date;
 }
+export interface DerbyTicket {
+  betId: string;
+  operationId: string;
+  fingerprint: string;
+  roundId: string;
+  amount: number;
+  acceptedAt: Date;
+}
 /**
  * Ember Slot seed pointer. `nonce` moves in the same write as the Ember balance, so it is the durable proof that a
  * spin was applied. Every write to this field also bumps `revision`, which keeps the whole-document CAS of the card
@@ -69,6 +77,8 @@ export interface CardPlayer {
   sportsTickets?: SportsTicket[];
   /** Funded Aviator wagers stay here until cashout, crash settlement or refund. */
   aviatorTickets?: AviatorTicket[];
+  /** Funded Derby Lửa slips stay here until their round is settled or the slip refunded. */
+  derbyTickets?: DerbyTicket[];
   /** Ember Slot: active seed and next nonce. Absent until the player opens the slot. */
   slot?: SlotPointer;
 }
@@ -99,6 +109,10 @@ const schema = new Schema<CardPlayer>({
   aviatorTickets: { type: [new Schema<AviatorTicket>({
     betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
     roundId: { type: String, required: true }, amount: { type: Number, required: true }, autoCashoutCents: { type: Number, default: null }, acceptedAt: { type: Date, required: true },
+  }, { _id: false })], default: undefined },
+  derbyTickets: { type: [new Schema<DerbyTicket>({
+    betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
+    roundId: { type: String, required: true }, amount: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
   }, { _id: false })], default: undefined },
   slot: { type: new Schema<SlotPointer>({ seedId: { type: String, required: true }, nonce: { type: Number, required: true, min: 0 } }, { _id: false }), default: undefined },
 }, { versionKey: false, minimize: false });

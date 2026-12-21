@@ -128,6 +128,12 @@ export const cardWriteLimiter = make(60_000, 30, 'Bạn thao tác quá nhanh, đ
 export const cardActionLimiter = make(60_000, 90, 'Bạn đi bài quá nhanh, đợi một chút nhé.', true);
 /** Ember Slot spins: auto play at fast speed reaches about 100 spins a minute, so the budget sits above that. */
 export const slotSpinLimiter = make(60_000, 150, 'Bạn quay quá nhanh, đợi một chút nhé.', true);
+/** Ember Aviator landing watches: one per round per open screen, renewed every 25 s on a long flight. */
+export const aviatorLandingLimiter = make(60_000, 90, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
+/** Derby Lửa reveal watches: one per round (about every 20 s) per open screen. */
+export const derbyRevealLimiter = make(60_000, 60, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
+/** Derby Lửa slips: quick chips merge on the client, so even fast play stays well under this. */
+export const derbyBetLimiter = make(60_000, 120, 'Bạn đặt cược quá nhanh, đợi một chút nhé.', true);
 
 /** Finance assistant insights: 10 / hour per user (cached results also count). */
 export const assistantInsightsLimiter = make(60 * 60_000, 10, 'Bạn làm mới phân tích quá nhiều lần, thử lại sau.', true);

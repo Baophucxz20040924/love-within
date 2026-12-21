@@ -5,13 +5,15 @@ import { requireAuth } from '../middleware/auth.js';
 import { requireFriendsMember } from '../middleware/friendsContext.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { validate } from '../middleware/validate.js';
-import { cardActionLimiter, cardWriteLimiter, expensiveReadLimiter, slotSpinLimiter } from '../middleware/rateLimit.js';
+import { aviatorLandingLimiter, cardActionLimiter, cardWriteLimiter, derbyBetLimiter, derbyRevealLimiter, expensiveReadLimiter, slotSpinLimiter } from '../middleware/rateLimit.js';
 import { cardGameService } from '../services/cardGame.service.js';
 import { cardGamePvpService } from '../services/cardGamePvp.service.js';
 import { aviatorService } from '../services/aviator.service.js';
+import { derbyService } from '../services/derby.service.js';
 import { slotService } from '../services/slot.service.js';
 import { RULES } from '../config/cardGame/rules.js';
 import { ok } from '../utils/response.js';
+import { abortOnClose } from '../utils/heldRequests.js';
 
 /**
  * Ember Duel (/api/friends/cards). Friends-space members only. Every write carries an operationId and the
@@ -50,6 +52,13 @@ cardGameRouter.get('/state', expensiveReadLimiter, asyncHandler(async (req, res)
 cardGameRouter.get('/aviator/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await aviatorService.state(me(req)))));
 cardGameRouter.get('/aviator/history', expensiveReadLimiter, validate({ query: z.object({ limit: z.coerce.number().int().min(1).max(50).default(20) }) }),
   asyncHandler(async (req, res) => ok(res, await aviatorService.history(me(req), Number(req.query.limit)))));
+// Held open until the round crashes (at most 25 s), so the crash reaches the screen when it happens.
+cardGameRouter.get('/aviator/rounds/:roundId/landing', aviatorLandingLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await aviatorService.landing(me(req), req.params.roundId as string, abortOnClose(res));
+    if (!res.destroyed && !res.writableEnded) ok(res, result);
+  }));
 cardGameRouter.get('/inbox', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await cardGameService.inbox(me(req)))));
 cardGameRouter.post('/inbox/seen', cardWriteLimiter, validate({ body: z.object({ ids: z.array(z.string().regex(/^[a-f\d]{24}$/i)).max(100) }) }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.markInboxSeen(me(req), req.body.ids))));
@@ -62,6 +71,19 @@ cardGameRouter.get('/cards/:cardId/upgrade-quote', expensiveReadLimiter, validat
 
 cardGameRouter.post('/onboard', cardWriteLimiter, validate({ body: base }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.onboard(me(req), req.body))));
+// Derby Lửa (plan/EMBER_DERBY.md): shared one-card rounds.
+const derbyStake = z.number().int().min(0).max(env.derby.maxRoundStake);
+cardGameRouter.get('/derby/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await derbyService.state(me(req)))));
+cardGameRouter.get('/derby/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await derbyService.history(me(req)))));
+// Held open until the round's cards are revealed (at most 25 s), so the reveal reaches every screen when it happens.
+cardGameRouter.get('/derby/rounds/:roundId/reveal', derbyRevealLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await derbyService.reveal(me(req), req.params.roundId as string, abortOnClose(res));
+    if (!res.destroyed && !res.writableEnded) ok(res, result);
+  }));
+cardGameRouter.post('/derby/bets', derbyBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: z.object({ home: derbyStake, draw: derbyStake, away: derbyStake }).partial() }) }),
+  asyncHandler(async (req, res) => ok(res, await derbyService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
 cardGameRouter.post('/aviator/bets', cardWriteLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, amount: z.number().int().min(env.aviator.minBet).max(env.aviator.maxBet), autoCashoutMultiplier: aviatorMultiplier.nullable().optional() }) }),
   asyncHandler(async (req, res) => ok(res, await aviatorService.placeBet(me(req), req.body, req.body.roundId, req.body.amount, req.body.autoCashoutMultiplier))));
 cardGameRouter.post('/aviator/bets/:betId/cashout', cardActionLimiter, validate({ params: z.object({ betId: aviatorBetId }), body: base.extend({ roundId: aviatorRoundId }) }),

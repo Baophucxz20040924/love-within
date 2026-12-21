@@ -184,6 +184,20 @@ export const env = {
   },
 
   /**
+   * Derby Lửa (plan/EMBER_DERBY.md): one card each for Nhà and Khách, shared rounds. Betting, a short lock, then the
+   * reveal; the next round may open `showMs` after the reveal. Stakes are per round and player, summed over sides.
+   */
+  derby: {
+    enabled: asBool(optional('DERBY_ENABLED', 'true'), 'DERBY_ENABLED'),
+    bettingMs: asInt(optional('DERBY_BETTING_MS', '12000'), 'DERBY_BETTING_MS', 2000, 60000),
+    lockMs: asInt(optional('DERBY_LOCK_MS', '1000'), 'DERBY_LOCK_MS', 0, 10000),
+    showMs: asInt(optional('DERBY_SHOW_MS', '7000'), 'DERBY_SHOW_MS', 4000, 30000),
+    minBet: asInt(optional('DERBY_MIN_BET', '10'), 'DERBY_MIN_BET', 1, 1_000_000),
+    maxRoundStake: asInt(optional('DERBY_MAX_ROUND_STAKE', '100000'), 'DERBY_MAX_ROUND_STAKE', 1, 10_000_000),
+    chips: asIntList(optional('DERBY_CHIPS', '10,50,100,500,1000,5000'), 'DERBY_CHIPS', 1, 10_000_000),
+  },
+
+  /**
    * Ember Slot (plan/EMBER_SLOT.md). Bet levels are multiples of 10 so every payout of the 0.1x paytable is an
    * integer. The current math tables have no win cap. `maxPayout` (Ember) and `maxWinMultiplier` (× bet) are
    * optional operator stops on one spin's credit; 0, the default, means off.

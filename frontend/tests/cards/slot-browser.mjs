@@ -157,7 +157,7 @@ try {
   await api('/onboard', { operationId: randomUUID(), expectedRevision: initial.revision });
   const slotState = await api('/slot/state');
   assert.equal(slotState.ember, 5000);
-  assert.equal(slotState.math.version, 'ember-slot-v3');
+  assert.equal(slotState.math.version, 'ember-slot-v4');
   assert.equal(slotState.config.maxWinMultiplier, 0, 'no win cap');
   assert(!JSON.stringify(slotState).includes('serverSeed":"'), 'server seed never leaves the API while active');
 
@@ -177,13 +177,17 @@ try {
       try { new PerformanceObserver(list => { for (const entry of list.getEntries()) window.__longTasks.push(entry.duration); }).observe({ type: 'longtask', buffered: true }); } catch { /* unsupported */ }
     });
     await page.goto(`${UI}/login`);
-    await page.evaluate(t => {
+    // A fresh context has not watched the account's last spin; mark it watched so the page does not replay it
+    // (the phone session's bought feature would otherwise wait on its "Quay ngay" banner).
+    const { last } = await api('/slot/state');
+    await page.evaluate(([t, viewed]) => {
       localStorage.setItem('lw.sessionGeneration', JSON.stringify({ id: crypto.randomUUID(), tokens: t }));
       localStorage.setItem('lw.accessToken', t.accessToken);
       localStorage.setItem('lw.refreshToken', t.refreshToken);
       localStorage.setItem('lw.space', 'friends');
       localStorage.setItem('lw.slot.muted', '1');
-    }, tokens);
+      if (viewed) localStorage.setItem('lw.slot.viewed', viewed);
+    }, [tokens, last?.id ?? '']);
     const shot = async label => { const file = path.join(shots, `${name}-${label}.png`); await page.screenshot({ path: file }); report.screenshots.push(file); };
     return { context, page, errors, shot };
   }
@@ -325,6 +329,38 @@ try {
     await page.locator('.slot-replay-tag').waitFor({ timeout: 10_000 });
     await waitIdle(page);
     assert.equal(await page.evaluate(() => localStorage.getItem('lw.slot.viewed')), afterAuto.last.id);
+
+    // Buying the feature: the price comes off first, then the wins land one by one. The settled balance must
+    // never show before the reels do (it once did: the spin response re-rendered the header with every win).
+    if (afterAuto.math.buy) {
+      await page.evaluate(() => {
+        const node = document.querySelector('.slot-balance strong');
+        window.__balances = [node.textContent];
+        new MutationObserver(() => window.__balances.push(node.textContent)).observe(node, { childList: true, characterData: true, subtree: true });
+      });
+      await page.getByRole('button', { name: /^Mua vòng miễn phí/ }).click();
+      const buyDialog = page.getByRole('dialog', { name: 'Mua vòng miễn phí' });
+      await buyDialog.waitFor();
+      await buyDialog.getByRole('button', { name: /^Mua với/ }).click();
+      await page.waitForFunction(() => document.querySelector('.slot-spin')?.classList.contains('is-busy'), null, { timeout: 5_000 });
+      // The free-spin banner waits for "Quay ngay"; win banners are tapped through to keep the run short.
+      for (const deadline = Date.now() + 180_000; await page.locator('.slot-spin.is-busy').count() && Date.now() < deadline;) {
+        const cta = page.locator('.slot-overlay__cta, button.slot-overlay');
+        if (await cta.count()) await cta.first().click({ timeout: 2_000 }).catch(() => {});
+        await page.waitForTimeout(300);
+      }
+      await waitIdle(page, 30_000);
+      const afterBuy = await api('/slot/state');
+      const seen = (await page.evaluate(() => window.__balances)).map(t => Number(t.replace(/\D/g, '')));
+      assert.equal(afterBuy.last.mode, 'buy');
+      const cost = afterBuy.last.stake;
+      assert.equal(afterBuy.ember, afterAuto.ember - cost + afterBuy.last.payout);
+      assert(seen.includes(afterAuto.ember - cost), `the buy price comes off first (saw ${seen.join(' → ')})`);
+      const fromDebit = seen.slice(seen.indexOf(afterAuto.ember - cost));
+      for (let i = 1; i < fromDebit.length; i++) assert(fromDebit[i] >= fromDebit[i - 1], `balance only rises after the debit (saw ${fromDebit.join(' → ')})`);
+      assert.equal(await balance(page), afterBuy.ember, 'balance on screen equals the server after the feature');
+      await shot('10b-after-buy');
+    }
 
     assert.deepEqual(errors, [], `console errors: ${errors.join('\n')}`);
     await context.close();

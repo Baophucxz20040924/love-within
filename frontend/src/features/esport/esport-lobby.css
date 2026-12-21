@@ -8,15 +8,16 @@
 .esport-card {
   display: grid;
   grid-template-rows: 150px auto;
+  overflow: hidden;
+  border-radius: 22px;
   background: var(--vlr-panel);
   color: var(--vlr-ink);
   text-decoration: none;
-  box-shadow: inset 0 0 0 1px var(--vlr-line);
-  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
-  transition: background .15s ease, box-shadow .15s ease;
+  box-shadow: inset 0 0 0 1px var(--vlr-line), 0 18px 40px -26px rgba(0, 0, 0, .85);
+  transition: background .2s ease, box-shadow .2s ease, transform .2s cubic-bezier(.2, .7, .3, 1);
 }
-.esport-card:hover { background: var(--vlr-raised); box-shadow: inset 0 0 0 1px var(--vlr-red); }
-.esport-card--football:hover { box-shadow: inset 0 0 0 1px #4fd18a; }
+.esport-card:hover { background: var(--vlr-raised); box-shadow: inset 0 0 0 1px rgba(255, 91, 104, .45), 0 22px 44px -26px rgba(0, 0, 0, .9); transform: translateY(-2px); }
+.esport-card--football:hover { box-shadow: inset 0 0 0 1px rgba(79, 209, 138, .5), 0 22px 44px -26px rgba(0, 0, 0, .9); }
 .esport-card__art { position: relative; display: grid; place-items: center; overflow: hidden; }
 .esport-card--valorant .esport-card__art {
   background:
@@ -30,9 +31,8 @@
 .esport-card--football .esport-card__art img { width: 100%; height: 100%; object-fit: cover; object-position: center 40%; filter: saturate(.85) brightness(.82); transition: transform .25s ease; }
 .esport-card--football:hover .esport-card__art img { transform: scale(1.04); }
 .esport-card--football .esport-card__art::after { position: absolute; inset: 0; content: ""; background: linear-gradient(180deg, transparent 45%, rgba(15, 25, 35, .85)); }
-.esport-card__body { display: grid; gap: 7px; padding: 16px 18px 18px; border-top: 2px solid var(--vlr-red); }
-.esport-card--football .esport-card__body { border-top-color: #4fd18a; }
-.esport-card__body strong { font-family: var(--vlr-display); font-size: 1.5rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.esport-card__body { display: grid; gap: 8px; padding: 18px 20px 20px; }
+.esport-card__body strong { font-size: 1.3rem; font-weight: 700; }
 .esport-card__word { display: block; height: 20px; width: auto; justify-self: start; }
 .esport-card__body > span:not(.esport-card__cta):not(.esport-card__counts) { color: var(--vlr-muted); font-size: .9rem; }
 .esport-card__counts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 22px; color: var(--vlr-ink); font-size: .85rem; }
@@ -40,14 +40,12 @@
 .esport-card__cta {
   justify-self: start;
   margin-top: 6px;
-  padding: 9px 22px;
+  padding: 10px 24px;
+  border-radius: 999px;
   background: var(--vlr-red-btn);
   color: #fff;
-  font-family: var(--vlr-display);
-  font-weight: 600;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
+  font-weight: 700;
+  box-shadow: 0 8px 20px -8px rgba(217, 40, 59, .65);
 }
-.esport-card--football .esport-card__cta { background: #2f9e63; }
-@media (prefers-reduced-motion: reduce) { .esport-card, .esport-card__art img { transition: none; } }
+.esport-card--football .esport-card__cta { background: #2f9e63; box-shadow: 0 8px 20px -8px rgba(47, 158, 99, .6); }
+@media (prefers-reduced-motion: reduce) { .esport-card, .esport-card__art img { transition: none; } .esport-card:hover { transform: none; } }

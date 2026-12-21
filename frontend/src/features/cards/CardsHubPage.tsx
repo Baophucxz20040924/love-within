@@ -61,6 +61,17 @@ export function CardsHubPage() {
               <strong>Ember Aviator</strong>
               <span className="cards-tile__desc">Cash out trước khi máy bay rơi</span>
             </Link>
+            <Link to="/friends/cards/derby" className="cards-tile cards-tile--derby">
+              <span className="cards-tile__icon cards-tile__icon--derby" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2.5" y="5" width="9" height="13" rx="2" transform="rotate(-8 7 11.5)" />
+                  <rect x="12.5" y="5" width="9" height="13" rx="2" transform="rotate(8 17 11.5)" />
+                  <path d="M6.6 10.2v3.6M16.9 10.2l1.2 3.6" />
+                </svg>
+              </span>
+              <strong>Derby Lửa</strong>
+              <span className="cards-tile__desc">Nhà hay Khách, lá nào cao hơn?</span>
+            </Link>
             <Link to="/friends/cards/slot" className="cards-tile cards-tile--slot">
               <span className="cards-tile__icon" aria-hidden="true">🎰</span>
               <strong>Ember Slot</strong>

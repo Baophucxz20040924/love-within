@@ -101,7 +101,14 @@ export function SlotPage() {
   useEffect(() => { write(STORAGE.fast, fast ? '1' : '0'); }, [fast]);
   useEffect(() => { write(STORAGE.haptics, haptics ? '1' : '0'); }, [haptics]);
 
-  const setBalance = useCallback((value: number) => { if (balanceRef.current) balanceRef.current.textContent = formatEmber(value); }, []);
+  // The balance on screen follows playback, not the server: a spin's response already holds every win of
+  // the feature, and rendering `data.ember` would show them before the reels land. React renders this ref
+  // too, so a re-render mid-spin writes back the same number instead of the settled balance.
+  const shownEmber = useRef<number | null>(null);
+  const setBalance = useCallback((value: number) => {
+    shownEmber.current = value;
+    if (balanceRef.current) balanceRef.current.textContent = formatEmber(value);
+  }, []);
   const setStatus = useCallback((text: string) => { if (statusRef.current) statusRef.current.textContent = text; }, []);
   const setWin = useCallback((value: number) => {
     const node = winRef.current;
@@ -188,6 +195,13 @@ export function SlotPage() {
       }
     })();
   }, [data, play, reducedMotion, setBalance]);
+
+  // While nothing plays, a refetched balance (Ember earned elsewhere) shows at once.
+  const settledEmber = data?.ember;
+  useEffect(() => {
+    if (settledEmber === undefined || busy || busyRef.current) return;
+    setBalance(settledEmber);
+  }, [settledEmber, busy, setBalance]);
 
   const spin = useCallback(async (mode: SlotSpinMode = 'base'): Promise<'done' | 'stopped'> => {
     const state = queryClient.getQueryData<SlotState>(slotKey);
@@ -329,7 +343,7 @@ export function SlotPage() {
   }
 
   const headerActions = <>
-    <span className="slot-balance" aria-live="off"><Icon name="coins" size={16} /><strong ref={balanceRef} className="slot-tabular">{data ? formatEmber(data.ember) : '…'}</strong><span>Ember</span></span>
+    <span className="slot-balance" aria-live="off"><Icon name="coins" size={16} /><strong ref={balanceRef} className="slot-tabular">{shownEmber.current !== null ? formatEmber(shownEmber.current) : data ? formatEmber(data.ember) : '…'}</strong><span>Ember</span></span>
     <button type="button" className="slot-icon-btn" aria-label="Menu" onClick={() => setDialog('menu')}><Icon name="moreVertical" size={20} /></button>
   </>;
 

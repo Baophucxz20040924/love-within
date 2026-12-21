@@ -1,6 +1,7 @@
 import { apiRequest } from '../../lib/apiClient';
 import type { Action, Board, BuyResult, Catalog, Difficulty, EmberDuelInbox, MatchResult, OpenResult, PlayerView, PvpChallengeList, PvpMatchView, RandomPackResult, UpgradeResult, WriteResult } from './types';
 import type { AviatorState, AviatorBet, AviatorRound } from './aviatorTypes';
+import type { DerbyBet, DerbyHistory, DerbyRound, DerbyStakes, DerbyState } from './derbyTypes';
 import type { SlotHistoryResponse, SlotMath, SlotRotateResponse, SlotSpinResponse, SlotSpinView, SlotState } from './slotTypes';
 import type { MistHistoryResponse, MistMath, MistMode, MistSpinResponse, MistSpinView, MistState, SlotLobby } from './mistTypes';
 
@@ -39,7 +40,14 @@ export const cardsApi = {
   /** `since`: the revision on screen; the response then only carries the events of later revisions. */
   pvpMatch: (matchId: string, since?: number, signal?: AbortSignal) => apiRequest<PvpMatchView>(`${base}/pvp/${encodeURIComponent(matchId)}${since !== undefined ? `?since=${since}` : ''}`, { signal, timeoutMs: 15_000 }),
   pvpAction: (matchId: string, op: Operation, action: Action) => apiRequest<PvpMatchView>(`${base}/pvp/${encodeURIComponent(matchId)}/action`, { method: 'POST', body: { ...op, action }, timeoutMs: 20_000 }),
+  derbyState: (signal?: AbortSignal) => apiRequest<DerbyState>(`${base}/derby/state`, { signal, timeoutMs: 15_000 }),
+  derbyHistory: (signal?: AbortSignal) => apiRequest<DerbyHistory>(`${base}/derby/history`, { signal, timeoutMs: 15_000 }),
+  /** Held open by the server until the round's cards are revealed (at most 25 s); `revealed: false` means ask again. */
+  derbyReveal: (roundId: string, signal?: AbortSignal) => apiRequest<{ revealed: boolean; round: DerbyRound | null }>(`${base}/derby/rounds/${encodeURIComponent(roundId)}/reveal`, { signal, timeoutMs: 40_000 }),
+  derbyBet: (op: Operation, roundId: string, stakes: Partial<DerbyStakes>) => apiRequest<DerbyState & { bet: DerbyBet }>(`${base}/derby/bets`, { method: 'POST', body: { ...op, roundId, stakes }, timeoutMs: 20_000 }),
   aviatorState: (signal?: AbortSignal) => apiRequest<AviatorState>(`${base}/aviator/state`, { signal, timeoutMs: 15_000 }),
+  /** Held open by the server until the round crashes (at most 25 s); `landed: false` means ask again. */
+  aviatorLanding: (roundId: string, signal?: AbortSignal) => apiRequest<{ landed: boolean; round: AviatorRound | null }>(`${base}/aviator/rounds/${encodeURIComponent(roundId)}/landing`, { signal, timeoutMs: 40_000 }),
   aviatorHistory: (signal?: AbortSignal) => apiRequest<{ rounds: (AviatorRound & { bets: AviatorBet[] })[] }>(`${base}/aviator/history`, { signal, timeoutMs: 15_000 }),
   aviatorBet: (op: Operation, roundId: string, amount: number, autoCashoutMultiplier: number | null) => apiRequest<AviatorState>(`${base}/aviator/bets`, { method: 'POST', body: { ...op, roundId, amount, autoCashoutMultiplier }, timeoutMs: 20_000 }),
   aviatorCashout: (op: Operation, betId: string, roundId: string) => apiRequest<AviatorState>(`${base}/aviator/bets/${encodeURIComponent(betId)}/cashout`, { method: 'POST', body: { ...op, roundId }, timeoutMs: 20_000 }),

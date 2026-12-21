@@ -8,7 +8,7 @@ interface ValorantMatchRowProps {
   match: SportsMatch;
   selectedKey: string | null;
   busy: boolean;
-  onPick: (match: SportsMatch, odd: SportsOdd) => void;
+  onPick: (match: SportsMatch, odd: SportsOdd, button: HTMLButtonElement) => void;
 }
 
 /** Search part of the link that opens a match page, kept on the current league path. */
@@ -32,7 +32,7 @@ export function ValorantMatchRow({ match, selectedKey, busy, onPick }: ValorantM
   const live = phase === 'live';
   const cell = (odd: SportsOdd | null, label: string, ariaLabel: string, col: string) => <OddCell key={col} col={col} odd={odd} label={label}
     ariaLabel={ariaLabel} pressed={!!odd && selectedKey === odd.key} locked={locked} busy={busy} move={odd ? moves.get(odd.key) : undefined}
-    onPick={picked => onPick(match, picked)} />;
+    onPick={(picked, button) => onPick(match, picked, button)} />;
   const totalLine = columns.over ? lineLabel(columns.over.key) : '';
 
   return <article className="vlr-row" data-phase={phase} aria-label={`${match.homeTeam} gặp ${match.awayTeam}`}>

@@ -9,7 +9,7 @@ interface ValorantMatchDetailProps {
   match: SportsMatch;
   selectedKey: string | null;
   busy: boolean;
-  onPick: (match: SportsMatch, odd: SportsOdd) => void;
+  onPick: (match: SportsMatch, odd: SportsOdd, button: HTMLButtonElement) => void;
 }
 
 const clock = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -56,7 +56,7 @@ export function ValorantMatchDetail({ match, selectedKey, busy, onPick }: Valora
       <h3 id={`vlr-market-${section.id}`}>{section.title}</h3>
       {section.rows.map(row => <div className="vlr-market-block__row" role="group" aria-label={section.title} key={row.id}>
         {row.odds.map(odd => <OddCell key={odd.key} wide odd={odd} label={outcomeLabel(odd, match)} ariaLabel={`${section.title}: ${outcomeLabel(odd, match)}`}
-          pressed={selectedKey === odd.key} locked={locked} busy={busy} move={moves.get(odd.key)} onPick={picked => onPick(match, picked)} />)}
+          pressed={selectedKey === odd.key} locked={locked} busy={busy} move={moves.get(odd.key)} onPick={(picked, button) => onPick(match, picked, button)} />)}
       </div>)}
     </section>)}
   </section>;

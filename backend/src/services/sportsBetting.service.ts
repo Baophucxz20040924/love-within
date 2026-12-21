@@ -90,6 +90,11 @@ const locked = () => new AppError(409, 'SPORTS_BET_LOCKED', 'Trận này đã kh
 const cancelled = () => new AppError(409, 'SPORTS_BET_CANCELLED', 'Lệnh cược trước đó đã bị hủy.');
 const oddsChanged = () => new AppError(409, 'SPORTS_ODDS_CHANGED', 'Hệ số đã thay đổi. Hãy chọn lại.');
 const PENDING_DEBIT_TIMEOUT_MS = 60_000;
+const DAY_MS = 24 * 60 * 60_000;
+/** How long a placed or settled ticket stays in the player's ticket list. */
+export const TICKET_HISTORY_DAYS = 7;
+/** A bound on one read; a week of single bets stays far below it. */
+const TICKET_HISTORY_MAX = 500;
 
 function playerState(userId: Types.ObjectId): Promise<CardPlayer | null> {
   return CardGamePlayer.findById(userId).lean<CardPlayer>().exec();
@@ -312,13 +317,19 @@ export const sportsBettingService = {
     await recoverBets(now, userId);
     const player = await playerState(userId);
     ensureOnboarded(player);
-    const bets = await SportsBet.find({ userId }).sort({ createdAt: -1 }).limit(100).exec();
+    // "Phiếu của tôi": every ticket still waiting, plus the ones placed or settled within the last week, so a ticket
+    // stays readable for a week after its result whatever was bet since. Tickets are never deleted; older ones only
+    // leave this list.
+    const since = new Date(now.getTime() - TICKET_HISTORY_DAYS * DAY_MS);
+    const bets = await SportsBet.find({ userId, $or: [{ status: { $in: ['pending', 'open'] } }, { createdAt: { $gte: since } }, { settledAt: { $gte: since } }] })
+      .sort({ createdAt: -1 }).limit(TICKET_HISTORY_MAX).exec();
     const matches = await SportsMatch.find({ _id: { $in: bets.map(bet => bet.matchId) } }).exec();
     const byId = new Map(matches.map(match => [String(match._id), match]));
     // A ticket whose match row was cleaned up counts as football, the only room that existed before Valorant.
     const scopedBets = league === 'all' ? bets.filter(bet => isFootball(byId.get(String(bet.matchId))?.league)) : bets.filter(bet => byId.get(String(bet.matchId))?.league === league);
     return {
       matches: await listMarket(now, league), bets: scopedBets.map(bet => betView(bet, byId.get(String(bet.matchId)) ?? null)), ember: player.ember, revision: player.revision,
+      historyDays: TICKET_HISTORY_DAYS,
       // The Valorant room shows "updating" instead of "no matches" while its feed is down.
       ...(league === 'valorant' ? { feed: await valorantFeedInfo(now) } : {}),
     };

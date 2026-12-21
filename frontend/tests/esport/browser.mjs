@@ -93,7 +93,7 @@ async function open(viewport, label, { feedDown = false } = {}) {
       stateRequests.push(league);
       if (league !== 'valorant') return send(footballState);
       if (feedDown) return send({ revision: 0, ember: 1000, matches: [], bets: [], feed: { updatedAt: iso(-40 * 60_000), stale: true } });
-      return send({ revision: 0, ember: 1000, matches, bets: myBets, feed: { updatedAt: iso(-60_000), stale: false } });
+      return send({ revision: 0, ember: 1000, matches, bets: myBets, historyDays: 7, feed: { updatedAt: iso(-60_000), stale: false } });
     }
     if (p === '/api/friends/sports/bets' && route.request().method() === 'POST') {
       const body = route.request().postDataJSON();
@@ -184,9 +184,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   expect(header === 'rgb(11, 19, 27)', `header colour ${header}`);
   const shell = await page.locator('.app-shell').evaluate(el => getComputedStyle(el, '::before').backgroundImage);
   expect(!shell.includes('207, 242, 220'), 'football grid overlay leaked into the Valorant room');
-  // The self-hosted condensed face is in use: both subsets (base letters and Vietnamese diacritics) are loaded.
+  // The self-hosted condensed face is in use for the title and the numbers (its Vietnamese subset only loads when
+  // a label with diacritics uses it, and labels now use the body face).
   const fontFaces = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter(face => face.family.replace(/["']/g, '') === 'Oswald').map(face => face.status); });
-  expect(fontFaces.length === 2 && fontFaces.every(status => status === 'loaded'), `Oswald faces ${fontFaces}`);
+  expect(fontFaces.length === 2 && fontFaces.includes('loaded'), `Oswald faces ${fontFaces}`);
+  // Soft shapes: rounded panels and pill tabs, no cut corners anywhere.
+  expect(await page.locator('.vlr-tabs').evaluate(el => parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 20), 'pill tabs');
+  expect(await page.locator('.vlr-balance').evaluate(el => getComputedStyle(el).clipPath === 'none' && parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12), 'balance is a pill, not a cut-corner tag');
 
   // LIVE tab: the running match with its map in play and in-play prices that can be bet on
   expect(await page.locator('.vlr-row').count() === 1, 'one live row');
@@ -214,7 +218,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   const times = await page.locator('.vlr-row__status time').allInnerTexts();
   expect(times.every(text => /^(Hôm nay|Ngày mai|[^,]+, \d{2}\/\d{2}) \d{2}:\d{2}$/.test(text)), `relative day (or weekday and date) and Vietnam time: ${times}`);
   expect(await page.getByText(/Cập nhật \d{2}:\d{2} · giờ Việt Nam/).count() === 1, 'refresh time shown');
-  if (viewport.width >= 720) expect(await page.locator('.vlr-group__cols').first().innerText().then(text => text.replace(/\s+/g, ' ').trim()) === '1 2 TÀI XỈU CHẤP 1 CHẤP 2', 'column headers');
+  if (viewport.width >= 720) expect(await page.locator('.vlr-group__cols').first().innerText().then(text => text.replace(/\s+/g, ' ').trim()) === '1 2 Tài Xỉu Chấp 1 Chấp 2', 'column headers');
   await shot(page, `${label}-3-upcoming`);
 
   // League chip and search
@@ -254,6 +258,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   await page.getByText('Đã đặt 100 Ember vào FUT Esports −1,5.').waitFor();
   expect(placed.at(-1).pickKey === 'hcp_home(-1.5)' && placed.at(-1).amount === 100 && placed.at(-1).expectedMultiplier === 2.4, `bet body ${JSON.stringify(placed.at(-1))}`);
   expect(await slip.locator('.vlr-slip__body').count() === 0, 'the slip empties after the bet');
+  if (viewport.width >= 1024) {
+    // The slip column turns to its history: the ticket just placed is on top, waiting for its result.
+    expect((await slip.getByRole('button', { name: /^Lịch sử/ }).getAttribute('aria-pressed')) === 'true', 'the slip shows its history after a bet');
+    const newest = slip.locator('.vlr-mini').first();
+    expect((await newest.innerText()).includes('FUT Esports') && (await newest.locator('.vlr-mini__badge').innerText()) === 'Chờ kết quả', `newest ticket in the slip: ${await newest.innerText()}`);
+    expect(await slip.locator('.vlr-mini[data-tone="won"] small').innerText() === '+190', 'a won ticket shows what it paid');
+  }
   expect(await page.getByText(/Đã cược/).count() === 0, 'still no marker after betting');
   await detailPage.getByRole('link', { name: 'Tất cả trận' }).click();
   await page.waitForURL(url => !url.search.includes('m='));
@@ -310,17 +321,27 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   await shot(page, `${label}-6-live-match`);
   await detailPage.getByRole('link', { name: 'Tất cả trận' }).click();
 
-  // My bets: waiting and finished sections, the expected payout, the in-play label, the link to the match page
-  await tabs(/^Phiếu của tôi/).click();
+  // My bets: the week at a glance, waiting and finished sections, the expected payout, the in-play label, the link to
+  // the match page. Wide screens get there from the slip's history.
+  if (viewport.width >= 1024) await slip.getByRole('button', { name: 'Xem tất cả 5 phiếu' }).click();
+  else await tabs(/^Phiếu của tôi/).click();
+  await page.locator('.vlr-history').waitFor();
+  expect((await tabs(/^Phiếu của tôi/).getAttribute('aria-pressed')) === 'true', 'the tickets tab is open');
   const headings = async () => (await page.getByRole('heading').allInnerTexts()).join(' | ');
   expect(await page.getByRole('heading', { name: 'Đang chờ' }).count() === 1, `${label}: waiting section; headings ${await headings()}`);
   expect(await page.getByRole('heading', { name: 'Đã xong' }).count() === 1, `${label}: finished section; headings ${await headings()}`);
   expect(await page.locator('.vlr-history__row').count() === 5, 'five tickets');
   expect(await page.locator('.vlr-history .vlr-chip--inplay').count() === 1, 'the in-play ticket is labelled LIVE');
-  expect(await page.getByText(/Thắng · nhận 190 Ember/).count() === 1, 'won ticket');
-  expect(await page.getByText('Thua', { exact: true }).count() === 1, 'lost ticket');
-  expect(await page.getByText('Kết quả series 2–0').count() === 1, 'series result');
-  expect(await page.getByText('Nếu thắng nhận 62 Ember').count() === 1, 'expected payout 30 x 2.08');
+  const history = page.locator('.vlr-history');
+  expect(await history.getByRole('heading', { name: '7 ngày qua' }).count() === 1, 'the week heading');
+  const ledger = (await history.locator('.vlr-ledger').innerText()).replace(/\s+/g, ' ');
+  expect(ledger === 'Thắng 1 Thua 1 Chờ 3 Lãi/lỗ +50 Ember', `the week at a glance: ${ledger}`);
+  const won = history.locator('.vlr-ticket[data-tone="won"]');
+  expect(await won.locator('.vlr-ticket__badge').innerText() === 'Thắng' && await won.getByText('Nhận 190 Ember').count() === 1, 'won ticket');
+  const lost = history.locator('.vlr-ticket[data-tone="lost"]');
+  expect(await lost.locator('.vlr-ticket__badge').innerText() === 'Thua' && await lost.getByText('Mất 40 Ember').count() === 1, 'lost ticket');
+  expect(await history.getByText('Kết quả series 2–0').count() === 1, 'series result');
+  expect(await history.getByText('Nếu thắng nhận 62 Ember').count() === 1, 'expected payout 30 x 2.08');
   await shot(page, `${label}-7-bets`);
   await page.locator('.vlr-history__link').filter({ hasText: 'YFP Gaming' }).click();
   await page.waitForURL(/\/friends\/sports\/valorant\?m=/);

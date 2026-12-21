@@ -25,6 +25,7 @@
     "test:notifications": "node --test tests/couple-notifications/inbox.test.cjs",
     "test:water-proof": "node --test tests/water/manual-proof.test.cjs",
     "test:card-game": "node --test tests/card-game/*.test.cjs",
+    "test:derby:mongo": "npm run build && node tests/card-game/derby.mongo.cjs",
     "test:sports-betting": "node --test tests/sports-betting/*.test.cjs",
     "test:esport": "node --test tests/esport/*.test.cjs",
     "esport:odds": "tsx scripts/esport-odds.ts",

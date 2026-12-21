@@ -42,6 +42,15 @@ async function timed(request: () => Promise<AviatorState>): Promise<AviatorSnaps
   return { ...state, clockOffset: Date.parse(state.round.serverNow) - (sentAt + receivedAt) / 2 };
 }
 
+/**
+ * A crashed round never flies again: a snapshot the server took before the crash (a poll, a bet or a cash
+ * out answered just before it) keeps its bets and balance but not its "running" round.
+ */
+function keepLanding(current: AviatorSnapshot | undefined, next: AviatorSnapshot): AviatorSnapshot {
+  if (!current || current.round.id !== next.round.id || current.round.phase !== 'crashed' || next.round.phase === 'crashed') return next;
+  return { ...next, round: current.round };
+}
+
 const shortId = (id: string) => `#${id.slice(-6)}`;
 const timeLabel = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const amountStep = (value: number) => value < 10 ? 1 : value < 100 ? 5 : value < 1_000 ? 10 : 100;
@@ -51,12 +60,19 @@ const reducedMotionQuery = () => typeof window !== 'undefined' && window.matchMe
 export function AviatorPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
-  // The server owns the round and the crash point. Snapshots arrive faster while the plane
-  // flies so a crash shows up quickly; between them the stage extrapolates the public curve.
+  // The server owns the round and the crash point. Snapshots arrive faster while the plane flies
+  // (also when the last one still says "waiting" but take-off time has passed); between them the
+  // stage extrapolates the public curve. The crash itself comes through the landing watch below.
   const query = useQuery({
     queryKey: aviatorKey,
-    queryFn: ({ signal }) => timed(() => cardsApi.aviatorState(signal)),
-    refetchInterval: current => current.state.data?.round.phase === 'running' ? 800 : 2_000,
+    queryFn: async ({ signal }) => keepLanding(queryClient.getQueryData<AviatorSnapshot>(aviatorKey), await timed(() => cardsApi.aviatorState(signal))),
+    refetchInterval: current => {
+      const snapshot = current.state.data;
+      if (!snapshot) return 2_000;
+      const airborne = snapshot.round.phase === 'running'
+        || (snapshot.round.phase === 'waiting' && Date.now() + snapshot.clockOffset >= Date.parse(snapshot.round.startAt));
+      return airborne ? 800 : 2_000;
+    },
     refetchIntervalInBackground: true,
     staleTime: 0,
   });
@@ -121,6 +137,44 @@ export function AviatorPage() {
     const timer = window.setTimeout(() => void query.refetch(), delay);
     return () => window.clearTimeout(timer);
   }, [boundary, clockOffset, query.refetch]);
+
+  // The crash itself does not wait for a poll: a landing watch is held open on the round, and the server
+  // answers the moment the plane crashes. Polls in between still bring cash outs and the balance.
+  const watchRoundId = round && round.phase !== 'crashed' ? round.id : null;
+  const refetchState = query.refetch;
+  useEffect(() => {
+    if (!watchRoundId) return;
+    const controller = new AbortController();
+    let retry: number | undefined;
+    const watch = async (): Promise<void> => {
+      const sentAt = Date.now();
+      try {
+        const result = await cardsApi.aviatorLanding(watchRoundId, controller.signal);
+        if (controller.signal.aborted) return;
+        if (!result.landed || !result.round) {
+          // Normally the server held the request for 25 s; one that came back at once (a restart) waits a moment.
+          retry = window.setTimeout(() => void watch(), Date.now() - sentAt < 1_000 ? 1_000 : 0);
+          return;
+        }
+        const landed = result.round;
+        // A poll sent before the crash would still say "running"; drop it so it cannot put the plane back in the air.
+        await queryClient.cancelQueries({ queryKey: aviatorKey, exact: true });
+        queryClient.setQueryData<AviatorSnapshot>(aviatorKey, current => current && current.round.id === landed.id && current.round.phase !== 'crashed'
+          ? { ...current, round: landed }
+          : current);
+        // Settled bets, the balance and the revealed seed.
+        void refetchState();
+      } catch {
+        // Polling still shows the crash; try again shortly.
+        if (!controller.signal.aborted) retry = window.setTimeout(() => void watch(), 1_500);
+      }
+    };
+    void watch();
+    return () => {
+      controller.abort();
+      if (retry !== undefined) window.clearTimeout(retry);
+    };
+  }, [watchRoundId, queryClient, refetchState]);
 
   // Fresh crash points for the strip as soon as a round ends.
   const crashedRoundId = round?.phase === 'crashed' ? round.id : null;
@@ -245,7 +299,7 @@ export function AviatorPage() {
     try {
       await queryClient.cancelQueries({ queryKey: aviatorKey, exact: true });
       const next = await timed(() => cardsApi.aviatorBet(operation(current.revision), current.round.id, betAmount, autoCashout));
-      queryClient.setQueryData(aviatorKey, next);
+      queryClient.setQueryData<AviatorSnapshot>(aviatorKey, cached => keepLanding(cached, next));
       audioRef.current?.betPlaced();
       return true;
     } catch (error) {
@@ -264,7 +318,7 @@ export function AviatorPage() {
     try {
       await queryClient.cancelQueries({ queryKey: aviatorKey, exact: true });
       const next = await timed(() => cardsApi.aviatorCashout(operation(current.revision), bet.id, current.round.id));
-      queryClient.setQueryData(aviatorKey, next);
+      queryClient.setQueryData<AviatorSnapshot>(aviatorKey, cached => keepLanding(cached, next));
     } catch (error) {
       toast.error(error instanceof ApiRequestError ? error.message : 'Cash out không thành công.');
       void query.refetch();

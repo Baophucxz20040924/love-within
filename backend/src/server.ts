@@ -8,6 +8,7 @@ import { startScheduler, stopScheduler } from './services/scheduler.service.js';
 import { drainPush } from './services/push.service.js';
 import { logger } from './utils/logger.js';
 import { realtimeService, assertSingleRealtimeProcess } from './services/realtime.service.js';
+import { drainHeldRequests } from './utils/heldRequests.js';
 
 let startupSection = 'connectDb';
 
@@ -39,6 +40,7 @@ async function bootstrap(): Promise<void> {
       const bankStopped = stopBankSync();
       const schedulerStopped = stopScheduler();
       realtimeService.drain();
+      drainHeldRequests();
       const closed = new Promise<void>(resolve => server.close(() => resolve()));
       await Promise.all([closed, bankStopped, schedulerStopped]);
       await drainPush();

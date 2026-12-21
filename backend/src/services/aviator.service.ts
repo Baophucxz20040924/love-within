@@ -7,6 +7,7 @@ import { AviatorRound, type AviatorRoundDoc, type AviatorRoundPhase } from '../m
 import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { friendshipRepository, pairKeyOf } from '../repositories/friendship.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
+import { HeldRequests } from '../utils/heldRequests.js';
 import { AVIATOR_ALGORITHM, commitServerSeed, crashDurationMs, deriveCrashCents, multiplierAt, newServerSeed, payoutFor } from './aviator/logic.js';
 import { profileOf, profileService, type PublicProfile } from './profile.service.js';
 
@@ -71,6 +72,15 @@ const CROWD_CACHE_MS = 400;
 const MAX_CROWD_CASHOUTS = 60;
 let crowdCache: { roundId: string; at: number; players: number; rows: CrowdRow[] } | null = null;
 
+/**
+ * Landing watches: a request held open until its round crashes, so every screen learns of the crash
+ * when it happens instead of at the next poll (a poll every 800 ms let the plane fly well past the crash).
+ * The answer never leaves before the crash time, so it reveals nothing a running round keeps secret.
+ * A watch ends after LANDING_MAX_WAIT_MS at most, under common proxy idle timeouts; the client asks again.
+ */
+const LANDING_MAX_WAIT_MS = 25_000;
+const landings = new HeldRequests(4, 2_000, () => new AppError(429, 'AVIATOR_WATCH_LIMIT', 'Bạn đang mở quá nhiều màn hình Aviator.'));
+
 function assertEnabled(): void {
   if (!env.aviator.enabled) throw disabled();
 }
@@ -104,6 +114,20 @@ function roundView(round: AviatorRoundDoc, now: Date): RoundView {
     id: String(round._id), phase: round.phase, serverNow: now.toISOString(), openAt: round.openAt.toISOString(), startAt: round.startAt.toISOString(),
     phaseEndsAt: phaseEndsAt?.toISOString() ?? null, currentMultiplier: current / 100, crashMultiplier: round.phase === 'crashed' ? round.crashCents / 100 : null,
     fairness: { algorithm: round.algorithm, seedCommit: round.seedCommit, nonce: round.nonce, serverSeed: round.phase === 'crashed' ? round.serverSeed : null },
+  };
+}
+
+/**
+ * The crashed view of a round whose crash time has passed, even if no request has stored the crash yet.
+ * The seed stays hidden until the stored round reveals it; the next state read brings it.
+ */
+function landedView(round: AviatorRoundDoc, now: Date): RoundView {
+  if (round.phase === 'crashed') return roundView(round, now);
+  const view = roundView(round, now);
+  const crash = round.crashCents / 100;
+  return {
+    ...view, phase: 'crashed', currentMultiplier: crash, crashMultiplier: crash,
+    phaseEndsAt: new Date(round.crashAt.getTime() + env.aviator.cooldownMs).toISOString(),
   };
 }
 
@@ -349,6 +373,22 @@ export const aviatorService = {
     const byRound = new Map<string, BetView[]>(rounds.map(round => [String(round._id), []]));
     for (const bet of bets) byRound.get(bet.roundId)?.push(betView(bet));
     return { rounds: rounds.map(round => ({ ...roundView(round, round.settledAt ?? new Date()), bets: byRound.get(String(round._id)) ?? [] })) };
+  },
+
+  /**
+   * Answers when the round crashes (with its crashed view) or after LANDING_MAX_WAIT_MS (`landed: false`,
+   * ask again), whichever comes first. A round that has already crashed answers at once.
+   */
+  async landing(userId: Types.ObjectId, roundId: string, signal: AbortSignal): Promise<{ landed: boolean; round: RoundView | null }> {
+    assertEnabled();
+    const round = await AviatorRound.findById(roundId).select('+serverSeed').exec();
+    if (!round) throw Errors.notFound('Vòng Aviator không tồn tại.');
+    const crashAt = round.crashAt.getTime();
+    if (round.phase === 'crashed' || Date.now() >= crashAt) return { landed: true, round: landedView(round, new Date()) };
+    const reached = await landings.waitUntil(String(userId), Math.min(crashAt, Date.now() + LANDING_MAX_WAIT_MS), signal);
+    const now = new Date();
+    if (!reached || now.getTime() < crashAt) return { landed: false, round: null };
+    return { landed: true, round: landedView(round, now) };
   },
 
   async placeBet(userId: Types.ObjectId, op: AviatorOperation, roundId: string, amount: number, autoCashoutMultiplier?: number | null) {

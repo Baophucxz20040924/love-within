@@ -76,6 +76,8 @@ export interface SportsState {
   bets: SportsBet[];
   ember: number;
   revision: number;
+  /** Days a placed or settled ticket stays in `bets` (every ticket still waiting is there whatever its age). */
+  historyDays?: number;
   /** Valorant room only: heartbeat of the Polymarket feed, so an empty room can say "updating" instead of "nothing". */
   feed?: { updatedAt: string | null; stale: boolean };
 }

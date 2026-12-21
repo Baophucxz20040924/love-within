@@ -518,6 +518,33 @@ async function main() {
     assert.deepEqual([(await row('9005')).scoreHome, (await row('9005')).scoreAway], [2, 1]);
   });
 
+  await step('the ticket list keeps a week: waiting tickets of any age, finished ones for seven days after placing or settling', async () => {
+    const DAY = 24 * HOUR;
+    const m5 = await row('9005');
+    const ticket = (fields) => ({
+      operationId: randomUUID(), fingerprint: 'history', expectedRevision: 0, userId: user, pickKey: 'home', amount: 5, multiplier: 2,
+      inPlay: false, payout: 0, decision: null, matchId: m5._id, ...fields,
+    });
+    const before = (await service.view(user, new Date(), 'valorant')).bets.length;
+    const { insertedIds } = await SportsBet.collection.insertMany([
+      ticket({ status: 'lost', createdAt: new Date(Date.now() - 9 * DAY), settledAt: new Date(Date.now() - 8 * DAY) }),
+      ticket({ status: 'won', payout: 10, createdAt: new Date(Date.now() - 10 * DAY), settledAt: new Date(Date.now() - 6 * DAY) }),
+      ticket({ status: 'cancelled', payout: 5, createdAt: new Date(Date.now() - 2 * DAY), settledAt: new Date(Date.now() - 2 * DAY) }),
+    ]);
+    const ids = Object.values(insertedIds).map(String);
+    const shown = new Set((await service.view(user, new Date(), 'valorant')).bets.map(item => item.id));
+    assert.equal(shown.has(ids[0]), false, 'settled eight days ago: out of the list');
+    assert.equal(shown.has(ids[1]), true, 'placed ten days ago, settled six days ago: still listed');
+    assert.equal(shown.has(ids[2]), true, 'two days old: listed');
+    assert.equal(shown.size, before + 2);
+    // A ticket still waiting stays whatever its age (its match row is gone, so it shows in the football list).
+    const waiting = await SportsBet.collection.insertOne({ ...ticket({ status: 'open', createdAt: new Date(Date.now() - 30 * DAY), settledAt: null }), matchId: new mongoose.Types.ObjectId() });
+    const football = await service.view(user, new Date(), 'all');
+    assert.deepEqual(football.bets.map(item => item.id), [String(waiting.insertedId)]);
+    assert.equal(football.historyDays, 7);
+    await SportsBet.deleteMany({ _id: { $in: [...Object.values(insertedIds), waiting.insertedId] } });
+  });
+
   console.log(`PASS ${results.length} Valorant betting scenarios on MongoDB`);
 }
 
