@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { SeedStream } from '../shared/seedStream.js';
 
 /**
  * Crazy Ember (plan/EMBER_WHEEL.md): a 54-segment wheel (1, 2, 5, 10 and four bonus games), a multiplier slot before
@@ -48,39 +48,8 @@ const COIN_TABLE: readonly [number, number][] = [[2, 200], [3, 180], [4, 140], [
 const CHEST_TABLE: readonly [number, number][] = [[5, 300], [7, 200], [10, 200], [15, 120], [20, 90], [25, 60], [50, 40], [75, 15], [100, 12], [200, 6], [500, 2]];
 const PACHINKO_TABLE: readonly [number, number][] = [[5, 200], [7, 150], [10, 150], [15, 120], [20, 100], [25, 80], [50, 60], [75, 30], [100, 25], [150, 10], [200, 8], [500, 3]];
 
-/**
- * Every draw of a round: HMAC-SHA256 keyed by the server seed over "roundId:label:n" (n counts per label), first 32
- * bits, rejection-sampled so each outcome is equally likely. The labels are part of the published recipe.
- */
-export class SeedStream {
-  private readonly counters = new Map<string, number>();
-  constructor(private readonly seed: string, private readonly roundId: string) {}
-
-  word(label: string): number {
-    const n = this.counters.get(label) ?? 0;
-    this.counters.set(label, n + 1);
-    return createHmac('sha256', this.seed).update(`${this.roundId}:${label}:${n}`).digest().readUInt32BE(0);
-  }
-
-  /** Uniform in 0..n-1. */
-  below(label: string, n: number): number {
-    const limit = Math.floor(2 ** 32 / n) * n;
-    for (;;) {
-      const value = this.word(label);
-      if (value < limit) return value % n;
-    }
-  }
-
-  weighted<T>(label: string, table: readonly (readonly [T, number])[]): T {
-    const total = table.reduce((sum, [, weight]) => sum + weight, 0);
-    let roll = this.below(label, total);
-    for (const [value, weight] of table) {
-      if (roll < weight) return value;
-      roll -= weight;
-    }
-    return table[table.length - 1]![0];
-  }
-}
+/** Every draw of a round comes from the shared seed stream (labels below are part of the published recipe). */
+export { SeedStream };
 
 export interface TopSlot { spot: CrazySpot; multiplier: number; hit: boolean }
 export interface CoinScript { red: number; blue: number; side: 'red' | 'blue' }

@@ -9,6 +9,7 @@ import { closeEsportMatch, esportFeedStatus } from '../services/opsEsport.servic
 import { slotService } from '../services/slot.service.js';
 import { derbyService } from '../services/derby.service.js';
 import { crazyService } from '../services/crazy.service.js';
+import { blackjackService } from '../services/blackjack.service.js';
 import { ok } from '../utils/response.js';
 
 /**
@@ -42,6 +43,10 @@ opsRouter.get('/derby/stats', validate({ query: z.object({ days: z.coerce.number
 /** GET /api/ops/crazy/stats?days=14 — Crazy Ember per day: rounds by segment, slips, players, Ember staked and paid, biggest payout (plan/EMBER_WHEEL.md §4). */
 opsRouter.get('/crazy/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
   ok(res, await crazyService.dailyStats(Number(req.query.days)));
+}));
+/** GET /api/ops/blackjack/stats?days=14 — Ember Blackjack per day: rounds by table kind, hands, bets, players, Ember staked and paid by bet kind, biggest payout (plan/EMBER_BLACKJACK.md §5.5). */
+opsRouter.get('/blackjack/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
+  ok(res, await blackjackService.dailyStats(Number(req.query.days)));
 }));
 opsRouter.get('/slot/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
   ok(res, await slotService.dailyStats(Number(req.query.days)));

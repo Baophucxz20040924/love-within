@@ -19,8 +19,8 @@ export class DerbyAudio {
   private disposed = false;
   private mutedFlag: boolean;
 
-  /** Crazy Ember shares this engine (CrazyAudio) with its own mute flag. */
-  constructor(private readonly muteKey = MUTE_KEY) {
+  /** Crazy Ember (CrazyAudio) and Ember Blackjack (BlackjackAudio, no crowd) share this engine with their own mute flag. */
+  constructor(private readonly muteKey = MUTE_KEY, private readonly crowdBed = true) {
     let stored = false;
     try { stored = localStorage.getItem(this.muteKey) === '1'; } catch { /* storage may be unavailable */ }
     this.mutedFlag = stored;
@@ -47,7 +47,7 @@ export class DerbyAudio {
         for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
       }
       if (this.context.state !== 'running') void this.context.resume().catch(() => {});
-      this.startCrowd();
+      if (this.crowdBed) this.startCrowd();
     } catch { /* sound never blocks play */ }
   }
 

@@ -70,7 +70,7 @@ export function CardsHubPage() {
                 </svg>
               </span>
               <strong>Casino</strong>
-              <span className="cards-tile__desc">Derby Lửa và Crazy Ember</span>
+              <span className="cards-tile__desc">Blackjack, Crazy Ember và Derby Lửa</span>
             </Link>
             <Link to="/friends/cards/slot" className="cards-tile cards-tile--slot">
               <span className="cards-tile__icon" aria-hidden="true">🎰</span>

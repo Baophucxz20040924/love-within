@@ -5,12 +5,14 @@ import { requireAuth } from '../middleware/auth.js';
 import { requireFriendsMember } from '../middleware/friendsContext.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { validate } from '../middleware/validate.js';
-import { aviatorLandingLimiter, cardActionLimiter, cardWriteLimiter, crazyBetLimiter, crazyWatchLimiter, derbyBetLimiter, derbyRevealLimiter, expensiveReadLimiter, slotSpinLimiter } from '../middleware/rateLimit.js';
+import { aviatorLandingLimiter, blackjackPlayLimiter, blackjackTableLimiter, blackjackWatchLimiter, cardActionLimiter, cardWriteLimiter, crazyBetLimiter, crazyWatchLimiter, derbyBetLimiter, derbyRevealLimiter, expensiveReadLimiter, slotSpinLimiter } from '../middleware/rateLimit.js';
 import { cardGameService } from '../services/cardGame.service.js';
 import { cardGamePvpService } from '../services/cardGamePvp.service.js';
 import { aviatorService } from '../services/aviator.service.js';
 import { derbyService } from '../services/derby.service.js';
 import { crazyService } from '../services/crazy.service.js';
+import { blackjackService } from '../services/blackjack.service.js';
+import { ACTION_TYPES } from '../services/blackjack/logic.js';
 import { slotService } from '../services/slot.service.js';
 import { RULES } from '../config/cardGame/rules.js';
 import { ok } from '../utils/response.js';
@@ -103,6 +105,39 @@ cardGameRouter.post('/crazy/rounds/:roundId/pick', crazyBetLimiter, validate({ p
   asyncHandler(async (req, res) => ok(res, await crazyService.pick(me(req), req.params.roundId as string, req.body.kind, req.body.value))));
 cardGameRouter.post('/crazy/bets', crazyBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: crazyStakes }) }),
   asyncHandler(async (req, res) => ok(res, await crazyService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
+// Ember Blackjack (plan/EMBER_BLACKJACK.md): shared tables of 6 boxes; joining sits the player at the first table with room.
+const tableParams = z.object({ tableId: mongoId });
+const tableId = (req: Request) => req.params.tableId as string;
+const seatIndex = z.number().int().min(0).max(6);
+const empty = z.object({}).strict();
+cardGameRouter.post('/blackjack/join', blackjackTableLimiter, validate({ body: empty }), asyncHandler(async (req, res) => ok(res, await blackjackService.join(me(req)))));
+cardGameRouter.get('/blackjack/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await blackjackService.history(me(req)))));
+cardGameRouter.get('/blackjack/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: mongoId }) }),
+  asyncHandler(async (req, res) => ok(res, await blackjackService.round(me(req), req.params.roundId as string))));
+cardGameRouter.get('/blackjack/tables/:tableId', expensiveReadLimiter, validate({ params: tableParams }),
+  asyncHandler(async (req, res) => ok(res, await blackjackService.table(me(req), tableId(req)))));
+// Held open until the table's next mark or its next change (at most 20 s), so every box sees each move at once.
+cardGameRouter.get('/blackjack/tables/:tableId/watch', blackjackWatchLimiter, validate({ params: tableParams, query: z.object({ version: z.string().regex(/^\d{1,12}\.[a-f\d]{24}\.\d{1,12}$/i).optional() }) }),
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await blackjackService.watch(me(req), tableId(req), req.query.version as string | undefined, abortOnClose(res));
+    if (!res.destroyed && !res.writableEnded) ok(res, result);
+  }));
+cardGameRouter.post('/blackjack/tables/:tableId/seats', blackjackTableLimiter, validate({ params: tableParams, body: z.object({ index: seatIndex }) }),
+  asyncHandler(async (req, res) => ok(res, await blackjackService.takeSeat(me(req), tableId(req), req.body.index))));
+cardGameRouter.post('/blackjack/tables/:tableId/seats/release', blackjackTableLimiter, validate({ params: tableParams, body: z.object({ index: seatIndex }) }),
+  asyncHandler(async (req, res) => ok(res, await blackjackService.releaseSeat(me(req), tableId(req), req.body.index))));
+cardGameRouter.post('/blackjack/tables/:tableId/leave', blackjackTableLimiter, validate({ params: tableParams, body: empty }),
+  asyncHandler(async (req, res) => ok(res, await blackjackService.leave(me(req), tableId(req)))));
+// No maximum bet: the balance is the only limit (the service checks the minimum).
+cardGameRouter.post('/blackjack/tables/:tableId/bets', blackjackPlayLimiter, validate({ params: tableParams, body: base.extend({
+  roundId: mongoId, seat: seatIndex, kind: z.enum(['main', 'pairs', 'plus3']), amount: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+}) }), asyncHandler(async (req, res) => ok(res, await blackjackService.placeBet(me(req), req.body, tableId(req), req.body))));
+cardGameRouter.post('/blackjack/tables/:tableId/ready', blackjackPlayLimiter, validate({ params: tableParams, body: z.object({ roundId: mongoId }) }),
+  asyncHandler(async (req, res) => ok(res, await blackjackService.ready(me(req), tableId(req), req.body.roundId))));
+cardGameRouter.post('/blackjack/tables/:tableId/actions', blackjackPlayLimiter, validate({ params: tableParams, body: base.extend({
+  roundId: mongoId, roundRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), hand: z.number().int().min(0).max(30), action: z.enum(ACTION_TYPES as [string, ...string[]]),
+}) }), asyncHandler(async (req, res) => ok(res, await blackjackService.move(me(req), req.body, tableId(req), req.body))));
 cardGameRouter.post('/aviator/bets', cardWriteLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, amount: z.number().int().min(env.aviator.minBet).max(env.aviator.maxBet), autoCashoutMultiplier: aviatorMultiplier.nullable().optional() }) }),
   asyncHandler(async (req, res) => ok(res, await aviatorService.placeBet(me(req), req.body, req.body.roundId, req.body.amount, req.body.autoCashoutMultiplier))));
 cardGameRouter.post('/aviator/bets/:betId/cashout', cardActionLimiter, validate({ params: z.object({ betId: aviatorBetId }), body: base.extend({ roundId: aviatorRoundId }) }),

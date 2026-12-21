@@ -137,6 +137,13 @@ export const derbyBetLimiter = make(60_000, 120, 'Bạn đặt cược quá nhan
 /** Crazy Ember: watches (a few marks per round per open screen) and slips/picks, on their own budgets. */
 export const crazyWatchLimiter = make(60_000, 90, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
 export const crazyBetLimiter = make(60_000, 120, 'Bạn đặt cược quá nhanh, đợi một chút nhé.', true);
+/**
+ * Ember Blackjack: a watch per move at the table (every seat's move wakes every screen) and per mark; bets and moves
+ * (a solo round can be quick: chips, deal, a few moves); table changes (open, join, invite, seat, leave).
+ */
+export const blackjackWatchLimiter = make(60_000, 240, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
+export const blackjackPlayLimiter = make(60_000, 180, 'Bạn thao tác quá nhanh, đợi một chút nhé.', true);
+export const blackjackTableLimiter = make(60_000, 30, 'Bạn đổi bàn quá nhanh, thử lại sau.', true);
 
 /** Finance assistant insights: 10 / hour per user (cached results also count). */
 export const assistantInsightsLimiter = make(60 * 60_000, 10, 'Bạn làm mới phân tích quá nhiều lần, thử lại sau.', true);

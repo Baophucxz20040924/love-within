@@ -213,6 +213,34 @@ export const env = {
   },
 
   /**
+   * Ember Blackjack (plan/EMBER_BLACKJACK.md): shared tables of `tableSeats` boxes; a player sits at one table and
+   * takes up to `seatsPerPlayer` boxes. Players go to the lowest-numbered table with a free box; a new table opens
+   * when every table is full. Each round's betting clock runs from its opening and starts over while nobody has bet
+   * ("Chia luôn" deals sooner once everyone seated has bet and pressed it), then insurance and a clock per decision. A player not seen for `awayMs`, or seated
+   * through `missedRounds` dealt rounds without a bet, loses their boxes. Bets from `minBet` up, no maximum and no
+   * payout cap. `testShoe` (test runs only, ignored elsewhere): each "|"-separated list of ranks ("A,K,9") leads the
+   * shoe of one new round, in turn ("*" leaves that round's shoe plain), then shoes are plain again.
+   */
+  blackjack: {
+    enabled: asBool(optional('BLACKJACK_ENABLED', 'true'), 'BLACKJACK_ENABLED'),
+    bettingMs: asInt(optional('BLACKJACK_BETTING_MS', '15000'), 'BLACKJACK_BETTING_MS', 3000, 60000),
+    insuranceMs: asInt(optional('BLACKJACK_INSURANCE_MS', '8000'), 'BLACKJACK_INSURANCE_MS', 2000, 30000),
+    turnMs: asInt(optional('BLACKJACK_TURN_MS', '12000'), 'BLACKJACK_TURN_MS', 3000, 60000),
+    showMs: asInt(optional('BLACKJACK_SHOW_MS', '4000'), 'BLACKJACK_SHOW_MS', 1000, 30000),
+    minBet: asInt(optional('BLACKJACK_MIN_BET', '10'), 'BLACKJACK_MIN_BET', 2, 1_000_000),
+    chips: asIntList(optional('BLACKJACK_CHIPS', '10,50,100,500,1000,5000,25000,100000'), 'BLACKJACK_CHIPS', 1, 1_000_000_000),
+    tableSeats: asInt(optional('BLACKJACK_TABLE_SEATS', '6'), 'BLACKJACK_TABLE_SEATS', 2, 7),
+    seatsPerPlayer: asInt(optional('BLACKJACK_SEATS_PER_PLAYER', '3'), 'BLACKJACK_SEATS_PER_PLAYER', 1, 7),
+    awayMs: asInt(optional('BLACKJACK_AWAY_MS', '30000'), 'BLACKJACK_AWAY_MS', 10000, 3_600_000),
+    missedRounds: asInt(optional('BLACKJACK_MISSED_ROUNDS', '3'), 'BLACKJACK_MISSED_ROUNDS', 1, 100),
+    testShoe: (optional('NODE_ENV', 'development') === 'test' ? optional('BLACKJACK_TEST_SHOE', '') : '')
+      .split('|').map(list => list.trim()).filter(Boolean)
+      .map(list => (list === '*' ? [] : list.split(',').map(item => item.trim().toUpperCase()).filter(Boolean)
+        .map(item => ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'].indexOf(item === 'T' ? '10' : item))))
+      .filter(list => list.every(rank => rank >= 0)),
+  },
+
+  /**
    * Ember Slot (plan/EMBER_SLOT.md). Bet levels are multiples of 10 so every payout of the 0.1x paytable is an
    * integer. The current math tables have no win cap. `maxPayout` (Ember) and `maxWinMultiplier` (× bet) are
    * optional operator stops on one spin's credit; 0, the default, means off.

@@ -3,23 +3,11 @@
 // Crazy Ember round scripts (plan/EMBER_WHEEL.md): the wheels, the multiplier slot, the four bonus games, payouts, timing.
 const assert = require('node:assert/strict');
 const { createHmac } = require('node:crypto');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const ts = require('typescript');
 const { test } = require('node:test');
+const { loadTs } = require('./tsLoad.cjs');
 
-function load() {
-  const filename = path.resolve(__dirname, '../../src/services/crazy/logic.ts');
-  const source = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  const mod = { exports: {} };
-  vm.runInNewContext(source, { module: mod, exports: mod.exports, require, console }, { filename });
-  return mod.exports;
-}
-
-const logic = load();
+const logic = loadTs(path.resolve(__dirname, '../../src/services/crazy/logic.ts'));
 const count = list => list.reduce((map, item) => map.set(item, (map.get(item) ?? 0) + 1), new Map());
 const script = (outcome, n = 0) => logic.buildScript(`seed-${outcome}-${n}`, `round-${n}`, outcome);
 

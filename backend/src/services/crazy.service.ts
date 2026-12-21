@@ -208,17 +208,20 @@ async function markOpen(bet: CrazyBetDoc): Promise<CrazyBetDoc> {
 async function createRound(now: Date): Promise<CrazyRoundDoc> {
   const serverSeed = newServerSeed();
   const id = new Types.ObjectId();
-  const forced = env.crazy.forceOutcomes.length ? env.crazy.forceOutcomes[forcedIndex++ % env.crazy.forceOutcomes.length] as CrazySpot : undefined;
+  // Test runs: the next forced outcome is used up only by a round that really opens (two requests may race to open it).
+  const forced = env.crazy.forceOutcomes.length ? env.crazy.forceOutcomes[forcedIndex % env.crazy.forceOutcomes.length] as CrazySpot : undefined;
   const script = buildScript(serverSeed, String(id), forced);
   const lockAt = now.getTime() + env.crazy.bettingMs;
   const marks = timeline(script, lockAt, env.crazy.pickMs);
   const date = (ms: number | null) => (ms === null ? null : new Date(ms));
   try {
-    return await CrazyRound.create({
+    const created = await CrazyRound.create({
       _id: id, phase: 'betting', activeKey: 'active', openAt: now, lockAt: new Date(lockAt), revealAt: date(marks.revealAt), stopAt: date(marks.stopAt),
       bonusAt: date(marks.bonusAt), pickEndsAt: date(marks.pickEndsAt), resultAt: date(marks.resultAt), endsAt: date(marks.endsAt), settledAt: null,
       seedCommit: commitServerSeed(serverSeed), serverSeed, algorithm: CRAZY_ALGORITHM, outcome: script.outcome, script,
     }) as unknown as CrazyRoundDoc;
+    if (forced) forcedIndex += 1;
+    return created;
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
     const active = await CrazyRound.findOne({ activeKey: 'active' }).sort({ createdAt: 1, _id: 1 }).select(CRAZY_SECRET_FIELDS).exec();

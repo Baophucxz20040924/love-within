@@ -3,6 +3,7 @@ import type { Action, Board, BuyResult, Catalog, Difficulty, EmberDuelInbox, Mat
 import type { AviatorState, AviatorBet, AviatorRound } from './aviatorTypes';
 import type { DerbyBet, DerbyHistory, DerbyRound, DerbyStakes, DerbyState } from './derbyTypes';
 import type { CrazyBet, CrazyHistory, CrazyRound, CrazyStakes, CrazyState, Flapper } from './crazyTypes';
+import type { BlackjackAction, BlackjackBet, BlackjackHistoryRow, BlackjackRound, BlackjackState, SideKind } from './blackjackTypes';
 import type { SlotHistoryResponse, SlotMath, SlotRotateResponse, SlotSpinResponse, SlotSpinView, SlotState } from './slotTypes';
 import type { MistHistoryResponse, MistMath, MistMode, MistSpinResponse, MistSpinView, MistState, SlotLobby } from './mistTypes';
 
@@ -48,6 +49,20 @@ export const cardsApi = {
   crazyWatch: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: CrazyRound }>(`${base}/crazy/rounds/${encodeURIComponent(roundId)}/watch`, { signal, timeoutMs: 40_000 }),
   crazyBet: (op: Operation, roundId: string, stakes: Partial<CrazyStakes>) => apiRequest<CrazyState & { bet: CrazyBet }>(`${base}/crazy/bets`, { method: 'POST', body: { ...op, roundId, stakes }, timeoutMs: 20_000 }),
   crazyPick: (roundId: string, kind: 'chest' | 'flap', value: number) => apiRequest<{ picks: { chest: number | null; flap: Flapper | null } }>(`${base}/crazy/rounds/${encodeURIComponent(roundId)}/pick`, { method: 'POST', body: { kind, value }, timeoutMs: 15_000 }),
+  /** Ember Blackjack (plan/EMBER_BLACKJACK.md): sits the player at their table, or the first table with a free box. */
+  blackjackJoin: () => apiRequest<{ tableId: string; number: number }>(`${base}/blackjack/join`, { method: 'POST', body: {}, timeoutMs: 15_000 }),
+  blackjackTable: (tableId: string, signal?: AbortSignal) => apiRequest<BlackjackState>(`${base}/blackjack/tables/${encodeURIComponent(tableId)}`, { signal, timeoutMs: 15_000 }),
+  /** Held open by the server until the table's next mark or change (at most 20 s); `version` is the one on screen. */
+  blackjackWatch: (tableId: string, version: string | undefined, signal?: AbortSignal) => apiRequest<BlackjackState>(`${base}/blackjack/tables/${encodeURIComponent(tableId)}/watch${version ? `?version=${encodeURIComponent(version)}` : ''}`, { signal, timeoutMs: 40_000 }),
+  blackjackTakeSeat: (tableId: string, index: number) => apiRequest<BlackjackState>(`${base}/blackjack/tables/${encodeURIComponent(tableId)}/seats`, { method: 'POST', body: { index }, timeoutMs: 15_000 }),
+  blackjackReleaseSeat: (tableId: string, index: number) => apiRequest<BlackjackState>(`${base}/blackjack/tables/${encodeURIComponent(tableId)}/seats/release`, { method: 'POST', body: { index }, timeoutMs: 15_000 }),
+  blackjackLeave: (tableId: string) => apiRequest<{ left: boolean }>(`${base}/blackjack/tables/${encodeURIComponent(tableId)}/leave`, { method: 'POST', body: {}, timeoutMs: 15_000 }),
+  blackjackBet: (op: Operation, tableId: string, roundId: string, seat: number, kind: SideKind, amount: number) => apiRequest<BlackjackState & { bet: BlackjackBet }>(`${base}/blackjack/tables/${encodeURIComponent(tableId)}/bets`, { method: 'POST', body: { ...op, roundId, seat, kind, amount }, timeoutMs: 20_000 }),
+  /** "Chia luôn": once everyone seated has bet and pressed it, the cards go out. */
+  blackjackReady: (tableId: string, roundId: string) => apiRequest<BlackjackState>(`${base}/blackjack/tables/${encodeURIComponent(tableId)}/ready`, { method: 'POST', body: { roundId }, timeoutMs: 20_000 }),
+  blackjackMove: (op: Operation, tableId: string, roundId: string, roundRevision: number, hand: number, action: BlackjackAction) => apiRequest<BlackjackState>(`${base}/blackjack/tables/${encodeURIComponent(tableId)}/actions`, { method: 'POST', body: { ...op, roundId, roundRevision, hand, action }, timeoutMs: 20_000 }),
+  blackjackHistory: (signal?: AbortSignal) => apiRequest<{ rounds: BlackjackHistoryRow[] }>(`${base}/blackjack/history`, { signal, timeoutMs: 15_000 }),
+  blackjackRound: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: BlackjackRound }>(`${base}/blackjack/rounds/${encodeURIComponent(roundId)}`, { signal, timeoutMs: 15_000 }),
   derbyState: (signal?: AbortSignal) => apiRequest<DerbyState>(`${base}/derby/state`, { signal, timeoutMs: 15_000 }),
   derbyHistory: (signal?: AbortSignal) => apiRequest<DerbyHistory>(`${base}/derby/history`, { signal, timeoutMs: 15_000 }),
   /** Held open by the server until the round's cards are revealed (at most 25 s); `revealed: false` means ask again. */
