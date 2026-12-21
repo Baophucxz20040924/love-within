@@ -79,6 +79,8 @@ export interface CardPlayer {
   aviatorTickets?: AviatorTicket[];
   /** Funded Derby Lửa slips stay here until their round is settled or the slip refunded. */
   derbyTickets?: DerbyTicket[];
+  /** Funded Crazy Ember slips, the same way (same shape as a Derby ticket). */
+  crazyTickets?: DerbyTicket[];
   /** Ember Slot: active seed and next nonce. Absent until the player opens the slot. */
   slot?: SlotPointer;
 }
@@ -111,6 +113,10 @@ const schema = new Schema<CardPlayer>({
     roundId: { type: String, required: true }, amount: { type: Number, required: true }, autoCashoutCents: { type: Number, default: null }, acceptedAt: { type: Date, required: true },
   }, { _id: false })], default: undefined },
   derbyTickets: { type: [new Schema<DerbyTicket>({
+    betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
+    roundId: { type: String, required: true }, amount: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
+  }, { _id: false })], default: undefined },
+  crazyTickets: { type: [new Schema<DerbyTicket>({
     betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
     roundId: { type: String, required: true }, amount: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
   }, { _id: false })], default: undefined },

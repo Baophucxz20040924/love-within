@@ -19,9 +19,10 @@ export class DerbyAudio {
   private disposed = false;
   private mutedFlag: boolean;
 
-  constructor() {
+  /** Crazy Ember shares this engine (CrazyAudio) with its own mute flag. */
+  constructor(private readonly muteKey = MUTE_KEY) {
     let stored = false;
-    try { stored = localStorage.getItem(MUTE_KEY) === '1'; } catch { /* storage may be unavailable */ }
+    try { stored = localStorage.getItem(this.muteKey) === '1'; } catch { /* storage may be unavailable */ }
     this.mutedFlag = stored;
   }
 
@@ -52,7 +53,7 @@ export class DerbyAudio {
 
   setMuted(muted: boolean): void {
     this.mutedFlag = muted;
-    try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch { /* ignore */ }
+    try { localStorage.setItem(this.muteKey, muted ? '1' : '0'); } catch { /* ignore */ }
     if (this.master && this.context) this.master.gain.setTargetAtTime(muted ? 0 : MASTER_GAIN, this.context.currentTime, 0.05);
   }
 
@@ -65,12 +66,12 @@ export class DerbyAudio {
     void this.context?.close().catch(() => {});
   }
 
-  private ready(): AudioContext | null {
+  protected ready(): AudioContext | null {
     if (this.disposed || !this.context || !this.master || this.context.state !== 'running' || document.hidden || this.mutedFlag) return null;
     return this.context;
   }
 
-  private tone(frequency: number, at: number, duration: number, options: { type?: OscillatorType; gain?: number; slideTo?: number; vibrato?: number } = {}): void {
+  protected tone(frequency: number, at: number, duration: number, options: { type?: OscillatorType; gain?: number; slideTo?: number; vibrato?: number } = {}): void {
     const context = this.ready();
     if (!context || !this.master) return;
     const oscillator = context.createOscillator();
@@ -97,7 +98,7 @@ export class DerbyAudio {
     oscillator.stop(at + duration + 0.05);
   }
 
-  private noise(at: number, duration: number, options: { frequency: number; q?: number; gain?: number; attack?: number; type?: BiquadFilterType }): void {
+  protected noise(at: number, duration: number, options: { frequency: number; q?: number; gain?: number; attack?: number; type?: BiquadFilterType }): void {
     const context = this.ready();
     if (!context || !this.master || !this.noiseBuffer) return;
     const source = context.createBufferSource();

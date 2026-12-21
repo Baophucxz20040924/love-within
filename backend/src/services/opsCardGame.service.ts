@@ -78,7 +78,7 @@ export async function resetPlayer(email: string): Promise<ResetPlayerResult> {
     for (let attempt = 0; ; attempt++) {
       if (!existing || attempt === 5) throw Errors.conflict('Dữ liệu trò chơi đã thay đổi. Hãy thử lại.');
       const reset = await CardGamePlayer.replaceOne({ _id: userId, revision: existing.revision }, {
-        ...freshPlayer(userId, dayKey()), revision: existing.revision + 1, sportsTickets: existing.sportsTickets, aviatorTickets: existing.aviatorTickets, derbyTickets: existing.derbyTickets,
+        ...freshPlayer(userId, dayKey()), revision: existing.revision + 1, sportsTickets: existing.sportsTickets, aviatorTickets: existing.aviatorTickets, derbyTickets: existing.derbyTickets, crazyTickets: existing.crazyTickets,
       }).exec();
       if (reset.modifiedCount === 1) break;
       existing = await CardGamePlayer.findById(userId).lean<CardPlayer>().exec();

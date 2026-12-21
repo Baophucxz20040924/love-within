@@ -247,7 +247,7 @@ export function DerbyPage() {
   }, [queryClient, refetchState, toast]);
 
   if (query.isError && !data) {
-    return <Page title="Derby Lửa" back="/friends/cards" bell={false} className="derby-page">
+    return <Page title="Derby Lửa" back="/friends/cards/casino" bell={false} className="derby-page">
       <div className="dby-error" role="alert">
         <p>{query.error instanceof ApiRequestError ? query.error.message : 'Không tải được Derby Lửa. Hãy thử lại.'}</p>
         <button type="button" className="dby-btn dby-btn--ghost" onClick={() => void query.refetch()}>Thử lại</button>
@@ -255,7 +255,7 @@ export function DerbyPage() {
     </Page>;
   }
   if (!data || !round || !frame) {
-    return <Page title="Derby Lửa" back="/friends/cards" bell={false} width="wide" className="derby-page"><Skeleton height={320} count={2} /></Page>;
+    return <Page title="Derby Lửa" back="/friends/cards/casino" bell={false} width="wide" className="derby-page"><Skeleton height={320} count={2} /></Page>;
   }
 
   const config = data.config;
@@ -322,7 +322,7 @@ export function DerbyPage() {
     <span className="dby-balance" aria-label={`Số dư ${formatEmber(shownEmber)} Ember`}><Icon name="coins" size={16} /><strong>{formatEmber(shownEmber)}</strong><span>Ember</span></span>
   </>;
 
-  return <Page title="Derby Lửa" back="/friends/cards" bell={false} width="wide" className="derby-page" actions={headerActions}>
+  return <Page title="Derby Lửa" back="/friends/cards/casino" bell={false} width="wide" className="derby-page" actions={headerActions}>
     <div className="dby">
       <div className="dby__main">
         <section className="dby-pitch" data-stage={frame.stage} data-winner={resultShown && result ? result.winner : undefined} aria-label="Sân Derby Lửa">

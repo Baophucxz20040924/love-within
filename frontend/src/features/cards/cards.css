@@ -53,9 +53,9 @@
 .app-shell--cards .cards-tile--ember { background: linear-gradient(145deg, #522519, #241b2b); border-color: #a6532f; }
 .app-shell--cards .cards-tile--gold { background: linear-gradient(145deg, #40351b, #211e2b); border-color: #9e7926; }
 .app-shell--cards .cards-tile--aviator { background: linear-gradient(145deg, #1d204a, #161c35); border-color: #6571c7; }
-.app-shell--cards .cards-tile--derby { background: linear-gradient(145deg, #123d2a, #14251f); border-color: #2fa36a; }
-.cards-tile__icon--derby { display: inline-grid; place-items: center; width: 26px; height: 26px; color: #ffb27f; }
-.cards-tile__icon--derby svg { width: 26px; height: 26px; }
+.app-shell--cards .cards-tile--casino { background: linear-gradient(145deg, #3a1550, #1c1430); border-color: #b04ad6; }
+.cards-tile__icon--casino { display: inline-grid; place-items: center; width: 26px; height: 26px; color: #ffd27a; }
+.cards-tile__icon--casino svg { width: 26px; height: 26px; }
 .app-shell--cards .cards-tile--slot { background: linear-gradient(145deg, #4a2214, #2a1430); border-color: #c2410c; box-shadow: inset 0 0 24px rgba(255, 122, 26, .12); }
 /* Esport tile: the Valorant room's red on the hub's dark blue, a drawn icon instead of an emoji. */
 .app-shell--cards .cards-tile--esport { background: linear-gradient(145deg, #3b1620, #171a2e); border-color: #b4293a; box-shadow: inset 0 0 24px rgba(255, 70, 85, .1); }

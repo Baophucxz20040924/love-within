@@ -198,6 +198,21 @@ export const env = {
   },
 
   /**
+   * Crazy Ember (plan/EMBER_WHEEL.md): the 54-segment wheel with four bonus games, shared rounds. No payout cap.
+   * `forceOutcomes` (test runs only, ignored elsewhere) makes successive rounds stop on the listed kinds of segment.
+   */
+  crazy: {
+    enabled: asBool(optional('CRAZY_ENABLED', 'true'), 'CRAZY_ENABLED'),
+    bettingMs: asInt(optional('CRAZY_BETTING_MS', '15000'), 'CRAZY_BETTING_MS', 3000, 60000),
+    pickMs: asInt(optional('CRAZY_PICK_MS', '10000'), 'CRAZY_PICK_MS', 3000, 30000),
+    minBet: asInt(optional('CRAZY_MIN_BET', '10'), 'CRAZY_MIN_BET', 1, 1_000_000),
+    maxRoundStake: asInt(optional('CRAZY_MAX_ROUND_STAKE', '100000'), 'CRAZY_MAX_ROUND_STAKE', 1, 10_000_000),
+    chips: asIntList(optional('CRAZY_CHIPS', '10,50,100,500,1000,5000'), 'CRAZY_CHIPS', 1, 10_000_000),
+    forceOutcomes: (optional('NODE_ENV', 'development') === 'test' ? optional('CRAZY_TEST_FORCE', '') : '')
+      .split(',').map(item => item.trim()).filter(item => ['1', '2', '5', '10', 'coin', 'chests', 'pachinko', 'crazy'].includes(item)),
+  },
+
+  /**
    * Ember Slot (plan/EMBER_SLOT.md). Bet levels are multiples of 10 so every payout of the 0.1x paytable is an
    * integer. The current math tables have no win cap. `maxPayout` (Ember) and `maxWinMultiplier` (× bet) are
    * optional operator stops on one spin's credit; 0, the default, means off.

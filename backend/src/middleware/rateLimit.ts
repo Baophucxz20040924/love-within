@@ -134,6 +134,9 @@ export const aviatorLandingLimiter = make(60_000, 90, 'Bạn tải dữ liệu q
 export const derbyRevealLimiter = make(60_000, 60, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
 /** Derby Lửa slips: quick chips merge on the client, so even fast play stays well under this. */
 export const derbyBetLimiter = make(60_000, 120, 'Bạn đặt cược quá nhanh, đợi một chút nhé.', true);
+/** Crazy Ember: watches (a few marks per round per open screen) and slips/picks, on their own budgets. */
+export const crazyWatchLimiter = make(60_000, 90, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
+export const crazyBetLimiter = make(60_000, 120, 'Bạn đặt cược quá nhanh, đợi một chút nhé.', true);
 
 /** Finance assistant insights: 10 / hour per user (cached results also count). */
 export const assistantInsightsLimiter = make(60 * 60_000, 10, 'Bạn làm mới phân tích quá nhiều lần, thử lại sau.', true);

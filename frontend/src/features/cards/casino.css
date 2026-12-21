@@ -1,0 +1,29 @@
+/* The Casino lobby: one card per table game, in the soft style of the game pages. */
+.casino-page.page--wide { width: min(100%, 1040px); }
+.casino { display: grid; gap: 16px; }
+.casino__intro { margin: 0; color: #a9b4cf; }
+.casino__note { margin: 0; color: #8d98b3; font-size: .8rem; }
+.casino__grid { display: grid; gap: 16px; }
+@media (min-width: 760px) { .casino__grid { grid-template-columns: 1fr 1fr; } }
+.casino-card {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #121b2e;
+  color: #f4f6ff;
+  text-decoration: none;
+  box-shadow: inset 0 0 0 1px rgba(160, 180, 222, .14), 0 18px 40px -26px rgba(0, 0, 0, .85);
+  transition: transform .2s cubic-bezier(.2, .7, .3, 1), box-shadow .2s ease;
+}
+.casino-card:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgba(255, 210, 122, .45), 0 22px 44px -26px rgba(0, 0, 0, .9); }
+.casino-card__art { position: relative; display: block; aspect-ratio: 320 / 170; }
+.casino-card__svg { display: block; width: 100%; height: 100%; }
+.casino-card__badge { position: absolute; top: 12px; right: 12px; padding: 3px 10px; border-radius: 999px; background: #ffd27a; color: #3a2200; font-size: .72rem; font-weight: 900; }
+.casino-card__body { display: grid; align-content: start; gap: 7px; padding: 16px 18px 18px; }
+.casino-card__body strong { font-size: 1.3rem; font-weight: 800; }
+.casino-card__body > span:not(.casino-card__cta) { color: #b6c0d8; font-size: .9rem; line-height: 1.45; }
+.casino-card__body small { color: #8d98b3; font-size: .78rem; }
+.casino-card__cta { justify-self: start; margin-top: 6px; padding: 10px 24px; border-radius: 999px; background: linear-gradient(135deg, #ff9a3d, #ff4d5e); color: #fff; font-weight: 800; box-shadow: 0 8px 20px -8px rgba(255, 77, 94, .65); }
+.casino-card--derby .casino-card__cta { background: linear-gradient(135deg, #3fd98c, #1f9e63); box-shadow: 0 8px 20px -8px rgba(47, 158, 99, .6); }
+@media (prefers-reduced-motion: reduce) { .casino-card { transition: none; } .casino-card:hover { transform: none; } }

@@ -125,11 +125,15 @@ try {
     }, tokens);
     const shot = label => page.screenshot({ path: path.join(shots, `${view.name}-${label}.png`) });
 
-    // From the Ember Duel hub.
+    // From the Ember Duel hub through the Casino lobby.
     await page.goto(`${UI}/friends/cards`);
-    await page.getByRole('link', { name: /Derby Lửa/ }).waitFor({ timeout: 30_000 });
+    await page.getByRole('link', { name: /^Casino/ }).waitFor({ timeout: 30_000 });
     await shot('0-hub');
-    await page.getByRole('link', { name: /Derby Lửa/ }).click();
+    await page.getByRole('link', { name: /^Casino/ }).click();
+    await page.getByRole('link', { name: 'Chơi Derby Lửa' }).waitFor({ timeout: 30_000 });
+    await shot('0-casino');
+    await page.getByRole('link', { name: 'Chơi Derby Lửa' }).click();
+    await page.waitForURL('**/friends/cards/casino/derby');
     await page.locator('.dby-pitch').waitFor({ timeout: 30_000 });
     await shot('0-open');
 

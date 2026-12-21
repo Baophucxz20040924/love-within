@@ -5,11 +5,12 @@ import { requireAuth } from '../middleware/auth.js';
 import { requireFriendsMember } from '../middleware/friendsContext.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { validate } from '../middleware/validate.js';
-import { aviatorLandingLimiter, cardActionLimiter, cardWriteLimiter, derbyBetLimiter, derbyRevealLimiter, expensiveReadLimiter, slotSpinLimiter } from '../middleware/rateLimit.js';
+import { aviatorLandingLimiter, cardActionLimiter, cardWriteLimiter, crazyBetLimiter, crazyWatchLimiter, derbyBetLimiter, derbyRevealLimiter, expensiveReadLimiter, slotSpinLimiter } from '../middleware/rateLimit.js';
 import { cardGameService } from '../services/cardGame.service.js';
 import { cardGamePvpService } from '../services/cardGamePvp.service.js';
 import { aviatorService } from '../services/aviator.service.js';
 import { derbyService } from '../services/derby.service.js';
+import { crazyService } from '../services/crazy.service.js';
 import { slotService } from '../services/slot.service.js';
 import { RULES } from '../config/cardGame/rules.js';
 import { ok } from '../utils/response.js';
@@ -84,6 +85,24 @@ cardGameRouter.get('/derby/rounds/:roundId/reveal', derbyRevealLimiter, validate
   }));
 cardGameRouter.post('/derby/bets', derbyBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: z.object({ home: derbyStake, draw: derbyStake, away: derbyStake }).partial() }) }),
   asyncHandler(async (req, res) => ok(res, await derbyService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
+// Crazy Ember (plan/EMBER_WHEEL.md): the wheel with four bonus games.
+const crazyStake = z.number().int().min(0).max(env.crazy.maxRoundStake);
+const crazyStakes = z.object({ 1: crazyStake, 2: crazyStake, 5: crazyStake, 10: crazyStake, coin: crazyStake, chests: crazyStake, pachinko: crazyStake, crazy: crazyStake }).partial();
+cardGameRouter.get('/crazy/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await crazyService.state(me(req)))));
+cardGameRouter.get('/crazy/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await crazyService.history(me(req)))));
+cardGameRouter.get('/crazy/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => ok(res, await crazyService.round(req.params.roundId as string))));
+// Held open until the round's next mark (at most 25 s), so the spin, the picks closing and the result reach every screen on time.
+cardGameRouter.get('/crazy/rounds/:roundId/watch', crazyWatchLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await crazyService.watch(me(req), req.params.roundId as string, abortOnClose(res));
+    if (!res.destroyed && !res.writableEnded) ok(res, result);
+  }));
+cardGameRouter.post('/crazy/rounds/:roundId/pick', crazyBetLimiter, validate({ params: z.object({ roundId: aviatorRoundId }), body: z.object({ kind: z.enum(['chest', 'flap']), value: z.number().int().min(0).max(200) }) }),
+  asyncHandler(async (req, res) => ok(res, await crazyService.pick(me(req), req.params.roundId as string, req.body.kind, req.body.value))));
+cardGameRouter.post('/crazy/bets', crazyBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: crazyStakes }) }),
+  asyncHandler(async (req, res) => ok(res, await crazyService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
 cardGameRouter.post('/aviator/bets', cardWriteLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, amount: z.number().int().min(env.aviator.minBet).max(env.aviator.maxBet), autoCashoutMultiplier: aviatorMultiplier.nullable().optional() }) }),
   asyncHandler(async (req, res) => ok(res, await aviatorService.placeBet(me(req), req.body, req.body.roundId, req.body.amount, req.body.autoCashoutMultiplier))));
 cardGameRouter.post('/aviator/bets/:betId/cashout', cardActionLimiter, validate({ params: z.object({ betId: aviatorBetId }), body: base.extend({ roundId: aviatorRoundId }) }),

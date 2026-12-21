@@ -1,0 +1,298 @@
+/*
+ * Crazy Ember (plan/EMBER_WHEEL.md): the stage (multiplier slot over the wheel, bonus games in its place), the eight
+ * spots, the road. Shares Derby Lửa's tokens, table, chips, side panels and dialogs (derby.css, .derby-page).
+ */
+.crazy-page { --cz-stage: #170f2b; --cz-gold: #ffd27a; }
+
+/* ---- stage ------------------------------------------------------------------------------------------------------ */
+.cz-stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 26px 14px 18px;
+  overflow: hidden;
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 40% 55% at 15% 0%, rgba(255, 120, 220, .22), transparent 70%),
+    radial-gradient(ellipse 40% 55% at 85% 0%, rgba(120, 170, 255, .2), transparent 70%),
+    radial-gradient(ellipse 70% 50% at 50% 105%, rgba(255, 160, 60, .18), transparent 70%),
+    linear-gradient(170deg, #241640, var(--cz-stage) 60%, #10091f);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06), var(--dby-shadow);
+}
+.cz-arena { position: relative; display: grid; place-items: center; width: 100%; min-height: 330px; }
+@media (min-width: 720px) { .cz-arena { min-height: 400px; } }
+.cz-arena__wheel { position: relative; display: grid; place-items: center; width: min(100%, 380px); }
+.cz-arena__wheel.is-hidden { position: absolute; visibility: hidden; pointer-events: none; }
+.cz-arena__status { position: absolute; bottom: -4px; padding: 5px 14px; border-radius: 999px; background: rgba(10, 6, 22, .72); color: #f2ecff; font-size: .82rem; font-weight: 700; }
+.cz-arena__bonus { display: grid; gap: 10px; width: 100%; animation: cz-in .4s var(--dby-ease) both; }
+@keyframes cz-in { from { transform: scale(.94); opacity: 0; } }
+
+/* The wheel */
+.cz-wheel { position: relative; width: min(100%, 380px); aspect-ratio: 1; filter: drop-shadow(0 18px 30px rgba(0, 0, 0, .55)); }
+.cz-wheel__svg { display: block; width: 100%; height: 100%; }
+.cz-wheel__rotor { will-change: transform; }
+.cz-wheel__label { font: 800 11px "Be Vietnam Pro", system-ui, sans-serif; }
+.cz-wheel__label.is-small { font-size: 6.4px; letter-spacing: .02em; }
+.cz-wheel__pointer {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 26px;
+  height: 30px;
+  background: linear-gradient(180deg, #fff3c4, #ffb13d);
+  clip-path: polygon(50% 100%, 0 0, 100% 0);
+  transform: translateX(-50%);
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .6));
+}
+.cz-hubtext { position: absolute; top: 50%; left: 50%; display: grid; justify-items: center; transform: translate(-50%, -50%); pointer-events: none; }
+.cz-hubtext strong { color: #3a1300; font-size: 1.5rem; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; }
+.cz-hubtext strong[data-hurry] { color: #b3001b; }
+.cz-hubtext span { color: #5a2a08; font-size: .56rem; font-weight: 800; }
+
+.cz-result, .cz-intro {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 170px;
+  padding: 14px 20px;
+  border-radius: 22px;
+  background: rgba(14, 8, 28, .88);
+  box-shadow: inset 0 0 0 2px var(--tone), 0 0 40px -6px var(--tone);
+  text-align: center;
+  transform: translate(-50%, -50%);
+  animation: cz-pop .45s var(--dby-ease) both;
+}
+@keyframes cz-pop { from { transform: translate(-50%, -50%) scale(.6); opacity: 0; } }
+.cz-result strong { color: var(--tone); font-size: 1.6rem; font-weight: 900; }
+.cz-result span { color: #ddd5f5; font-size: .82rem; }
+.cz-result em, .cz-bonus__net { font-style: normal; font-weight: 900; font-variant-numeric: tabular-nums; }
+.cz-result em[data-tone="up"], .cz-bonus__net[data-tone="up"] { color: var(--dby-win); }
+.cz-result em[data-tone="down"], .cz-bonus__net[data-tone="down"] { color: #ffb0b8; }
+.cz-intro { color: var(--tone); }
+.cz-intro span { color: #ddd5f5; font-size: .78rem; }
+.cz-intro strong { color: #fff; font-size: 1.4rem; font-weight: 900; }
+.cz-intro small { color: var(--dby-muted); }
+
+/* The multiplier slot */
+/* Fixed columns: title, spot reel, ×, multiplier reel, verdict. Nothing inside can widen the bar. */
+.cz-slot {
+  --reel-h: 34px;
+  display: grid;
+  grid-template-columns: auto 78px 12px 54px 46px;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 7px 10px 7px 14px;
+  border-radius: 999px;
+  background: rgba(10, 6, 22, .6);
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 140, .25);
+  transition: box-shadow .3s ease;
+}
+.cz-slot__title { color: #cbbcf0; font-size: .72rem; font-weight: 700; white-space: nowrap; }
+.cz-slot__reel {
+  position: relative;
+  display: block;
+  height: var(--reel-h);
+  overflow: hidden;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #05030b, #120b22 50%, #05030b);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tone, #888) 60%, transparent);
+}
+/* A soft shade at the top and bottom edge, like a reel window. */
+.cz-slot__reel::after { position: absolute; inset: 0; pointer-events: none; content: ""; background: linear-gradient(180deg, rgba(5, 3, 11, .85), transparent 30%, transparent 70%, rgba(5, 3, 11, .85)); }
+.cz-slot__value, .cz-slot__strip > span { display: grid; place-items: center; height: var(--reel-h); overflow: hidden; color: #fff; font-weight: 900; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cz-slot__strip { display: grid; grid-auto-rows: var(--reel-h); animation: cz-reel .75s linear infinite; }
+.cz-slot__strip > span { color: rgba(255, 255, 255, .78); font-size: .8rem; }
+.cz-slot__reel--mult .cz-slot__strip { animation-duration: .6s; }
+@keyframes cz-reel { to { transform: translateY(-50%); } }
+.cz-slot.is-landed .cz-slot__value { animation: cz-land .35s var(--dby-ease) both; }
+@keyframes cz-land { from { transform: translateY(-60%); opacity: .3; } }
+/* A miss: the multiplier stops off the line. */
+.cz-slot.is-landed:not(.is-hit) .cz-slot__reel--mult .cz-slot__value { transform: translateY(16%); opacity: .6; animation: none; }
+.cz-slot.is-hit { box-shadow: inset 0 0 0 1.5px var(--cz-gold), 0 0 24px -4px rgba(255, 210, 122, .7); }
+.cz-slot__x { color: var(--cz-gold); font-weight: 900; }
+.cz-slot__verdict { color: var(--cz-gold); font-size: .76rem; font-weight: 800; white-space: nowrap; }
+@media (max-width: 420px) {
+  .cz-slot { grid-template-columns: auto 68px 10px 46px 40px; gap: 5px; padding: 6px 8px 6px 12px; }
+  .cz-slot__title { font-size: .64rem; }
+  .cz-slot__verdict { font-size: .7rem; }
+}
+.cz-slot.is-landed:not(.is-hit) .cz-slot__verdict { color: var(--dby-muted); }
+
+/* ---- the eight spots ------------------------------------------------------------------------------------------- */
+.cz-spots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cz-spot {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  min-height: 108px;
+  padding: 12px 4px 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 18px;
+  background: linear-gradient(170deg, color-mix(in srgb, var(--tone) 22%, transparent), rgba(10, 12, 28, .65) 85%);
+  color: var(--dby-text);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tone) 50%, transparent);
+  transition: transform .16s var(--dby-ease), box-shadow .2s ease, opacity .2s ease, filter .2s ease;
+}
+.cz-spot:hover:not(:disabled) { transform: translateY(-2px); box-shadow: inset 0 0 0 2px var(--tone), 0 10px 22px -14px var(--tone); }
+.cz-spot:active:not(:disabled) { transform: translateY(0) scale(.98); }
+.cz-spot:disabled { cursor: default; opacity: .62; }
+.cz-spot[data-outcome] { opacity: 1; }
+.cz-spot[data-outcome="win"] { box-shadow: inset 0 0 0 2.5px var(--tone), 0 0 26px -6px var(--tone); animation: dby-glow 1s ease-in-out 2; }
+.cz-spot[data-outcome="lose"] { filter: grayscale(.55) brightness(.72); }
+.cz-spot__face { display: grid; place-items: center; min-height: 34px; color: var(--tone); font-size: 1.9rem; font-weight: 900; line-height: 1; }
+.cz-spot__name { color: var(--dby-muted); font-size: .68rem; font-weight: 700; text-align: center; line-height: 1.2; }
+.cz-spot--bonus .cz-spot__name { color: #f0eaff; }
+.cz-spot__stake { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, .35); font-size: .82rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cz-spot__stake[data-empty] { background: none; color: var(--dby-muted); font-size: .64rem; font-weight: 600; }
+.cz-spot__stake small { color: var(--dby-muted); font-size: .6rem; }
+.cz-spot__boost { position: absolute; top: 6px; right: 6px; padding: 1px 7px; border-radius: 999px; background: var(--cz-gold); color: #3a2200; font-size: .7rem; font-weight: 900; animation: cz-in .35s var(--dby-ease) both; }
+@media (max-width: 420px) {
+  .cz-spots { gap: 6px; }
+  .cz-spot { min-height: 100px; padding: 10px 2px 8px; }
+  .cz-spot__face { font-size: 1.6rem; }
+}
+
+/* ---- the road ---------------------------------------------------------------------------------------------------- */
+.cz-road { display: grid; gap: 10px; }
+.cz-road__list { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; max-height: 150px; overflow-y: auto; }
+.cz-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--tone);
+  color: #14101f;
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 900;
+  cursor: pointer;
+  justify-content: center;
+}
+.cz-chip--bonus { color: #fff; }
+.cz-chip small { font-size: .64rem; font-weight: 800; }
+.cz-road__counts { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; color: var(--dby-muted); font-size: .74rem; }
+.cz-road__counts span { display: inline-flex; align-items: center; gap: 4px; }
+.cz-road__counts b { color: var(--dby-text); }
+.cz-road__counts i { width: 8px; height: 8px; border-radius: 50%; }
+
+/* ---- bonus games ------------------------------------------------------------------------------------------------- */
+.cz-bonus__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: var(--tone); }
+.cz-bonus__head strong { color: #fff; font-size: 1.1rem; }
+.cz-bonus__boost { padding: 2px 10px; border-radius: 999px; background: var(--cz-gold); color: #3a2200; font-size: .74rem; font-weight: 900; }
+.cz-bonus__watch { padding: 2px 10px; border-radius: 999px; background: rgba(255, 255, 255, .08); color: var(--dby-muted); font-size: .72rem; font-weight: 700; }
+.cz-bonus__net { margin: 0; text-align: center; font-size: 1.1rem; }
+.cz-scene { display: grid; justify-items: center; gap: 10px; width: 100%; }
+.cz-scene__caption { margin: 0; padding: 5px 14px; border-radius: 999px; background: rgba(10, 6, 22, .6); color: #f2ecff; font-size: .86rem; font-weight: 700; text-align: center; }
+
+/* Lật Xu Lửa */
+.cz-coin { grid-template-columns: 1fr auto 1fr; align-items: center; }
+.cz-coin .cz-scene__caption { grid-column: 1 / -1; }
+.cz-coin__value { display: grid; justify-items: center; gap: 4px; padding: 14px 10px; border-radius: 18px; transition: transform .3s var(--dby-ease), filter .3s ease; }
+.cz-coin__value--red { background: linear-gradient(160deg, rgba(255, 90, 60, .35), rgba(60, 10, 10, .4)); box-shadow: inset 0 0 0 1.5px rgba(255, 110, 80, .6); }
+.cz-coin__value--blue { background: linear-gradient(160deg, rgba(70, 150, 255, .35), rgba(10, 20, 60, .4)); box-shadow: inset 0 0 0 1.5px rgba(90, 160, 255, .6); }
+.cz-coin__value span { color: #e8e0ff; font-size: .76rem; font-weight: 700; }
+.cz-coin__value strong { color: #fff; font-size: 1.8rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.cz-coin__value.is-win { transform: scale(1.08); box-shadow: inset 0 0 0 2.5px #fff, 0 0 30px -6px #fff; }
+.cz-coin__value.is-lose { filter: grayscale(.6) brightness(.65); }
+.cz-coin__stage { width: 110px; height: 160px; display: grid; place-items: end center; perspective: 700px; }
+.cz-coin__coin { position: relative; width: 96px; height: 96px; transform-style: preserve-3d; transition: transform .1s linear; }
+.cz-coin__face { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 900; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: inset 0 0 0 5px rgba(255, 255, 255, .35), 0 8px 18px -8px rgba(0, 0, 0, .8); }
+.cz-coin__face--red { background: radial-gradient(circle at 35% 30%, #ff9b7a, #d6311f 60%, #7a1208); }
+.cz-coin__face--blue { background: radial-gradient(circle at 35% 30%, #9fd0ff, #2f7fe0 60%, #0f3a7a); transform: rotateY(180deg); }
+
+/* Săn Rương */
+.cz-chests__grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; width: 100%; max-width: 560px; }
+@media (max-width: 520px) { .cz-chests__grid { grid-template-columns: repeat(9, minmax(0, 1fr)); } }
+.cz-chest {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(160deg, #8a5a22, #4a2a0c);
+  color: #fff;
+  font: inherit;
+  font-size: .58rem;
+  font-weight: 900;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .3), inset 0 0 0 1px rgba(255, 210, 140, .35);
+}
+button.cz-chest { cursor: pointer; transition: transform .12s ease; }
+button.cz-chest:hover { transform: translateY(-2px); }
+.cz-chest span { width: 38%; height: 22%; border-radius: 2px; background: #ffd27a; opacity: .85; }
+.cz-chest.is-mine { box-shadow: inset 0 0 0 2px #fff, 0 0 14px -2px #ffd27a; }
+.cz-chest.is-open { background: linear-gradient(160deg, #2b1d48, #1a1230); animation: cz-chest .5s var(--dby-ease) both; animation-delay: calc(var(--i) * 8ms); }
+.cz-chest.is-big { background: linear-gradient(160deg, #6a4b10, #3a2604); color: var(--cz-gold); }
+.cz-chest.is-open.is-mine { background: linear-gradient(160deg, #ffd27a, #ff9a3d); color: #3a1300; }
+@keyframes cz-chest { from { transform: rotateY(90deg); opacity: .4; } }
+
+/* Thác Than */
+.cz-pachinko__svg { width: 100%; max-width: 460px; height: auto; }
+.cz-peg { fill: rgba(220, 205, 255, .65); }
+.cz-pslot rect { fill: #2a1d48; stroke: rgba(255, 255, 255, .15); }
+.cz-pslot text { fill: #f2ecff; font: 800 7.5px "Be Vietnam Pro", system-ui, sans-serif; }
+.cz-pslot.is-double rect { fill: #ffc93d; }
+.cz-pslot.is-double text { fill: #3a2200; font-size: 9px; }
+.cz-pslot.is-hit rect { fill: #ff8a3d; stroke: #fff; stroke-width: 1.5; }
+.cz-coal { fill: #ff7a1a; stroke: #ffe0a0; stroke-width: 1.5; filter: drop-shadow(0 0 4px rgba(255, 140, 40, .9)); transition: cx .1s linear, cy .1s linear; }
+
+/* Lò Lửa Lớn */
+.cz-big__arena { position: relative; display: grid; place-items: center; width: min(100%, 340px); padding: 16px 40px 0; }
+.cz-big .cz-wheel { width: 100%; }
+.cz-big .cz-wheel__label { font-size: 7px; }
+.cz-big .cz-wheel__label.is-small { font-size: 5.6px; }
+.cz-flap {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  min-width: 52px;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(10, 6, 22, .82);
+  color: #fff;
+  font: inherit;
+  font-size: .7rem;
+  font-weight: 800;
+  box-shadow: inset 0 0 0 2px var(--flap);
+}
+button.cz-flap { cursor: pointer; }
+.cz-flap i { width: 0; height: 0; border-right: 7px solid transparent; border-left: 7px solid transparent; border-top: 10px solid var(--flap); }
+.cz-flap b { color: var(--cz-gold); font-size: .78rem; }
+.cz-flap b.is-boost { color: #ff9aa5; }
+.cz-flap.is-mine { background: var(--flap); color: #14101f; box-shadow: 0 0 18px -2px var(--flap); }
+.cz-flap.is-mine b { color: #14101f; }
+.cz-flap--gold { top: -14px; left: 50%; transform: translateX(-50%); }
+.cz-flap--blue { top: 50%; left: -10px; transform: translateY(-50%); }
+.cz-flap--purple { top: 50%; right: -10px; transform: translateY(-50%); }
+/* Side flappers point at the wheel: the arrow turns, the label stays upright. */
+.cz-flap--blue i { transform: rotate(-90deg); }
+.cz-flap--purple i { transform: rotate(90deg); }
+
+/* Fairness */
+.cz-fair__stop { margin: 0; font-size: .88rem; }
+.cz-fair__checks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cz-fair__checks li { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 12px; font-size: .84rem; }
+.cz-fair__checks li.is-ok { background: rgba(63, 217, 140, .1); color: var(--dby-win); }
+.cz-fair__checks li.is-bad { background: rgba(255, 97, 112, .1); color: var(--dby-loss); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cz-arena__bonus, .cz-result, .cz-intro, .cz-spot__boost, .cz-chest.is-open, .cz-slot__strip, .cz-slot.is-landed .cz-slot__value { animation: none; }
+  .cz-coin__coin, .cz-coal { transition: none; }
+}
