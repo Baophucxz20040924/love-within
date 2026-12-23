@@ -221,6 +221,12 @@ export function BlackjackTablePage() {
   const unseenPayout = frame && !frame.resultShown ? resultBets.filter(bet => bet.status === 'settled').reduce((sum, bet) => sum + bet.payout, 0) : 0;
   const shownEmber = data ? data.ember - stakesTotal(localStakes) - unseenPayout : 0;
 
+  const historyRounds = history.data?.rounds;
+  const currentRoundId = round?.id ?? null;
+  const currentShown = Boolean(frame?.resultShown);
+  const shownHistory = useMemo(() => (historyRounds ?? []).filter(row => row.id !== currentRoundId || currentShown), [historyRounds, currentRoundId, currentShown]);
+  const closeFair = useCallback(() => setFairId(null), []);
+
   const resultAt = round?.resultAt;
   useEffect(() => {
     if (!resultAt) return;
@@ -246,8 +252,11 @@ export function BlackjackTablePage() {
       if (!shoe) return;
       for (const target of felt.querySelectorAll<HTMLElement>('.bj-seat__hands, .bj-felt__dealer')) {
         const box = target.getBoundingClientRect();
-        target.style.setProperty('--bj-fly-x', `${Math.round(shoe.left + shoe.width / 2 - (box.left + box.width / 2))}px`);
-        target.style.setProperty('--bj-fly-y', `${Math.round(shoe.top + shoe.height / 2 - (box.top + box.height / 2))}px`);
+        const x = `${Math.round(shoe.left + shoe.width / 2 - (box.left + box.width / 2))}px`;
+        const y = `${Math.round(shoe.top + shoe.height / 2 - (box.top + box.height / 2))}px`;
+        // Only when it moved: a custom property set again restyles every card in the box.
+        if (target.style.getPropertyValue('--bj-fly-x') !== x) target.style.setProperty('--bj-fly-x', x);
+        if (target.style.getPropertyValue('--bj-fly-y') !== y) target.style.setProperty('--bj-fly-y', y);
       }
     };
     place();
@@ -491,6 +500,7 @@ export function BlackjackTablePage() {
     return sums;
   }, {})).filter(([, net]) => net > 0).sort((a, b) => b[1] - a[1]).map(([player, net]) => ({ me: player === me, player: profileOf(player), net })) : [];
   const nextIn = round.phase === 'settled' && round.endsAt ? Math.max(0, Date.parse(round.endsAt) - now) : null;
+  const historyRows = shownHistory;
   const bettingSeconds = Math.max(0, Math.ceil((bettingLeft ?? 0) / 1000));
   const feltLabel = liveFrame.stage === 'betting' ? `Đặt cược · ${bettingSeconds}s`
     : liveFrame.stage === 'dealing' ? 'Đang chia bài'
@@ -622,14 +632,15 @@ export function BlackjackTablePage() {
         </section>
         <section className="dby-panel" aria-labelledby="bj-history-title">
           <header className="dby-panel__head"><h2 id="bj-history-title">Ván của bạn</h2><span>{history.data?.rounds.length ?? 0} ván</span></header>
-          <HistoryList rows={(history.data?.rounds ?? []).filter(row => row.id !== round.id || frame.resultShown)} loading={history.isLoading} onPick={setFairId} />
+          <HistoryList rows={historyRows} loading={history.isLoading} onPick={setFairId} />
           <button type="button" className="dby-link" onClick={() => setFairId(shownRound.id)}>Hash ván {shownRound.id.slice(-6)} · kiểm chứng</button>
         </section>
       </aside>
     </div>
 
     <Dialog open={helpOpen} title="Cách chơi Ember Blackjack" onClose={() => setHelpOpen(false)}>
-      <ol className="dby-steps">
+      {/* Built only while open: the table re-renders ten times a second. */}
+      {helpOpen && <><ol className="dby-steps">
         <li><strong>Vào bàn</strong><span>Bạn được xếp vào bàn có số nhỏ nhất còn ô trống; bàn {config.seats} ô kín thì mở bàn tiếp theo. Bấm “Ngồi” để ngồi thêm, tối đa {config.seatsPerPlayer} ô, mỗi ô là một tay.</span></li>
         <li><strong>Đặt cược</strong><span>Từ {formatEmber(config.minBet)} Ember, không có mức tối đa. Mỗi ván có {Math.round(config.bettingMs / 1000)} giây đặt cược, tính từ lúc ván mở; hết giờ mà chưa ai cược thì đếm lại. Khi mọi người đang ngồi đều đã cược và bấm “Chia luôn”, bài chia ngay.</span></li>
         <li><strong>Mục tiêu</strong><span>Tổng điểm gần 21 hơn nhà cái mà không quá 21. Lá 2–10 theo số, J/Q/K là 10, A là 1 hoặc 11. A với một lá 10 điểm ở hai lá đầu là Blackjack, trả 3 ăn 2.</span></li>
@@ -639,8 +650,8 @@ export function BlackjackTablePage() {
         <li><strong>Giữ ô</strong><span>Rời trang hoặc mất kết nối quá {Math.round(config.awayMs / 1000)} giây, hoặc ngồi {config.missedRounds} ván liền không cược, thì ô được trả cho người khác. Tay đang chơi dở vẫn tự dằn và quyết toán bình thường.</span></li>
       </ol>
       <p className="dby-dialog__note">Shoe 8 bộ, xáo lại mỗi ván từ seed của ván; hash của seed có trước khi chia, seed mở khi quyết toán. Không có trần trả. Bạn bè hiện tên, người khác hiện “Người chơi khác”.</p>
-      <p className="dby-dialog__note">Ember chỉ là tiền trong Ember Duel, không quy đổi thành tiền thật.</p>
+      <p className="dby-dialog__note">Ember chỉ là tiền trong Ember Duel, không quy đổi thành tiền thật.</p></>}
     </Dialog>
-    <BlackjackFairness roundId={fairId} onClose={() => setFairId(null)} />
+    <BlackjackFairness roundId={fairId} onClose={closeFair} />
   </Page>;
 }

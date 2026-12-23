@@ -1,13 +1,33 @@
 import { DerbyAudio } from './derbyAudio';
 
 /**
- * Crazy Ember sound: the Derby Lửa engine (crowd bed, chips, ticks, roar, fanfare) plus the wheel's pointer clicking
+ * Crazy Ember sound: the Derby Lửa engine (chips, ticks, fanfare), a game-show ding when betting closes and a brass stab at the result, plus the wheel's pointer clicking
  * past each segment, the multiplier slot's reels, and the four bonus games' own sounds. Synthesised, no files.
  */
 export class CrazyAudio extends DerbyAudio {
   private lastClick = 0;
 
   constructor() { super('lw.crazy.muted'); }
+
+  /** Betting closes: the game-show ding-ding. */
+  override lock(): void {
+    const context = this.ready();
+    if (!context) return;
+    const now = context.currentTime;
+    this.tone(1_319, now, 0.35, { type: 'triangle', gain: 0.1 });
+    this.tone(1_047, now + 0.18, 0.5, { type: 'triangle', gain: 0.1 });
+  }
+
+  /** The result: a brass stab; a bonus game's result gets a second, higher one and a cymbal. */
+  override reveal(bonus: boolean): void {
+    const context = this.ready();
+    if (!context) return;
+    const now = context.currentTime;
+    for (const frequency of [523, 659, 784]) this.tone(frequency, now, 0.32, { type: 'sawtooth', gain: 0.035, slideTo: frequency * 0.985 });
+    if (!bonus) return;
+    for (const frequency of [698, 880, 1_047]) this.tone(frequency, now + 0.2, 0.6, { type: 'sawtooth', gain: 0.04 });
+    this.noise(now + 0.2, 0.9, { frequency: 6_000, q: 0.5, gain: 0.07, attack: 0.005, type: 'highpass' });
+  }
 
   /** The pointer passing a peg; rate-limited so a fast wheel sounds like a rattle, not a buzz. */
   click(): void {

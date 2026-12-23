@@ -186,14 +186,14 @@ export function CrazyPage() {
     if (cue.roundId !== roundId) Object.assign(cue, { roundId, stage: null, slot: slotState, tick: 0, toss: tossing, pick: pickOpen, result: resultShown });
     if (soundReady) {
       if (stage === 'betting' && tickSecond >= 1 && tickSecond <= 3 && cue.tick !== tickSecond) audio.tick(tickSecond === 1);
-      if (stage === 'locked' && cue.stage === 'betting') audio.whistle();
+      if (stage === 'locked' && cue.stage === 'betting') audio.lock();
       if (slotState === 'running' && cue.slot !== 'running') audio.reels();
       if (slotState === 'landed' && cue.slot === 'running') audio.slotLand(Boolean(top?.hit));
       if (stage === 'intro' && cue.stage !== 'intro') audio.bonusIntro();
       if (tossing && !cue.toss) audio.coinToss();
       if (!pickOpen && cue.pick === true && outcome === 'chests') audio.chestOpen();
       if (resultShown && !cue.result) {
-        audio.roar(isBonus(outcome ?? '1'));
+        audio.reveal(isBonus(outcome ?? '1'));
         if (myStake > 0) window.setTimeout(() => (myNet > 0 ? audio.win() : myNet < 0 ? audio.lose() : undefined), 350);
       }
     }
@@ -290,6 +290,8 @@ export function CrazyPage() {
   const layout = config.layout;
   const chip = config.chips.includes(chipChoice) ? chipChoice : config.chips[Math.min(1, config.chips.length - 1)] ?? config.minBet;
   const placed = placedStakes(data.bets);
+  // On the spots: a stack being moved shows on its new spot at once (betTable.tsx).
+  const shownPlaced = table.view(placed);
   const queued = pending && pending.roundId === round.id ? pending.stakes : ZERO;
   const mine = addStakes(placed, queued);
   const betting = frame.stage === 'betting' && frame.msToLock > LAST_CALL_MS;
@@ -400,7 +402,7 @@ export function CrazyPage() {
           <div className="cz-spots">
             {[...NUMBER_SPOTS, ...BONUS_SPOTS].map(spot => {
               const block = canAdd(one(spot));
-              return <SpotButton key={spot} spot={spot} placed={placed[spot]} pending={queued[spot]} chip={chip} disabled={Boolean(block)}
+              return <SpotButton key={spot} spot={spot} placed={shownPlaced[spot]} pending={queued[spot]} chip={chip} disabled={Boolean(block)}
                 note={frame.stage === 'betting' ? block : null} boost={boostFor(spot)} outcome={stopped && outcome ? (spot === outcome ? 'win' : 'lose') : null} onBet={() => { if (table.clickAllowed(spot)) stake(one(spot)); }}
                 dropOver={table.drag?.over === spot} onStackDown={betting && placed[spot] ? table.beginStack(spot, placed[spot]) : undefined} />;
             })}

@@ -108,8 +108,10 @@ export function dealerFaceUp(round: BlackjackRound, frame: TableFrame): number[]
 
 export const potTotal = (pot: StakeSet | undefined) => (pot ? pot.main + pot.pairs + pot.plus3 : 0);
 /** Ember in a small space (a box, a chip): 950, 1,5K, 25K, 1,2M. */
+const ONE_DECIMAL = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
+const NO_DECIMAL = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
 export function shortEmber(value: number): string {
-  const short = (n: number, unit: string) => `${n.toLocaleString('vi-VN', { maximumFractionDigits: n < 10 ? 1 : 0 })}${unit}`;
+  const short = (n: number, unit: string) => `${(n < 10 ? ONE_DECIMAL : NO_DECIMAL).format(n)}${unit}`;
   if (value < 1_000) return String(value);
   if (value < 1_000_000) return short(value / 1_000, 'K');
   return short(value / 1_000_000, 'M');

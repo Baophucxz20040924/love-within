@@ -1,11 +1,36 @@
 import { DerbyAudio } from './derbyAudio';
 
 /**
- * Sicbo Ember sound: the Derby Lửa engine (crowd bed, chips, ticks, roar, fanfare) plus thunder for each lightning
- * strike, the bowl coming down on the plate, the dice rattling under it, and the bowl sliding off. Synthesised, no files.
+ * Sicbo Ember sound: the Derby Lửa engine (chips, ticks, fanfare) plus the dealer's hand bell when betting closes,
+ * thunder for each lightning strike, the bowl coming down on the plate, the dice rattling under it, the bowl sliding
+ * off, and a bright chime when the dice show (a gong for a triple). Synthesised, no files.
  */
 export class SicboAudio extends DerbyAudio {
   constructor() { super('lw.sicbo.muted'); }
+
+  /** No more bets: the dealer rings a small hand bell over a wooden tap on the table. */
+  override lock(): void {
+    const context = this.ready();
+    if (!context) return;
+    const now = context.currentTime;
+    this.noise(now, 0.05, { frequency: 900, q: 2.5, gain: 0.16, attack: 0.002 });
+    this.tone(1_760, now + 0.04, 0.5, { type: 'sine', gain: 0.08 });
+    this.tone(2_637, now + 0.04, 0.3, { type: 'sine', gain: 0.03 });
+    this.tone(1_760, now + 0.24, 0.6, { type: 'sine', gain: 0.07 });
+  }
+
+  /** The dice show: a bright chime; a triple strikes a gong under it. */
+  override reveal(triple: boolean): void {
+    const context = this.ready();
+    if (!context) return;
+    const now = context.currentTime;
+    [784, 1_175, 1_568].forEach((frequency, index) => this.tone(frequency, now + index * 0.07, 0.45, { type: 'sine', gain: 0.08 }));
+    if (!triple) return;
+    this.tone(98, now, 2.4, { type: 'sine', gain: 0.22 });
+    this.tone(147, now, 2.0, { type: 'sine', gain: 0.1 });
+    this.tone(233, now, 1.4, { type: 'triangle', gain: 0.05 });
+    this.noise(now, 0.4, { frequency: 600, q: 0.8, gain: 0.12, attack: 0.01 });
+  }
 
   /** One lightning strike: a sharp crack, then a low rumble. */
   thunder(): void {

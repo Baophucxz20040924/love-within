@@ -194,7 +194,7 @@ export function StockPage() {
     if (cue.roundId !== roundId) Object.assign(cue, { roundId, stage: null, tick: 0, news: Boolean(newsShown), result: resultShown });
     if (soundReady) {
       if ((stage === 'betting' || stage === 'trading') && tickSecond >= 1 && tickSecond <= 3 && cue.tick !== tickSecond) audio.tick(tickSecond === 1);
-      if (stage === 'bell' && cue.stage === 'betting') audio.whistle();
+      if (stage === 'bell' && cue.stage === 'betting') audio.lock();
       if (stage === 'trading' && cue.stage === 'bell') audio.bell();
       if (newsShown && !cue.news) audio.news(newsShown.pct > 0);
       if (resultShown && !cue.result) {
@@ -283,6 +283,8 @@ export function StockPage() {
   const config = data.config;
   const chip = config.chips.includes(chipChoice) ? chipChoice : config.chips[Math.min(1, config.chips.length - 1)] ?? config.minBet;
   const placed = placedNow;
+  // On the spots: a stack being moved shows on its new spot at once (betTable.tsx).
+  const shownPlaced = table.view(placed);
   const queued = pending && pending.roundId === round.id ? pending.stakes : {};
   const mine = addStakes(placed, queued);
   const betting = frame.stage === 'betting' && frame.msToLock > LAST_CALL_MS;
@@ -390,7 +392,7 @@ export function StockPage() {
 
         <section className="dby-table sk-table" aria-label="Đặt lệnh">
           <div className="sk-spots">
-            {SIDES.map(side => <SideSpot key={side} side={side} placed={placed[side] ?? 0} pending={queued[side] ?? 0} chip={chip} disabled={Boolean(chipBlock)}
+            {SIDES.map(side => <SideSpot key={side} side={side} placed={shownPlaced[side] ?? 0} pending={queued[side] ?? 0} chip={chip} disabled={Boolean(chipBlock)}
               note={frame.stage === 'betting' ? chipBlock : null} value={valueOf(side)} outcome={outcomeOf(side)}
               onBet={() => { if (table.clickAllowed(side)) stake({ [side]: chip }); }}
               dropOver={table.drag?.over === side} onStackDown={betting && placed[side] ? table.beginStack(side, placed[side]!) : undefined} />)}

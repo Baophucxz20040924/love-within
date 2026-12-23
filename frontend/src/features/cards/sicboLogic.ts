@@ -138,7 +138,8 @@ export function placedStakes(bets: readonly SicboBet[]): SicboStakes {
 /** Only the spots with a stake (what the server takes). */
 export const compact = (stakes: SicboStakes): SicboStakes => Object.fromEntries(SPOTS.filter(spot => (stakes[spot] ?? 0) > 0).map(spot => [spot, stakes[spot]!]));
 
-export const formatEmber = (value: number) => value.toLocaleString('vi-VN');
+const EMBER_FORMAT = new Intl.NumberFormat('vi-VN');
+export const formatEmber = (value: number) => EMBER_FORMAT.format(value);
 export const signedEmber = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatEmber(Math.abs(value))}`;
 /** Tài / Xỉu / Bão (a triple) for a result. */
 export const verdict = (dice: Dice) => (isTriple(dice) ? 'Bão' : diceTotal(dice) >= 11 ? 'Tài' : 'Xỉu');

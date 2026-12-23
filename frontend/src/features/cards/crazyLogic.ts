@@ -80,10 +80,11 @@ export function placedStakes(bets: readonly CrazyBet[]): CrazyStakes {
   return bets.filter(bet => bet.status !== 'cancelled').reduce((sum, bet) => addStakes(sum, bet.stakes), ZERO);
 }
 
-export const formatEmber = (value: number) => value.toLocaleString('vi-VN');
+const EMBER_FORMAT = new Intl.NumberFormat('vi-VN');
+export const formatEmber = (value: number) => EMBER_FORMAT.format(value);
 export const chipLabel = (value: number) => (value >= 1000 && value % 1000 === 0 ? `${value / 1000}K` : String(value));
 export const signedEmber = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatEmber(Math.abs(value))}`;
-export const times = (value: number) => `×${value.toLocaleString('vi-VN')}`;
+export const times = (value: number) => `×${EMBER_FORMAT.format(value)}`;
 
 /** A snapshot that knows less about the same round (a poll sent before a mark) must not hide what is already shown. */
 export function revealLevel(round: CrazyRound): number {

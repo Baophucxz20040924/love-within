@@ -192,13 +192,13 @@ export function SicboPage() {
     if (cue.roundId !== roundId) Object.assign(cue, { roundId, stage: null, tick: 0, bolts: strikesShown, result: resultShown });
     if (soundReady) {
       if (stage === 'betting' && tickSecond >= 1 && tickSecond <= 3 && cue.tick !== tickSecond) audio.tick(tickSecond === 1);
-      if (stage === 'locked' && cue.stage === 'betting') audio.whistle();
+      if (stage === 'locked' && cue.stage === 'betting') audio.lock();
       if (strikesShown > Number(cue.bolts ?? 0)) audio.thunder();
       if (stage === 'rolling' && cue.stage === 'lightning' && timing) { audio.lid(); window.setTimeout(() => audio.rattle((timing.shake - 500) / 1000), 300); }
       if (stage === 'covered' && cue.stage === 'rolling') audio.lid();
       if (resultShown && !cue.result) {
         audio.lift();
-        audio.roar(Boolean(round?.dice && round.dice[0] === round.dice[1] && round.dice[1] === round.dice[2]));
+        audio.reveal(Boolean(round?.dice && round.dice[0] === round.dice[1] && round.dice[1] === round.dice[2]));
         if (myStake > 0) window.setTimeout(() => (myNet > 0 ? audio.win() : myNet < 0 ? audio.lose() : undefined), 350);
       }
     }
@@ -283,6 +283,8 @@ export function SicboPage() {
   const config = data.config;
   const chip = config.chips.includes(chipChoice) ? chipChoice : config.chips[Math.min(1, config.chips.length - 1)] ?? config.minBet;
   const placed = placedStakes(data.bets);
+  // On the spots: a stack being moved shows on its new spot at once (betTable.tsx).
+  const shownPlaced = table.view(placed);
   const queued = pending && pending.roundId === round.id ? pending.stakes : {};
   const mine = addStakes(placed, queued);
   const betting = frame.stage === 'betting' && frame.msToLock > LAST_CALL_MS;
@@ -374,7 +376,7 @@ export function SicboPage() {
         </section>
 
         <section className="dby-table sb-table" aria-label="Bàn cược">
-          <BetBoard cell={spot => <SpotCell key={spot} spot={spot} placed={placed[spot] ?? 0} pending={queued[spot] ?? 0} chip={chip} disabled={Boolean(chipBlock)}
+          <BetBoard cell={spot => <SpotCell key={spot} spot={spot} placed={shownPlaced[spot] ?? 0} pending={queued[spot] ?? 0} chip={chip} disabled={Boolean(chipBlock)}
             note={frame.stage === 'betting' ? chipBlock : null} strike={strikeOf(spot)} strikeOrder={strikes?.findIndex(item => item.spot === spot) ?? -1}
             outcome={resultShown && dice ? (winOdds(spot, dice, strikes ?? []) > 0 ? 'win' : 'lose') : null} onBet={() => { if (table.clickAllowed(spot)) stake(one(spot)); }}
             dropOver={table.drag?.over === spot} onStackDown={betting && placed[spot] ? table.beginStack(spot, placed[spot]!) : undefined} />} />

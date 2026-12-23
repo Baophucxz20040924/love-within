@@ -71,7 +71,9 @@ export function payoutFor(stakes: DerbyStakes, winner: DerbySide, returns = { si
   return stakes[winner] * returns.side;
 }
 
-export const formatEmber = (value: number) => value.toLocaleString('vi-VN');
+/** Built once: `toLocaleString` builds a new formatter on every call, which shows up when a table re-renders often. */
+const EMBER_FORMAT = new Intl.NumberFormat('vi-VN');
+export const formatEmber = (value: number) => EMBER_FORMAT.format(value);
 export const chipLabel = (value: number) => (value >= 1000 && value % 1000 === 0 ? `${value / 1000}K` : String(value));
 export const signedEmber = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatEmber(Math.abs(value))}`;
 

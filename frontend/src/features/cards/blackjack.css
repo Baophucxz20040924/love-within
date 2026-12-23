@@ -141,11 +141,9 @@
 .bj-card__corner--end { top: auto; right: 3px; bottom: 3px; left: auto; transform: rotate(180deg); }
 .bj-card__pip { margin-top: 18%; font-size: calc(var(--bj-card-w) * .46); line-height: 1; }
 /* From the shoe to the box (each box holds how far the shoe is: --bj-fly-x, --bj-fly-y), turning as it lands. */
-.bj-card--fly { animation: bj-fly .5s var(--dby-ease) both; }
-@keyframes bj-fly {
-  from { transform: translate(var(--bj-fly-x, 140px), var(--bj-fly-y, -200px)) rotate(-24deg) scale(.6); opacity: .2; }
-  35% { opacity: 1; }
-}
+/* A card that flies in from the shoe: BjCard runs the flight with the Web Animations API, from the shoe's offset each
+ * box holds (--bj-fly-x, --bj-fly-y), turning as it lands. Not CSS keyframes: with var() in them the six-box deal ran on
+ * the main thread and stuttered. */
 
 /* ---- hands ---------------------------------------------------------------------------------------------------- */
 .bj-hand { position: relative; display: grid; justify-items: center; gap: 3px; padding: 4px 3px 2px; border-radius: 12px; transition: box-shadow .2s ease, background .2s ease; }
@@ -393,5 +391,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .bj-card__inner, .bj-seat, .bj-spot, .bj-act, .bj-ring__bar { transition: none; }
-  .bj-card--fly, .bj-badge, .bj-result, .bj-spot__chip, .bj-seat.is-turn { animation: none; }
+  .bj-badge, .bj-result, .bj-spot__chip, .bj-seat.is-turn { animation: none; }
 }

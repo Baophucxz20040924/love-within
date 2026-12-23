@@ -201,7 +201,7 @@ export function FunkyPage() {
     if (cue.roundId !== roundId) Object.assign(cue, { roundId, stage: null, tick: 0, lights: lightsShown, pour: pouring, glasses: glassesShown, balls: ballsOut, steps: stepsDone, result: resultShown });
     if (soundReady) {
       if (stage === 'betting' && tickSecond >= 1 && tickSecond <= 3 && cue.tick !== tickSecond) audio.tick(tickSecond === 1);
-      if (stage === 'locked' && cue.stage === 'betting') audio.whistle();
+      if (stage === 'locked' && cue.stage === 'betting') audio.lock();
       if (lightsShown > Number(cue.lights ?? 0)) audio.light((lights?.[lightsShown - 1]?.multiplier ?? 0) >= 10);
       if (stage === 'intro' && cue.stage !== 'intro') audio.bonusIntro();
       if (pouring && !cue.pour) audio.pour();
@@ -209,7 +209,7 @@ export function FunkyPage() {
       if (ballsOut > Number(cue.balls ?? 0)) audio.ball(lastBall === 'black');
       if (stepsDone > Number(cue.steps ?? 0) && lastSquare !== null && round?.bonus?.disco) audio.step(round.bonus.disco.squares[lastSquare] === 'double');
       if (resultShown && !cue.result) {
-        audio.roar(Boolean(outcome && isBonus(outcome)));
+        audio.reveal(Boolean(outcome && isBonus(outcome)));
         if (myStake > 0) window.setTimeout(() => (myNet > 0 ? audio.win() : myNet < 0 ? audio.lose() : undefined), 350);
       }
     }
@@ -308,6 +308,8 @@ export function FunkyPage() {
   const layout = config.layout;
   const chip = config.chips.includes(chipChoice) ? chipChoice : config.chips[Math.min(1, config.chips.length - 1)] ?? config.minBet;
   const placed = placedStakes(data.bets);
+  // On the spots: a stack being moved shows on its new spot at once (betTable.tsx).
+  const shownPlaced = table.view(placed);
   const queued = pending && pending.roundId === round.id ? pending.stakes : {};
   const mine = addStakes(placed, queued);
   const betting = frame.stage === 'betting' && frame.msToLock > LAST_CALL_MS;
@@ -420,7 +422,7 @@ export function FunkyPage() {
         </section>
 
         <section className="dby-table fk-table" aria-label="Bàn cược">
-          <FunkyBoard cell={spot => <FunkySpotCell key={spot} spot={spot} placed={placed[spot] ?? 0} pending={queued[spot] ?? 0} chip={chip} disabled={Boolean(chipBlock)}
+          <FunkyBoard cell={spot => <FunkySpotCell key={spot} spot={spot} placed={shownPlaced[spot] ?? 0} pending={queued[spot] ?? 0} chip={chip} disabled={Boolean(chipBlock)}
             note={frame.stage === 'betting' ? chipBlock : null} light={lightFor(spot)} outcome={stopped && outcome ? (spot === outcome ? 'win' : 'lose') : null}
             onBet={() => { if (table.clickAllowed(spot)) stake(one(spot)); }}
             dropOver={table.drag?.over === spot} onStackDown={betting && placed[spot] ? table.beginStack(spot, placed[spot]!) : undefined} />} />

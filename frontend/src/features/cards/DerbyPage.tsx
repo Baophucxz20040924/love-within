@@ -286,6 +286,8 @@ export function DerbyPage() {
   const config = data.config;
   const chip = config.chips.includes(chipChoice) ? chipChoice : config.chips[Math.min(1, config.chips.length - 1)] ?? config.minBet;
   const placed = placedStakes(data.bets);
+  // On the spots: a stack being moved shows on its new spot at once (betTable.tsx).
+  const shownPlaced = table.view(placed);
   const queued = pending && pending.roundId === round.id ? pending.stakes : ZERO_STAKES;
   const mine = addStakes(placed, queued);
   const betting = frame.stage === 'betting' && frame.msToLock > LAST_CALL_MS;
@@ -380,7 +382,7 @@ export function DerbyPage() {
             {SIDES.map(side => {
               const block = canAdd(one(side));
               return <BetSpot key={side} side={side} ratio={side === 'draw' ? `1 ăn ${config.returns.draw - 1}` : `1 ăn ${config.returns.side - 1}`}
-                placed={placed[side]} pending={queued[side]} chip={chip} disabled={Boolean(block)} note={frame.stage === 'betting' ? block : null}
+                placed={shownPlaced[side]} pending={queued[side]} chip={chip} disabled={Boolean(block)} note={frame.stage === 'betting' ? block : null}
                 outcome={spotOutcome(side)} onBet={() => { if (table.clickAllowed(side)) stake(one(side)); }}
                 dropOver={table.drag?.over === side} onStackDown={betting && placed[side] ? table.beginStack(side, placed[side]) : undefined} />;
             })}

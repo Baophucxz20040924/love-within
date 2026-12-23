@@ -87,9 +87,10 @@ export function placedStakes(bets: readonly FunkyBet[]): FunkyStakes {
 /** Only the spots with a stake (what the server takes). */
 export const compact = (stakes: FunkyStakes): FunkyStakes => Object.fromEntries(SPOTS.filter(spot => (stakes[spot] ?? 0) > 0).map(spot => [spot, stakes[spot]!]));
 
-export const formatEmber = (value: number) => value.toLocaleString('vi-VN');
+const EMBER_FORMAT = new Intl.NumberFormat('vi-VN');
+export const formatEmber = (value: number) => EMBER_FORMAT.format(value);
 export const signedEmber = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatEmber(Math.abs(value))}`;
-export const times = (value: number) => `×${value.toLocaleString('vi-VN')}`;
+export const times = (value: number) => `×${EMBER_FORMAT.format(value)}`;
 
 /** How long the ladder game has run and which balls are out, from the end of the picks. */
 export function ladderProgress(t: number, timing: FunkyTiming, balls: number): number {

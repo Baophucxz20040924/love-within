@@ -2,25 +2,26 @@
  * Derby Lửa sound, synthesised with Web Audio (no files, nothing to attribute), in the AviatorAudio pattern: one
  * gesture-unlocked context, a mute flag remembered in localStorage, suspended while the tab is hidden.
  *
- * Layers: a soft stadium crowd bed, chip clicks, a tick for each of the last three seconds of betting, the referee's
- * whistle when betting closes, a card flick for each card turned, the crowd's roar at the result, and a short
- * fanfare when the player comes out ahead.
+ * Layers: chip clicks, a tick for each of the last three seconds of betting, the referee's whistle when betting
+ * closes, a card flick for each card turned, the crowd's roar at the result, and a short fanfare when the player comes
+ * out ahead. No background bed: the stadium murmur that once ran under every Casino game is gone.
+ *
+ * The whistle and the roar are Derby Lửa's own (a football table). The other Casino games call `lock()` and `reveal()`
+ * and give them their own sound: a dealer's bell, a game-show ding, a stamp, a record scratch.
  */
 const MUTE_KEY = 'lw.derby.muted';
 const MASTER_GAIN = 0.7;
-const CROWD_LEVEL = 0.05;
 
 export class DerbyAudio {
   private context?: AudioContext;
   private master?: GainNode;
   private noiseBuffer?: AudioBuffer;
-  private crowd?: { source: AudioBufferSourceNode; gain: GainNode; nodes: AudioNode[] };
   private activated = false;
   private disposed = false;
   private mutedFlag: boolean;
 
-  /** Crazy Ember (CrazyAudio) and Ember Blackjack (BlackjackAudio, no crowd) share this engine with their own mute flag. */
-  constructor(private readonly muteKey = MUTE_KEY, private readonly crowdBed = true) {
+  /** The other Casino games (Crazy, Blackjack, Sicbo, Sàn Ember, Funky) share this engine with their own mute flag. */
+  constructor(private readonly muteKey = MUTE_KEY) {
     let stored = false;
     try { stored = localStorage.getItem(this.muteKey) === '1'; } catch { /* storage may be unavailable */ }
     this.mutedFlag = stored;
@@ -47,7 +48,6 @@ export class DerbyAudio {
         for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
       }
       if (this.context.state !== 'running') void this.context.resume().catch(() => {});
-      if (this.crowdBed) this.startCrowd();
     } catch { /* sound never blocks play */ }
   }
 
@@ -62,7 +62,6 @@ export class DerbyAudio {
 
   dispose(): void {
     this.disposed = true;
-    this.stopCrowd();
     void this.context?.close().catch(() => {});
   }
 
@@ -118,39 +117,6 @@ export class DerbyAudio {
     source.stop(at + duration + 0.05);
   }
 
-  /** A low murmur of a crowd under everything, started by the first gesture. */
-  private startCrowd(): void {
-    if (this.crowd || !this.context || !this.master || !this.noiseBuffer) return;
-    const context = this.context;
-    const source = context.createBufferSource();
-    source.buffer = this.noiseBuffer;
-    source.loop = true;
-    const low = context.createBiquadFilter();
-    low.type = 'bandpass';
-    low.frequency.value = 520;
-    low.Q.value = 0.7;
-    const gain = context.createGain();
-    gain.gain.value = CROWD_LEVEL;
-    // A slow swell, so the murmur breathes instead of hissing.
-    const lfo = context.createOscillator();
-    const depth = context.createGain();
-    lfo.frequency.value = 0.13;
-    depth.gain.value = CROWD_LEVEL * 0.35;
-    lfo.connect(depth).connect(gain.gain);
-    source.connect(low).connect(gain).connect(this.master);
-    source.start();
-    lfo.start();
-    this.crowd = { source, gain, nodes: [low, lfo, depth] };
-  }
-
-  private stopCrowd(): void {
-    if (!this.crowd) return;
-    try { this.crowd.source.stop(); } catch { /* already stopped */ }
-    for (const node of this.crowd.nodes) { try { (node as OscillatorNode).stop?.(); } catch { /* not a source */ } node.disconnect(); }
-    this.crowd.gain.disconnect();
-    this.crowd = undefined;
-  }
-
   chip(): void {
     const context = this.ready();
     if (!context) return;
@@ -189,6 +155,12 @@ export class DerbyAudio {
     this.noise(now, 0.09, { frequency: 2_600, q: 0.8, gain: 0.22, attack: 0.004, type: 'highpass' });
     this.tone(420, now, 0.08, { type: 'sine', gain: 0.06, slideTo: 260 });
   }
+
+  /** Betting closes. Derby Lửa: the referee's whistle; each other game has its own. */
+  lock(): void { this.whistle(); }
+
+  /** The result is out (`big`: a special one). Derby Lửa: the crowd; each other game has its own. */
+  reveal(big: boolean): void { this.roar(big); }
 
   /** The crowd roars for the result; louder when it is a Hòa. */
   roar(big: boolean): void {

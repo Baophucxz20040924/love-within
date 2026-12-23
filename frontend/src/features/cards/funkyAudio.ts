@@ -1,13 +1,38 @@
 import { DerbyAudio } from './derbyAudio';
 
 /**
- * Funky Ember sound: the Derby Lửa engine (a crowd bed, chips, ticks, the roar, fanfare) plus the wheel's pegs, stage
+ * Funky Ember sound: the Derby Lửa engine (chips, ticks, fanfare), a record scratch when betting closes, a horn hit at the result, plus the wheel's pegs, stage
  * lights dropping, a bonus sting, a glass being poured, ladder balls popping out, and the dancer's steps.
  * Synthesised, no files.
  */
 export class FunkyAudio extends DerbyAudio {
   private lastClick = 0;
   constructor() { super('lw.funky.muted'); }
+
+  /** Betting closes: the DJ scratches the record back and forth. */
+  override lock(): void {
+    const context = this.ready();
+    if (!context) return;
+    const now = context.currentTime;
+    this.tone(260, now, 0.12, { type: 'sawtooth', gain: 0.05, slideTo: 1_100 });
+    this.tone(1_100, now + 0.12, 0.16, { type: 'sawtooth', gain: 0.05, slideTo: 200 });
+    this.noise(now, 0.28, { frequency: 1_400, q: 1.4, gain: 0.08, attack: 0.02 });
+  }
+
+  /** The result: a funky horn hit over a hi-hat; a bonus game's result gets a longer riff. */
+  override reveal(bonus: boolean): void {
+    const context = this.ready();
+    if (!context) return;
+    const now = context.currentTime;
+    const hit = (at: number, root: number, length: number) => {
+      for (const ratio of [1, 1.26, 1.5]) this.tone(root * ratio, at, length, { type: 'square', gain: 0.03, slideTo: root * ratio * 0.97 });
+      this.noise(at, 0.05, { frequency: 8_000, q: 0.7, gain: 0.06, attack: 0.002, type: 'highpass' });
+    };
+    hit(now, 392, 0.22);
+    if (!bonus) return;
+    hit(now + 0.18, 440, 0.18);
+    hit(now + 0.36, 523, 0.5);
+  }
 
   /** The pointer passing a peg; rate-limited so a fast wheel sounds like a rattle, not a buzz. */
   click(): void {

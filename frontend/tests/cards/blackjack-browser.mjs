@@ -48,7 +48,7 @@ const SHOE = [
 const TURN_MS = 6000;
 const children = [];
 const runtime = {
-  PORT: API_PORT, LW_TEST_API_ORIGIN: `http://127.0.0.1:${API_PORT}`, MONGODB_URI: `mongodb://127.0.0.1:27017/lw_blackjack_browser_${Date.now()}`, NODE_ENV: 'test',
+  PORT: API_PORT, LW_TEST_API_ORIGIN: `http://127.0.0.1:${API_PORT}`, MONGODB_URI: process.env.LW_TEST_MONGO || `mongodb://127.0.0.1:27555/lw_blackjack_browser_${Date.now()}`, NODE_ENV: 'test',
   AI_PROVIDER: 'mock', AI_CHAT_PROVIDER: 'mock', STORAGE_PROVIDER: 'memory', PUSH_PROVIDER: 'mock', BANK_PROVIDER: 'mock',
   SCHEDULER_ENABLED: 'true', CORS_ORIGIN: UI, CARD_GAME_BROWSER_TEST_STARTER_EMBER: '5000',
   BLACKJACK_BETTING_MS: '20000', BLACKJACK_TURN_MS: String(TURN_MS), BLACKJACK_INSURANCE_MS: '5000', BLACKJACK_SHOW_MS: '3000', BLACKJACK_TEST_SHOE: SHOE,

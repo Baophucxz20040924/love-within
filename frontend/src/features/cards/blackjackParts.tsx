@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../../components/Icon';
 import { cardsApi } from './api';
 import {
@@ -15,13 +15,31 @@ const timeLabel = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeStrin
  * A playing card: face down with the Ember seal, turned over in 3D to its rank and suit. `fly` plays it in from the
  * shoe (top right of the felt) when it first appears.
  */
-export function BjCard({ card, up, fly = false, small = false }: { card: number | null; up: boolean; fly?: boolean; small?: boolean }) {
+export const BjCard = memo(function BjCard({ card, up, fly = false, small = false }: { card: number | null; up: boolean; fly?: boolean; small?: boolean }) {
   // Decided once, when the card first appears: a card already on the table at page load does not fly.
   const [flying] = useState(fly);
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!flying || !element || typeof element.animate !== 'function') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    // How far the shoe is from this box (set inline on the box by the table). Concrete numbers, not var() in
+    // keyframes, so the browser can run the flight on the compositor: with six boxes dealt at once, the CSS
+    // version stalled the main thread.
+    const box = element.closest<HTMLElement>('.bj-seat__hands, .bj-felt__dealer');
+    const x = Number.parseFloat(box?.style.getPropertyValue('--bj-fly-x') ?? '') || 140;
+    const y = Number.parseFloat(box?.style.getPropertyValue('--bj-fly-y') ?? '') || -200;
+    const flight = element.animate([
+      { transform: `translate(${x}px, ${y}px) rotate(-24deg) scale(.6)`, opacity: 0.2 },
+      { opacity: 1, offset: 0.35 },
+      { transform: 'translate(0, 0) rotate(0deg) scale(1)', opacity: 1 },
+    ], { duration: 500, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: 'backwards' });
+    return () => flight.cancel();
+  }, [flying]);
   const face = card !== null;
   const rank = face ? RANKS[rankOf(card)] : '';
   const suit = face ? SUITS[suitOf(card)] : '';
-  return <div className={`bj-card${up && face ? ' is-up' : ''}${face && isRed(card) ? ' is-red' : ''}${flying ? ' bj-card--fly' : ''}${small ? ' bj-card--small' : ''}`}
+  return <div ref={ref} className={`bj-card${up && face ? ' is-up' : ''}${face && isRed(card) ? ' is-red' : ''}${flying ? ' bj-card--fly' : ''}${small ? ' bj-card--small' : ''}`}
     role="img" aria-label={up && face ? cardName(card) : 'Lá úp'}>
     <div className="bj-card__inner">
       <div className="bj-card__back" aria-hidden="true"><span className="bj-card__seal" /></div>
@@ -32,7 +50,7 @@ export function BjCard({ card, up, fly = false, small = false }: { card: number 
       </div>
     </div>
   </div>;
-}
+});
 
 /** The label a hand wears: BLACKJACK and QUÁ as soon as they happen, the rest with the result. */
 export function handBadge(hand: BlackjackHand, shown: number, resultShown: boolean): { text: string; tone: HandResult } | null {
@@ -53,7 +71,8 @@ interface HandViewProps {
 }
 
 /** One hand: its cards fanned, the total of what is on the table, the stake, and its label. */
-export function HandView({ hand, shown, resultShown, active, fly }: HandViewProps) {
+/** Memoised: the table re-renders ten times a second for its clocks, a hand only when what it shows changes. */
+export const HandView = memo(function HandView({ hand, shown, resultShown, active, fly }: HandViewProps) {
   const cards = hand.cards.slice(0, shown);
   const badge = handBadge(hand, shown, resultShown);
   const final = hand.done && shown === hand.cards.length;
@@ -69,10 +88,10 @@ export function HandView({ hand, shown, resultShown, active, fly }: HandViewProp
     </div>
     {badge && <span className="bj-badge" data-tone={badge.tone}>{badge.text}</span>}
   </div>;
-}
+});
 
 /** The dealer's cards: the hole card face down until the dealer plays, then each draw in turn. */
-export function DealerHand({ round, shown, holeUp, fly }: { round: BlackjackRound; shown: number; holeUp: boolean; fly: boolean }) {
+export const DealerHand = memo(function DealerHand({ round, shown, holeUp, fly }: { round: BlackjackRound; shown: number; holeUp: boolean; fly: boolean }) {
   const cards = round.dealer.cards.slice(0, shown);
   const up = cards.filter((card, index): card is number => card !== null && (index !== 1 || holeUp));
   const blackjack = holeUp && round.dealer.blackjack && shown >= 2;
@@ -88,7 +107,7 @@ export function DealerHand({ round, shown, holeUp, fly }: { round: BlackjackRoun
       {bust && <span className="bj-badge bj-badge--inline" data-tone="bust">QUÁ</span>}
     </div>
   </div>;
-}
+});
 
 /** A thin ring that empties as a decision's time runs out. */
 export function TimerRing({ left, hurry, children }: { left: number; hurry: boolean; children: ReactNode }) {
@@ -103,11 +122,11 @@ export function TimerRing({ left, hurry, children }: { left: number; hurry: bool
 }
 
 /** A player's photo or initial; someone who is not a friend shows as a plain mark. */
-export function Avatar({ player, me }: { player: BlackjackProfile | null; me?: boolean }) {
+export const Avatar = memo(function Avatar({ player, me }: { player: BlackjackProfile | null; me?: boolean }) {
   return <span className="bj-avatar" data-stranger={!player || undefined} aria-hidden="true">
     {player?.avatarUrl ? <img src={player.avatarUrl} alt="" /> : (me ? 'B' : player?.displayName.slice(0, 1).toUpperCase() ?? '•')}
   </span>;
-}
+});
 
 interface BetSpotsProps {
   seat: number;
@@ -168,7 +187,7 @@ export function SideResults({ hand, stakes }: { hand: BlackjackHand | undefined;
 }
 
 /** The player's last rounds at this table; each opens the fairness check. */
-export function HistoryList({ rows, loading, onPick }: { rows: readonly BlackjackHistoryRow[]; loading: boolean; onPick: (id: string) => void }) {
+export const HistoryList = memo(function HistoryList({ rows, loading, onPick }: { rows: readonly BlackjackHistoryRow[]; loading: boolean; onPick: (id: string) => void }) {
   if (loading) return <p className="dby-muted">Đang tải…</p>;
   if (!rows.length) return <p className="dby-muted">Bạn chưa chơi ván nào.</p>;
   return <ul className="dby-mine bj-history">
@@ -186,7 +205,7 @@ export function HistoryList({ rows, loading, onPick }: { rows: readonly Blackjac
       </li>;
     })}
   </ul>;
-}
+});
 
 /** A finished round's seed and shoe, rebuilt in the browser and compared with every card dealt. */
 export function BlackjackFairness({ roundId, onClose }: { roundId: string | null; onClose: () => void }) {

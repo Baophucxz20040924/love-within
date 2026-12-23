@@ -37,7 +37,8 @@ export function placedStakes(bets: readonly StockBet[]): StockStakes {
 }
 export const compact = (stakes: StockStakes): StockStakes => Object.fromEntries(SIDES.filter(side => (stakes[side] ?? 0) > 0).map(side => [side, stakes[side]!]));
 
-export const formatEmber = (value: number) => value.toLocaleString('vi-VN');
+const EMBER_FORMAT = new Intl.NumberFormat('vi-VN');
+export const formatEmber = (value: number) => EMBER_FORMAT.format(value);
 export const signedEmber = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatEmber(Math.abs(value))}`;
 /** A price in hundredths as points: 102345 → "1.023,45". */
 export const formatPrice = (value: number) => (value / 100).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

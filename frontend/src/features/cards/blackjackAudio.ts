@@ -8,7 +8,7 @@ import { DerbyAudio } from './derbyAudio';
 export class BlackjackAudio extends DerbyAudio {
   private lastDeal = 0;
 
-  constructor() { super('lw.blackjack.muted', false); }
+  constructor() { super('lw.blackjack.muted'); }
 
   /** A card slides from the shoe onto the felt. Rate-limited so a fast deal stays a patter. */
   deal(): void {
