@@ -5,7 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { requireFriendsMember } from '../middleware/friendsContext.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { validate } from '../middleware/validate.js';
-import { aviatorLandingLimiter, blackjackPlayLimiter, blackjackTableLimiter, blackjackWatchLimiter, cardActionLimiter, cardWriteLimiter, crazyBetLimiter, crazyWatchLimiter, derbyBetLimiter, derbyRevealLimiter, expensiveReadLimiter, sicboBetLimiter, sicboWatchLimiter, slotSpinLimiter } from '../middleware/rateLimit.js';
+import { aviatorLandingLimiter, blackjackPlayLimiter, blackjackTableLimiter, blackjackWatchLimiter, cardActionLimiter, cardWriteLimiter, crazyBetLimiter, crazyWatchLimiter, derbyBetLimiter, derbyRevealLimiter, expensiveReadLimiter, sicboBetLimiter, sicboWatchLimiter, slotSpinLimiter, stockBetLimiter, stockWatchLimiter, funkyBetLimiter, funkyWatchLimiter } from '../middleware/rateLimit.js';
 import { cardGameService } from '../services/cardGame.service.js';
 import { cardGamePvpService } from '../services/cardGamePvp.service.js';
 import { aviatorService } from '../services/aviator.service.js';
@@ -14,6 +14,9 @@ import { crazyService } from '../services/crazy.service.js';
 import { blackjackService } from '../services/blackjack.service.js';
 import { sicboService } from '../services/sicbo.service.js';
 import { SICBO_SPOTS } from '../services/sicbo/logic.js';
+import { stockService } from '../services/stock.service.js';
+import { funkyService } from '../services/funky.service.js';
+import { FUNKY_SPOTS } from '../services/funky/logic.js';
 import { ACTION_TYPES } from '../services/blackjack/logic.js';
 import { slotService } from '../services/slot.service.js';
 import { RULES } from '../config/cardGame/rules.js';
@@ -143,6 +146,48 @@ cardGameRouter.post('/sicbo/moves', sicboBetLimiter, validate({ body: moveBody(z
   asyncHandler(async (req, res) => ok(res, await sicboService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
 cardGameRouter.post('/sicbo/bets', sicboBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: sicboStakes }) }),
   asyncHandler(async (req, res) => ok(res, await sicboService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
+// Sàn Ember (plan/EMBER_STOCK.md): Lên or Xuống on a pretend stock. No bet maximum; the cap below only keeps sums safe.
+const stockStake = z.number().int().min(0).max(1_000_000_000_000);
+cardGameRouter.get('/stock/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await stockService.state(me(req)))));
+cardGameRouter.get('/stock/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await stockService.history(me(req)))));
+cardGameRouter.get('/stock/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => ok(res, await stockService.round(req.params.roundId as string))));
+// Held open until there is more of the session to show: its opening, then about twice a second the points so far.
+cardGameRouter.get('/stock/rounds/:roundId/watch', stockWatchLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await stockService.watch(me(req), req.params.roundId as string, abortOnClose(res));
+    if (!res.destroyed && !res.writableEnded) ok(res, result);
+  }));
+cardGameRouter.post('/stock/bets/:betId/withdraw', stockBetLimiter, validate(withdrawParams),
+  asyncHandler(async (req, res) => ok(res, await stockService.withdraw(me(req), req.params.betId as string))));
+cardGameRouter.post('/stock/moves', stockBetLimiter, validate({ body: moveBody(z.enum(['up', 'down'])) }),
+  asyncHandler(async (req, res) => ok(res, await stockService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
+cardGameRouter.post('/stock/bets', stockBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: z.object({ up: stockStake, down: stockStake }).partial().strict() }) }),
+  asyncHandler(async (req, res) => ok(res, await stockService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
+// Funky Ember (plan/EMBER_FUNKY.md): the disco wheel with letters, stage lights and four bonus games. No bet maximum;
+// the cap below only keeps payouts safe integers.
+const funkyStake = z.number().int().min(0).max(1_000_000_000);
+const funkyStakes = z.object(Object.fromEntries(FUNKY_SPOTS.map(spot => [spot, funkyStake]))).partial().strict();
+cardGameRouter.get('/funky/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await funkyService.state(me(req)))));
+cardGameRouter.get('/funky/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await funkyService.history(me(req)))));
+cardGameRouter.get('/funky/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => ok(res, await funkyService.round(req.params.roundId as string))));
+// Held open until the round's next mark (at most 25 s), so the lights, the spin, the dance and the result reach every screen on time.
+cardGameRouter.get('/funky/rounds/:roundId/watch', funkyWatchLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await funkyService.watch(me(req), req.params.roundId as string, abortOnClose(res));
+    if (!res.destroyed && !res.writableEnded) ok(res, result);
+  }));
+cardGameRouter.post('/funky/rounds/:roundId/pick', funkyBetLimiter, validate({ params: z.object({ roundId: aviatorRoundId }), body: z.object({ kind: z.enum(['glass', 'ladder']), value: z.number().int().min(0).max(2) }).strict() }),
+  asyncHandler(async (req, res) => ok(res, await funkyService.pick(me(req), req.params.roundId as string, req.body.kind, req.body.value))));
+cardGameRouter.post('/funky/bets/:betId/withdraw', funkyBetLimiter, validate(withdrawParams),
+  asyncHandler(async (req, res) => ok(res, await funkyService.withdraw(me(req), req.params.betId as string))));
+cardGameRouter.post('/funky/moves', funkyBetLimiter, validate({ body: moveBody(z.enum(FUNKY_SPOTS as [string, ...string[]])) }),
+  asyncHandler(async (req, res) => ok(res, await funkyService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
+cardGameRouter.post('/funky/bets', funkyBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: funkyStakes }) }),
+  asyncHandler(async (req, res) => ok(res, await funkyService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
 // Ember Blackjack (plan/EMBER_BLACKJACK.md): shared tables of 6 boxes; joining sits the player at the first table with room.
 const tableParams = z.object({ tableId: mongoId });
 const tableId = (req: Request) => req.params.tableId as string;

@@ -258,6 +258,41 @@ export const env = {
   },
 
   /**
+   * Sàn Ember (plan/EMBER_STOCK.md): Lên or Xuống on a pretend stock, shared rounds of betting, an opening bell, a
+   * trading session and the close. Bets from `minBet` up with no maximum (the balance is the only limit); each side
+   * pays between nothing and twice its stake. `force` (test runs only, ignored elsewhere): each "|"-separated item
+   * sets the close of one new round in turn, in percent from the open ("+25", "-100", "0"); "*" leaves it plain.
+   */
+  stock: {
+    enabled: asBool(optional('STOCK_ENABLED', 'true'), 'STOCK_ENABLED'),
+    bettingMs: asInt(optional('STOCK_BETTING_MS', '12000'), 'STOCK_BETTING_MS', 3000, 60000),
+    /** The trading session: its 200 price points are spread evenly over it. */
+    sessionMs: asInt(optional('STOCK_SESSION_MS', '20000'), 'STOCK_SESSION_MS', 2000, 120000),
+    minBet: asInt(optional('STOCK_MIN_BET', '10'), 'STOCK_MIN_BET', 1, 1_000_000),
+    chips: asIntList(optional('STOCK_CHIPS', '10,50,100,500,1000,5000,25000,100000'), 'STOCK_CHIPS', 1, 1_000_000_000),
+    force: (optional('NODE_ENV', 'development') === 'test' ? optional('STOCK_TEST_FORCE', '') : '')
+      .split('|').map(item => item.trim()).filter(Boolean),
+  },
+
+  /**
+   * Funky Ember (plan/EMBER_FUNKY.md): the 64-segment disco wheel with twelve letters, stage lights and four bonus
+   * games, shared rounds. Bets from `minBet` up with no maximum (the balance is the only limit), and no payout cap.
+   * `force` (test runs only, ignored elsewhere): each "|"-separated item steers one new round in turn: a spot ("1",
+   * "F", "bar", "disco", "ladder", "vip") or "letter", optionally with a stage light on the stop ("bar/x5"); "*"
+   * leaves that round plain.
+   */
+  funky: {
+    enabled: asBool(optional('FUNKY_ENABLED', 'true'), 'FUNKY_ENABLED'),
+    bettingMs: asInt(optional('FUNKY_BETTING_MS', '20000'), 'FUNKY_BETTING_MS', 3000, 60000),
+    /** Quầy Lửa and Leo Thang: how long players have to choose a glass or a ladder. */
+    pickMs: asInt(optional('FUNKY_PICK_MS', '10000'), 'FUNKY_PICK_MS', 3000, 30000),
+    minBet: asInt(optional('FUNKY_MIN_BET', '10'), 'FUNKY_MIN_BET', 1, 1_000_000),
+    chips: asIntList(optional('FUNKY_CHIPS', '10,50,100,500,1000,5000,25000,100000'), 'FUNKY_CHIPS', 1, 1_000_000_000),
+    force: (optional('NODE_ENV', 'development') === 'test' ? optional('FUNKY_TEST_FORCE', '') : '')
+      .split('|').map(item => item.trim()).filter(Boolean),
+  },
+
+  /**
    * Ember Slot (plan/EMBER_SLOT.md). Bet levels are multiples of 10 so every payout of the 0.1x paytable is an
    * integer. The current math tables have no win cap. `maxPayout` (Ember) and `maxWinMultiplier` (× bet) are
    * optional operator stops on one spin's credit; 0, the default, means off.

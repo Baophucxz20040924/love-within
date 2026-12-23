@@ -31,7 +31,7 @@ import {
   FriendProfilePage, FriendsBlockedPage, FriendsFeedPage, FriendsInvitesPage, FriendsLayout,
   FriendsMePage, FriendsNotificationSettingsPage, FriendsNotificationsPage, FriendsPeoplePage, InviteLandingPage, ScamGamePage,
   CardsHubPage, CardsInboxPage, CollectionPage, DecksPage, DeckBuilderPage, PacksPage, UpgradePage, BattlePage, PvpBattlePage,
-  SportsBettingPage, EsportLobbyPage, ValorantPage, AviatorPage, DerbyPage, CrazyPage, CasinoLobbyPage, BlackjackTablePage, SicboPage, SlotPage, SlotLobbyPage, MistPage,
+  SportsBettingPage, EsportLobbyPage, ValorantPage, AviatorPage, DerbyPage, CrazyPage, CasinoLobbyPage, BlackjackTablePage, SicboPage, StockPage, FunkyPage, SlotPage, SlotLobbyPage, MistPage,
 } from '../features/friends/lazyPages';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000, refetchOnWindowFocus: false } } });
@@ -142,6 +142,8 @@ function PersonalContent() {
         <Route path="cards/casino/crazy" element={<CrazyPage />} />
         <Route path="cards/casino/blackjack" element={<BlackjackTablePage />} />
         <Route path="cards/casino/sicbo" element={<SicboPage />} />
+        <Route path="cards/casino/stock" element={<StockPage />} />
+        <Route path="cards/casino/funky" element={<FunkyPage />} />
         <Route path="cards/derby" element={<Navigate to="/friends/cards/casino/derby" replace />} />
         <Route path="cards/slot" element={<SlotLobbyPage />} />
         <Route path="cards/slot/forge" element={<SlotPage />} />

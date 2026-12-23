@@ -4,6 +4,8 @@ import type { AviatorState, AviatorBet, AviatorRound } from './aviatorTypes';
 import type { DerbyBet, DerbyHistory, DerbyRound, DerbyStakes, DerbyState } from './derbyTypes';
 import type { CrazyBet, CrazyHistory, CrazyRound, CrazyStakes, CrazyState, Flapper } from './crazyTypes';
 import type { SicboBet, SicboHistory, SicboRound, SicboStakes, SicboState } from './sicboTypes';
+import type { StockBet, StockHistory, StockRound, StockStakes, StockState } from './stockTypes';
+import type { FunkyBet, FunkyHistory, FunkyRound, FunkyStakes, FunkyState } from './funkyTypes';
 import type { MoveChange } from './betTable';
 import type { BlackjackAction, BlackjackBet, BlackjackHistoryRow, BlackjackRound, BlackjackState, SideKind } from './blackjackTypes';
 import type { SlotHistoryResponse, SlotMath, SlotRotateResponse, SlotSpinResponse, SlotSpinView, SlotState } from './slotTypes';
@@ -65,6 +67,25 @@ export const cardsApi = {
   /** Held open by the server until the round's next mark (at most 25 s), then the round as it stands. */
   sicboWatch: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: SicboRound }>(`${base}/sicbo/rounds/${encodeURIComponent(roundId)}/watch`, { signal, timeoutMs: 40_000 }),
   sicboBet: (op: Operation, roundId: string, stakes: SicboStakes) => apiRequest<SicboState & { bet: SicboBet }>(`${base}/sicbo/bets`, { method: 'POST', body: { ...op, roundId, stakes }, timeoutMs: 20_000 }),
+  /** Sàn Ember (plan/EMBER_STOCK.md): Lên or Xuống on a pretend stock. */
+  stockState: (signal?: AbortSignal) => apiRequest<StockState>(`${base}/stock/state`, { signal, timeoutMs: 15_000 }),
+  stockHistory: (signal?: AbortSignal) => apiRequest<StockHistory>(`${base}/stock/history`, { signal, timeoutMs: 15_000 }),
+  stockRound: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: StockRound }>(`${base}/stock/rounds/${encodeURIComponent(roundId)}`, { signal, timeoutMs: 15_000 }),
+  /** Held open by the server until there is more to show (the opening, then the points so far about twice a second). */
+  stockWatch: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: StockRound }>(`${base}/stock/rounds/${encodeURIComponent(roundId)}/watch`, { signal, timeoutMs: 40_000 }),
+  stockBet: (op: Operation, roundId: string, stakes: StockStakes) => apiRequest<StockState & { bet: StockBet }>(`${base}/stock/bets`, { method: 'POST', body: { ...op, roundId, stakes }, timeoutMs: 20_000 }),
+  stockWithdraw: (betId: string) => apiRequest<StockState>(`${base}/stock/bets/${encodeURIComponent(betId)}/withdraw`, { method: 'POST', body: {}, timeoutMs: 20_000 }),
+  stockMove: (operationId: string, roundId: string, change: MoveChange) => apiRequest<StockState>(`${base}/stock/moves`, { method: 'POST', body: { operationId, roundId, ...change }, timeoutMs: 20_000 }),
+  /** Funky Ember (plan/EMBER_FUNKY.md): the disco wheel with letters, stage lights and four bonus games. */
+  funkyState: (signal?: AbortSignal) => apiRequest<FunkyState>(`${base}/funky/state`, { signal, timeoutMs: 15_000 }),
+  funkyHistory: (signal?: AbortSignal) => apiRequest<FunkyHistory>(`${base}/funky/history`, { signal, timeoutMs: 15_000 }),
+  funkyRound: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: FunkyRound }>(`${base}/funky/rounds/${encodeURIComponent(roundId)}`, { signal, timeoutMs: 15_000 }),
+  /** Held open by the server until the round's next mark (at most 25 s), then the round as it stands. */
+  funkyWatch: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: FunkyRound }>(`${base}/funky/rounds/${encodeURIComponent(roundId)}/watch`, { signal, timeoutMs: 40_000 }),
+  funkyBet: (op: Operation, roundId: string, stakes: FunkyStakes) => apiRequest<FunkyState & { bet: FunkyBet }>(`${base}/funky/bets`, { method: 'POST', body: { ...op, roundId, stakes }, timeoutMs: 20_000 }),
+  funkyWithdraw: (betId: string) => apiRequest<FunkyState>(`${base}/funky/bets/${encodeURIComponent(betId)}/withdraw`, { method: 'POST', body: {}, timeoutMs: 20_000 }),
+  funkyMove: (operationId: string, roundId: string, change: MoveChange) => apiRequest<FunkyState>(`${base}/funky/moves`, { method: 'POST', body: { operationId, roundId, ...change }, timeoutMs: 20_000 }),
+  funkyPick: (roundId: string, kind: 'glass' | 'ladder', value: number) => apiRequest<{ picks: { glass: number | null; ladder: number | null } }>(`${base}/funky/rounds/${encodeURIComponent(roundId)}/pick`, { method: 'POST', body: { kind, value }, timeoutMs: 15_000 }),
   /** Ember Blackjack (plan/EMBER_BLACKJACK.md): sits the player at their table, or the first table with a free box. */
   blackjackJoin: () => apiRequest<{ tableId: string; number: number }>(`${base}/blackjack/join`, { method: 'POST', body: {}, timeoutMs: 15_000 }),
   blackjackTable: (tableId: string, signal?: AbortSignal) => apiRequest<BlackjackState>(`${base}/blackjack/tables/${encodeURIComponent(tableId)}`, { signal, timeoutMs: 15_000 }),

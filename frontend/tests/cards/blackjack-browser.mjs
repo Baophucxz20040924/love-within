@@ -215,7 +215,7 @@ try {
   await page.goto(`${UI}/friends/cards`);
   await page.getByRole('link', { name: /^Casino/ }).click();
   await page.getByRole('link', { name: 'Chơi Ember Blackjack' }).waitFor({ timeout: 30_000 });
-  assert.equal(await page.locator('.casino-card').count(), 4, 'four games in the Casino');
+  assert.equal(await page.locator('.casino-card').count(), 6, 'six games in the Casino');
   const tile = await page.locator('.casino-card').first().boundingBox();
   assert.ok(Math.abs(tile.width - tile.height) < 2 && tile.width < 200, `the games are small square tiles (${Math.round(tile.width)}×${Math.round(tile.height)})`);
   await page.shot('0-casino');

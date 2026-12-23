@@ -11,6 +11,8 @@ import { derbyService } from '../services/derby.service.js';
 import { crazyService } from '../services/crazy.service.js';
 import { blackjackService } from '../services/blackjack.service.js';
 import { sicboService } from '../services/sicbo.service.js';
+import { stockService } from '../services/stock.service.js';
+import { funkyService } from '../services/funky.service.js';
 import { ok } from '../utils/response.js';
 
 /**
@@ -52,6 +54,14 @@ opsRouter.get('/blackjack/stats', validate({ query: z.object({ days: z.coerce.nu
 /** GET /api/ops/sicbo/stats?days=14 — Sicbo Ember per day: rounds and triples, slips, players, Ember staked and paid, biggest payout (plan/EMBER_SICBO.md §4). */
 opsRouter.get('/sicbo/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
   ok(res, await sicboService.dailyStats(Number(req.query.days)));
+}));
+/** GET /api/ops/stock/stats?days=14 — Sàn Ember per day: sessions and how many closed up, slips, players, Ember staked and paid, biggest payout (plan/EMBER_STOCK.md §4). */
+opsRouter.get('/stock/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
+  ok(res, await stockService.dailyStats(Number(req.query.days)));
+}));
+/** GET /api/ops/funky/stats?days=14 — Funky Ember per day: rounds by kind of segment, slips, players, Ember staked and paid, biggest payout (plan/EMBER_FUNKY.md §4). */
+opsRouter.get('/funky/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
+  ok(res, await funkyService.dailyStats(Number(req.query.days)));
 }));
 opsRouter.get('/slot/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
   ok(res, await slotService.dailyStats(Number(req.query.days)));

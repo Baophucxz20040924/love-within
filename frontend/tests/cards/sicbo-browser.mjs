@@ -171,7 +171,7 @@ try {
   await page.goto(`${UI}/friends/cards`);
   await page.getByRole('link', { name: /^Casino/ }).click();
   await page.getByRole('link', { name: 'Chơi Sicbo Ember' }).waitFor({ timeout: 30_000 });
-  assert.equal(await page.locator('.casino-card').count(), 4, 'four games in the Casino');
+  assert.equal(await page.locator('.casino-card').count(), 6, 'six games in the Casino');
   await shot('0-casino');
   await page.getByRole('link', { name: 'Chơi Sicbo Ember' }).click();
   await page.locator('.sb-stage').waitFor({ timeout: 30_000 });

@@ -85,6 +85,10 @@ export interface CardPlayer {
   blackjackTickets?: DerbyTicket[];
   /** Funded Sicbo Ember slips, the same way. */
   sicboTickets?: DerbyTicket[];
+  /** Funded Sàn Ember slips, the same way. */
+  stockTickets?: DerbyTicket[];
+  /** Funded Funky Ember slips, the same way. */
+  funkyTickets?: DerbyTicket[];
   /** Ember Slot: active seed and next nonce. Absent until the player opens the slot. */
   slot?: SlotPointer;
 }
@@ -129,6 +133,14 @@ const schema = new Schema<CardPlayer>({
     roundId: { type: String, required: true }, amount: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
   }, { _id: false })], default: undefined },
   sicboTickets: { type: [new Schema<DerbyTicket>({
+    betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
+    roundId: { type: String, required: true }, amount: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
+  }, { _id: false })], default: undefined },
+  stockTickets: { type: [new Schema<DerbyTicket>({
+    betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
+    roundId: { type: String, required: true }, amount: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
+  }, { _id: false })], default: undefined },
+  funkyTickets: { type: [new Schema<DerbyTicket>({
     betId: { type: String, required: true }, operationId: { type: String, required: true }, fingerprint: { type: String, required: true },
     roundId: { type: String, required: true }, amount: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
   }, { _id: false })], default: undefined },

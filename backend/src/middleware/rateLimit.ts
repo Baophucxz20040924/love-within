@@ -147,6 +147,12 @@ export const blackjackTableLimiter = make(60_000, 30, 'Bạn đổi bàn quá nh
 /** Sicbo Ember: watches (three marks per round per open screen) and slips (chips on many spots merge on the client). */
 export const sicboWatchLimiter = make(60_000, 90, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
 export const sicboBetLimiter = make(60_000, 240, 'Bạn đặt cược quá nhanh, đợi một chút nhé.', true);
+/** Sàn Ember: watches (about two a second through each 20 s session, per open screen) and slips. */
+export const stockWatchLimiter = make(60_000, 240, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
+export const stockBetLimiter = make(60_000, 240, 'Bạn đặt lệnh quá nhanh, đợi một chút nhé.', true);
+/** Funky Ember: watches (five marks per round per open screen) and slips, glass and ladder picks. */
+export const funkyWatchLimiter = make(60_000, 90, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
+export const funkyBetLimiter = make(60_000, 240, 'Bạn đặt cược quá nhanh, đợi một chút nhé.', true);
 
 /** Finance assistant insights: 10 / hour per user (cached results also count). */
 export const assistantInsightsLimiter = make(60 * 60_000, 10, 'Bạn làm mới phân tích quá nhiều lần, thử lại sau.', true);

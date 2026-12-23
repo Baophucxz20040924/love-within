@@ -8,6 +8,8 @@ import './casino.css';
  * all use the same Ember balance; results are random and every round can be checked from its seed.
  */
 const GAMES = [
+  { id: 'funky', name: 'Funky Ember', note: 'Vòng quay vũ trường', href: '/friends/cards/casino/funky', isNew: true, Art: FunkyArt },
+  { id: 'stock', name: 'Sàn Ember', note: 'Lên hay xuống?', href: '/friends/cards/casino/stock', isNew: true, Art: StockArt },
   { id: 'sicbo', name: 'Sicbo Ember', note: 'Tài xỉu có sét', href: '/friends/cards/casino/sicbo', isNew: true, Art: DiceArt },
   { id: 'blackjack', name: 'Ember Blackjack', note: 'Bàn chung 6 ô', href: '/friends/cards/casino/blackjack', isNew: true, Art: BlackjackArt },
   { id: 'crazy', name: 'Crazy Ember', note: 'Bánh xe 4 trò thưởng', href: '/friends/cards/casino/crazy', isNew: false, Art: WheelArt },
@@ -33,6 +35,54 @@ export function CasinoLobbyPage() {
       <p className="casino__note">Ember chỉ là tiền trong Ember Duel, không nạp và không quy đổi ra tiền thật.</p>
     </div>
   </Page>;
+}
+
+/** Funky Ember: a disco ball over a neon wheel with letters, stage lights sweeping down. */
+function FunkyArt() {
+  const colors = ['#ff6b6b', '#ff9f43', '#ffd93d', '#a3e635', '#34d399', '#22d3ee', '#60a5fa', '#818cf8', '#c084fc', '#f472b6', '#ff4fa3', '#ffcf33'];
+  const slice = (index: number) => {
+    const a0 = (index / colors.length) * Math.PI * 2;
+    const a1 = ((index + 1) / colors.length) * Math.PI * 2;
+    const p = (a: number) => `${(50 + 34 * Math.sin(a)).toFixed(2)} ${(66 - 34 * Math.cos(a)).toFixed(2)}`;
+    return `M50 66 L${p(a0)} A34 34 0 0 1 ${p(a1)} Z`;
+  };
+  return <svg viewBox="0 0 100 100" className="casino-card__svg" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="fk-tile-bg" cx=".5" cy=".2" r="1"><stop offset="0" stopColor="#3a1663" /><stop offset=".6" stopColor="#1b0a33" /><stop offset="1" stopColor="#0c0519" /></radialGradient>
+      <radialGradient id="fk-tile-ball" cx=".35" cy=".35" r=".8"><stop offset="0" stopColor="#ffffff" /><stop offset=".45" stopColor="#c9c4e8" /><stop offset="1" stopColor="#5b5680" /></radialGradient>
+    </defs>
+    <rect width="100" height="100" fill="url(#fk-tile-bg)" />
+    <path d="M38 14 18 80h14Z" fill="rgba(255,79,216,.18)" /><path d="M62 14 82 80H68Z" fill="rgba(62,224,255,.16)" />
+    {colors.map((color, index) => <path key={color} d={slice(index)} fill={color} stroke="#1b0a33" strokeWidth=".6" />)}
+    <circle cx="50" cy="66" r="11" fill="#ffb13d" stroke="#7a3008" strokeWidth="1.5" />
+    <path d="M50 58c-3 3.5-4 6-4 8.5a4 4 0 0 0 8 0c0-2.5-1-5-4-8.5Z" fill="#fff6d6" />
+    <path d="M47 30 50 24 53 30Z" fill="#ffd27a" />
+    <line x1="50" y1="0" x2="50" y2="8" stroke="#c9c4e8" strokeWidth="1" />
+    <circle cx="50" cy="15" r="8" fill="url(#fk-tile-ball)" />
+    <path d="M42 15h16M50 7v16M44 10.5c4 2 8 2 12 0M44 19.5c4-2 8-2 12 0" stroke="rgba(60,50,100,.5)" strokeWidth=".6" fill="none" />
+  </svg>;
+}
+
+/** Sàn Ember: a night-blue trading screen, a price line climbing past the open, green and red candles. */
+function StockArt() {
+  const candles: [number, number, number, number, number][] = [[18, 70, 62, 74, 58], [30, 62, 66, 70, 56], [42, 66, 54, 68, 50], [54, 54, 46, 58, 42], [66, 46, 50, 54, 40], [78, 50, 34, 52, 30]];
+  return <svg viewBox="0 0 100 100" className="casino-card__svg" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="sk-tile-bg" cx=".3" cy=".2" r="1"><stop offset="0" stopColor="#1d2b52" /><stop offset=".6" stopColor="#0d1530" /><stop offset="1" stopColor="#060a18" /></radialGradient>
+      <linearGradient id="sk-tile-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3fd98c" stopOpacity=".45" /><stop offset="1" stopColor="#3fd98c" stopOpacity="0" /></linearGradient>
+    </defs>
+    <rect width="100" height="100" fill="url(#sk-tile-bg)" />
+    {[30, 50, 70].map(row => <line key={row} x1="8" x2="92" y1={row} y2={row} stroke="rgba(255,255,255,.07)" />)}
+    <line x1="8" x2="92" y1="60" y2="60" stroke="rgba(230,236,255,.4)" strokeDasharray="3 3" />
+    {candles.map(([x, open, close, low, high]) => <g key={x}>
+      <line x1={x} x2={x} y1={high} y2={low} stroke={close < open ? '#3fd98c' : '#ff6170'} strokeWidth="1.2" />
+      <rect x={x - 3} width="6" y={Math.min(open, close)} height={Math.max(2, Math.abs(open - close))} rx="1" fill={close < open ? '#3fd98c' : '#ff6170'} />
+    </g>)}
+    <path d="M8 66 L22 63 L34 68 L46 57 L58 60 L70 44 L84 36 L92 26 L92 80 L8 80 Z" fill="url(#sk-tile-area)" />
+    <path d="M8 66 L22 63 L34 68 L46 57 L58 60 L70 44 L84 36 L92 26" fill="none" stroke="#3fd98c" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+    <circle cx="92" cy="26" r="3.2" fill="#3fd98c" stroke="#06110b" strokeWidth="1.2" />
+    <path d="M78 10 l6 -6 6 6" fill="none" stroke="#ffd95a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>;
 }
 
 /** Sicbo Ember: three dice under a glass dome, a bolt of lightning. */

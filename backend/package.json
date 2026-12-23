@@ -29,6 +29,8 @@
     "test:crazy:mongo": "npm run build && node tests/card-game/crazy.mongo.cjs",
     "test:blackjack:mongo": "npm run build && node tests/card-game/blackjack.mongo.cjs",
     "test:sicbo:mongo": "npm run build && node tests/card-game/sicbo.mongo.cjs",
+    "test:stock:mongo": "npm run build && node tests/card-game/stock.mongo.cjs",
+    "test:funky:mongo": "npm run build && node tests/card-game/funky.mongo.cjs",
     "test:sports-betting": "node --test tests/sports-betting/*.test.cjs",
     "test:esport": "node --test tests/esport/*.test.cjs",
     "esport:odds": "tsx scripts/esport-odds.ts",
