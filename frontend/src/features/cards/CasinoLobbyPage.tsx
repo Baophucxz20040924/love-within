@@ -11,6 +11,7 @@ const GAMES = [
   { id: 'funky', name: 'Funky Ember', note: 'Vòng quay vũ trường', href: '/friends/cards/casino/funky', isNew: true, Art: FunkyArt },
   { id: 'stock', name: 'Sàn Ember', note: 'Lên hay xuống?', href: '/friends/cards/casino/stock', isNew: true, Art: StockArt },
   { id: 'sicbo', name: 'Sicbo Ember', note: 'Tài xỉu có sét', href: '/friends/cards/casino/sicbo', isNew: true, Art: DiceArt },
+  { id: 'baccarat', name: 'Baccarat Lightning', note: 'Bài sét nhân thưởng', href: '/friends/cards/casino/baccarat', isNew: true, Art: BaccaratArt },
   { id: 'blackjack', name: 'Ember Blackjack', note: 'Bàn chung 6 ô', href: '/friends/cards/casino/blackjack', isNew: true, Art: BlackjackArt },
   { id: 'crazy', name: 'Crazy Ember', note: 'Bánh xe 4 trò thưởng', href: '/friends/cards/casino/crazy', isNew: false, Art: WheelArt },
   { id: 'derby', name: 'Derby Lửa', note: 'Lá nào cao hơn?', href: '/friends/cards/casino/derby', isNew: false, Art: DerbyArt },
@@ -114,6 +115,10 @@ function BlackjackArt() {
     <g transform="rotate(-10 40 46)"><rect x="25" y="24" width="28" height="40" rx="4" fill="#fffaf0" /><text x="30" y="35" fontSize="9" fontWeight="800" fill="#1d1d2b">A</text><text x="39" y="52" fontSize="15" textAnchor="middle" fill="#1d1d2b">♠</text></g>
     <g transform="rotate(10 60 46)"><rect x="46" y="24" width="28" height="40" rx="4" fill="#fffaf0" /><text x="51" y="35" fontSize="9" fontWeight="800" fill="#c3202f">K</text><text x="60" y="52" fontSize="15" textAnchor="middle" fill="#c3202f">♥</text></g>
   </svg>;
+}
+
+function BaccaratArt() {
+  return <svg viewBox="0 0 100 100" className="casino-card__svg" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="bc-tile" cx=".5" cy=".2" r="1"><stop offset="0" stopColor="#1e7652" /><stop offset="1" stopColor="#071d24" /></radialGradient></defs><rect width="100" height="100" fill="url(#bc-tile)" /><path d="M26 24h30v43H26z" fill="#fff9ec" transform="rotate(-12 41 45)" /><path d="M45 24h30v43H45z" fill="#fff9ec" transform="rotate(12 60 45)" /><text x="34" y="53" fontSize="20" fill="#d52e4c">A</text><text x="56" y="53" fontSize="20" fill="#172138">K</text><path d="M80 8 68 31h9l-7 18 16-25h-9Z" fill="#ffd45a" /></svg>;
 }
 
 /** Crazy Ember: a colourful prize wheel. */

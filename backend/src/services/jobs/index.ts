@@ -11,6 +11,7 @@ import { derbyJob } from './derby.job.js';
 import { crazyJob } from './crazy.job.js';
 import { blackjackJob } from './blackjack.job.js';
 import { sicboJob } from './sicbo.job.js';
+import { baccaratJob } from './baccarat.job.js';
 import { stockJob } from './stock.job.js';
 import { funkyJob } from './funky.job.js';
 
@@ -31,6 +32,7 @@ export function registerAllJobs(): void {
   registerJob(crazyJob);
   registerJob(blackjackJob);
   registerJob(sicboJob);
+  registerJob(baccaratJob);
   registerJob(stockJob);
   registerJob(funkyJob);
 }

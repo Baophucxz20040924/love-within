@@ -4,6 +4,7 @@ import type { AviatorState, AviatorBet, AviatorRound } from './aviatorTypes';
 import type { DerbyBet, DerbyHistory, DerbyRound, DerbyStakes, DerbyState } from './derbyTypes';
 import type { CrazyBet, CrazyHistory, CrazyRound, CrazyStakes, CrazyState, Flapper } from './crazyTypes';
 import type { SicboBet, SicboHistory, SicboRound, SicboStakes, SicboState } from './sicboTypes';
+import type { BaccaratBet, BaccaratHistory, BaccaratRound, BaccaratStakes, BaccaratState } from './baccaratTypes';
 import type { StockBet, StockHistory, StockRound, StockStakes, StockState } from './stockTypes';
 import type { FunkyBet, FunkyHistory, FunkyRound, FunkyStakes, FunkyState } from './funkyTypes';
 import type { MoveChange } from './betTable';
@@ -67,6 +68,11 @@ export const cardsApi = {
   /** Held open by the server until the round's next mark (at most 25 s), then the round as it stands. */
   sicboWatch: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: SicboRound }>(`${base}/sicbo/rounds/${encodeURIComponent(roundId)}/watch`, { signal, timeoutMs: 40_000 }),
   sicboBet: (op: Operation, roundId: string, stakes: SicboStakes) => apiRequest<SicboState & { bet: SicboBet }>(`${base}/sicbo/bets`, { method: 'POST', body: { ...op, roundId, stakes }, timeoutMs: 20_000 }),
+  baccaratState: (signal?: AbortSignal) => apiRequest<BaccaratState>(`${base}/baccarat/state`, { signal, timeoutMs: 15_000 }),
+  baccaratHistory: (signal?: AbortSignal) => apiRequest<BaccaratHistory>(`${base}/baccarat/history`, { signal, timeoutMs: 15_000 }),
+  baccaratRound: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: BaccaratRound }>(`${base}/baccarat/rounds/${encodeURIComponent(roundId)}`, { signal, timeoutMs: 15_000 }),
+  baccaratWatch: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: BaccaratRound }>(`${base}/baccarat/rounds/${encodeURIComponent(roundId)}/watch`, { signal, timeoutMs: 40_000 }),
+  baccaratBet: (op: Operation, roundId: string, stakes: BaccaratStakes) => apiRequest<BaccaratState & { bet: BaccaratBet }>(`${base}/baccarat/bets`, { method: 'POST', body: { ...op, roundId, stakes }, timeoutMs: 20_000 }),
   /** Sàn Ember (plan/EMBER_STOCK.md): Lên or Xuống on a pretend stock. */
   stockState: (signal?: AbortSignal) => apiRequest<StockState>(`${base}/stock/state`, { signal, timeoutMs: 15_000 }),
   stockHistory: (signal?: AbortSignal) => apiRequest<StockHistory>(`${base}/stock/history`, { signal, timeoutMs: 15_000 }),

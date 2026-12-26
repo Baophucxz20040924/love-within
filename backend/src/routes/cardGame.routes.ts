@@ -13,6 +13,8 @@ import { derbyService } from '../services/derby.service.js';
 import { crazyService } from '../services/crazy.service.js';
 import { blackjackService } from '../services/blackjack.service.js';
 import { sicboService } from '../services/sicbo.service.js';
+import { baccaratService } from '../services/baccarat.service.js';
+import { baccaratBetLimiter, baccaratWatchLimiter } from '../middleware/rateLimit.js';
 import { SICBO_SPOTS } from '../services/sicbo/logic.js';
 import { stockService } from '../services/stock.service.js';
 import { funkyService } from '../services/funky.service.js';
@@ -147,6 +149,13 @@ cardGameRouter.post('/sicbo/moves', sicboBetLimiter, validate({ body: moveBody(z
 cardGameRouter.post('/sicbo/bets', sicboBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: sicboStakes }) }),
   asyncHandler(async (req, res) => ok(res, await sicboService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
 // Sàn Ember (plan/EMBER_STOCK.md): Lên or Xuống on a pretend stock. No bet maximum; the cap below only keeps sums safe.
+const baccaratStake = z.number().int().min(0).max(1_000_000_000_000);
+const baccaratStakes = z.object({ player: baccaratStake, banker: baccaratStake, tie: baccaratStake, playerPair: baccaratStake, bankerPair: baccaratStake }).partial().strict();
+cardGameRouter.get('/baccarat/state', expensiveReadLimiter, asyncHandler(async (req,res)=>ok(res,await baccaratService.state(me(req)))));
+cardGameRouter.get('/baccarat/history', expensiveReadLimiter, asyncHandler(async (req,res)=>ok(res,await baccaratService.history(me(req)))));
+cardGameRouter.get('/baccarat/rounds/:roundId', expensiveReadLimiter, validate({params:z.object({roundId:aviatorRoundId})}), asyncHandler(async(req,res)=>ok(res,await baccaratService.round(req.params.roundId as string))));
+cardGameRouter.get('/baccarat/rounds/:roundId/watch', baccaratWatchLimiter, validate({params:z.object({roundId:aviatorRoundId})}), asyncHandler(async(req,res)=>{res.setHeader('Cache-Control','no-store'); const result=await baccaratService.watch(me(req),req.params.roundId as string,abortOnClose(res)); if(!res.destroyed&&!res.writableEnded)ok(res,result);}));
+cardGameRouter.post('/baccarat/bets', baccaratBetLimiter, validate({body:base.extend({roundId:aviatorRoundId,stakes:baccaratStakes})}), asyncHandler(async(req,res)=>ok(res,await baccaratService.placeBet(me(req),req.body,req.body.roundId,req.body.stakes))));
 const stockStake = z.number().int().min(0).max(1_000_000_000_000);
 cardGameRouter.get('/stock/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await stockService.state(me(req)))));
 cardGameRouter.get('/stock/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await stockService.history(me(req)))));

@@ -292,6 +292,13 @@ export const env = {
       .split('|').map(item => item.trim()).filter(Boolean),
   },
 
+  baccarat: {
+    enabled: asBool(optional('BACCARAT_ENABLED', 'true'), 'BACCARAT_ENABLED'),
+    bettingMs: asInt(optional('BACCARAT_BETTING_MS', '15000'), 'BACCARAT_BETTING_MS', 3000, 60000),
+    minBet: asInt(optional('BACCARAT_MIN_BET', '10'), 'BACCARAT_MIN_BET', 1, 1000000),
+    chips: asIntList(optional('BACCARAT_CHIPS', '10,50,100,500,1000,5000'), 'BACCARAT_CHIPS', 1, 1000000000),
+  },
+
   /**
    * Ember Slot (plan/EMBER_SLOT.md). Bet levels are multiples of 10 so every payout of the 0.1x paytable is an
    * integer. The current math tables have no win cap. `maxPayout` (Ember) and `maxWinMultiplier` (× bet) are
