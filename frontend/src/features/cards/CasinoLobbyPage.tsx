@@ -118,7 +118,28 @@ function BlackjackArt() {
 }
 
 function BaccaratArt() {
-  return <svg viewBox="0 0 100 100" className="casino-card__svg" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="bc-tile" cx=".5" cy=".2" r="1"><stop offset="0" stopColor="#1e7652" /><stop offset="1" stopColor="#071d24" /></radialGradient></defs><rect width="100" height="100" fill="url(#bc-tile)" /><path d="M26 24h30v43H26z" fill="#fff9ec" transform="rotate(-12 41 45)" /><path d="M45 24h30v43H45z" fill="#fff9ec" transform="rotate(12 60 45)" /><text x="34" y="53" fontSize="20" fill="#d52e4c">A</text><text x="56" y="53" fontSize="20" fill="#172138">K</text><path d="M80 8 68 31h9l-7 18 16-25h-9Z" fill="#ffd45a" /></svg>;
+  return <svg viewBox="0 0 100 100" className="casino-card__svg" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="bc-tile" cx=".5" cy=".28" r=".8"><stop stopColor="#943c43" /><stop offset="1" stopColor="#28161e" /></radialGradient>
+      <linearGradient id="bc-foil" x2=".7" y2="1"><stop stopColor="#fff4ba" /><stop offset=".55" stopColor="#e9b76e" /><stop offset="1" stopColor="#986035" /></linearGradient>
+    </defs>
+    <rect width="100" height="100" fill="url(#bc-tile)" />
+    <g fill="none" stroke="#eabd7c" opacity=".5" strokeWidth=".65">
+      <path d="M3 74V16L16 3H84L97 16V74 M6 74V18L18 6H82L94 18V74" />
+      <circle cx="50" cy="39" r="28" /><circle cx="50" cy="39" r="25.5" />
+      <path d="M6 38H20m60 0h14M9 41h11m60 0h11" />
+    </g>
+    <g transform="rotate(-17 38 42)">
+      <rect x="25" y="22" width="27" height="39" rx="3" fill="#fff1cf" />
+      <text x="28" y="33" fill="#a82e41" fontSize="10" fontFamily="Georgia,serif">A</text>
+      <path d="m38 35 6 8-6 8-6-8z" fill="#a82e41" />
+    </g>
+    <g transform="rotate(13 60 41)">
+      <rect x="47" y="20" width="27" height="39" rx="3" fill="#281c27" stroke="#edc583" />
+      <rect x="49" y="22" width="23" height="35" rx="2" fill="none" stroke="#a68458" strokeWidth=".6" />
+      <path d="M64 25 53 41h6l-3 12 13-19h-7z" fill="url(#bc-foil)" />
+    </g>
+  </svg>;
 }
 
 /** Crazy Ember: a colourful prize wheel. */

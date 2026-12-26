@@ -229,5 +229,5 @@ export const pushSubscribeLimiter = make(60 * 60_000, 30, 'Thao tác quá nhanh,
 /** /api/ops has no session, so the API key is the only secret: 20 attempts / 15 min per IP caps guessing. */
 export const opsKeyLimiter = make(15 * 60_000, 20, 'Quá nhiều yêu cầu, vui lòng thử lại sau.', false);
 
-export const baccaratWatchLimiter = make(60_000, 90, 'B?n t?i d? li?u qu? nhanh, th? l?i sau.', true);
-export const baccaratBetLimiter = make(60_000, 180, 'B?n thao t?c qu? nhanh, ??i m?t ch?t nh?.', true);
+export const baccaratWatchLimiter = make(60_000, 90, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
+export const baccaratBetLimiter = make(60_000, 180, 'Bạn thao tác quá nhanh, đợi một chút nhé.', true);
