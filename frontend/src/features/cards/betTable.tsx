@@ -65,7 +65,7 @@ export function useBetTable(options: BetTableOptions) {
   ref.current = options;
   const [drag, setDrag] = useState<DragState | null>(null);
   const press = useRef<{ source: DragSource; id: number; x: number; y: number; active: boolean; pointer: string } | null>(null);
-  const dropped = useRef<{ spot: string; at: number } | null>(null);
+  const dropped = useRef<{ spots: string[]; at: number } | null>(null);
   const [steps, setSteps] = useState<{ roundId: string | null; list: Step[] }>({ roundId: null, list: [] });
   const [busy, setBusy] = useState(false);
   const [moving, setMoving] = useState<{ roundId: string | null; from: string; to: string; amount: number } | null>(null);
@@ -84,23 +84,27 @@ export function useBetTable(options: BetTableOptions) {
   const moveStack = useCallback(async (from: string, to: string, amount: number) => {
     const current = ref.current;
     const op = crypto.randomUUID();
+    const step: Step = { kind: 'move', op };
     setBusy(true);
+    // Reserve the undo step before the request starts. The button stays disabled
+    // while the move is in flight, then becomes ready without a render race.
+    push(step);
     // Shown moved at once; if the server refuses, the stack goes back.
     setMoving({ roundId: current.roundId, from, to, amount });
     mark(to, 'moving', '');
     try {
       await current.move(op, { from, to, amount });
-      push({ kind: 'move', op });
       current.onSound?.('drop');
       land(to);
     } catch (error) {
+      drop(step);
       current.onError(error);
     } finally {
       mark(to, 'moving', null);
       setMoving(null);
       setBusy(false);
     }
-  }, [push, land]);
+  }, [push, drop, land]);
 
   /** Clears the mark a drag put on the table. */
   const clearMarks = useCallback((source: DragSource | null) => {
@@ -133,10 +137,12 @@ export function useBetTable(options: BetTableOptions) {
       if (!current || current.id !== event.pointerId) return;
       press.current = null;
       if (!current.active) return;
-      if (current.source.kind === 'stack') dropped.current = { spot: current.source.spot, at: Date.now() };
       clearMarks(current.source);
       setDrag(null);
       const spot = spotAt(event.clientX, event.clientY);
+      if (current.source.kind === 'stack') {
+        dropped.current = { spots: [current.source.spot, ...(spot ? [spot] : [])], at: Date.now() };
+      }
       if (!spot || !ref.current.open) return;
       if (current.source.kind === 'chip') {
         ref.current.dropChip(spot, current.source.value);
@@ -211,7 +217,7 @@ export function useBetTable(options: BetTableOptions) {
     /** For the stack on a spot (only what the server has taken, not chips still on their way). */
     beginStack: (spot: string, amount: number) => begin({ kind: 'stack', spot, amount }),
     /** False for the click that ends a drag of this spot's stack. */
-    clickAllowed: (spot: string) => !(dropped.current && dropped.current.spot === spot && Date.now() - dropped.current.at < CLICK_AFTER_DROP_MS),
+    clickAllowed: (spot: string) => !(dropped.current && dropped.current.spots.includes(spot) && Date.now() - dropped.current.at < CLICK_AFTER_DROP_MS),
     recordBet: useCallback((betId: string) => push({ kind: 'bet', betId }), [push]),
     /** The stakes as the table shows them: a move on its way to the server already applied. */
     view: <T extends Partial<Record<string, number>>>(stakes: T): T => {

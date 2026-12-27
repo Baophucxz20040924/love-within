@@ -151,6 +151,8 @@ cardGameRouter.post('/sicbo/bets', sicboBetLimiter, validate({ body: base.extend
 // Sàn Ember (plan/EMBER_STOCK.md): Lên or Xuống on a pretend stock. No bet maximum; the cap below only keeps sums safe.
 const baccaratStake = z.number().int().min(0).max(1_000_000_000_000);
 const baccaratStakes = z.object({ player: baccaratStake, banker: baccaratStake, tie: baccaratStake, playerPair: baccaratStake, bankerPair: baccaratStake }).partial().strict();
+cardGameRouter.post('/baccarat/moves', baccaratBetLimiter, validate({ body: moveBody(z.enum(baccaratStakes.keyof().options)) }),
+  asyncHandler(async (req, res) => ok(res, await baccaratService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
 cardGameRouter.post('/baccarat/bets/:betId/withdraw', baccaratBetLimiter, validate(withdrawParams),
   asyncHandler(async (req, res) => ok(res, await baccaratService.withdraw(me(req), req.params.betId as string))));
 cardGameRouter.get('/baccarat/state', expensiveReadLimiter, asyncHandler(async (req,res)=>ok(res,await baccaratService.state(me(req)))));

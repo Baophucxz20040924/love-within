@@ -70,6 +70,7 @@ export const cardsApi = {
   sicboBet: (op: Operation, roundId: string, stakes: SicboStakes) => apiRequest<SicboState & { bet: SicboBet }>(`${base}/sicbo/bets`, { method: 'POST', body: { ...op, roundId, stakes }, timeoutMs: 20_000 }),
   baccaratState: (signal?: AbortSignal) => apiRequest<BaccaratState>(`${base}/baccarat/state`, { signal, timeoutMs: 15_000 }),
   baccaratWithdraw: (betId: string) => apiRequest<BaccaratState>(`${base}/baccarat/bets/${encodeURIComponent(betId)}/withdraw`, { method: 'POST', body: {}, timeoutMs: 20_000 }),
+  baccaratMove: (operationId: string, roundId: string, change: MoveChange) => apiRequest<BaccaratState>(`${base}/baccarat/moves`, { method: 'POST', body: { operationId, roundId, ...change }, timeoutMs: 20_000 }),
   baccaratHistory: (signal?: AbortSignal) => apiRequest<BaccaratHistory>(`${base}/baccarat/history`, { signal, timeoutMs: 15_000 }),
   baccaratRound: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: BaccaratRound }>(`${base}/baccarat/rounds/${encodeURIComponent(roundId)}`, { signal, timeoutMs: 15_000 }),
   baccaratWatch: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: BaccaratRound }>(`${base}/baccarat/rounds/${encodeURIComponent(roundId)}/watch`, { signal, timeoutMs: 40_000 }),

@@ -8,7 +8,7 @@ import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { HeldRequests } from '../utils/heldRequests.js';
 import { commitServerSeed, newServerSeed } from './aviator/logic.js';
-import { withdrawSlip } from './shared/slipEdits.js';
+import { moveStake, revertMove, withdrawSlip, type MoveChange } from './shared/slipEdits.js';
 import { BACCARAT_ALGORITHM, buildScript, dealMarks, handTotal, payoutFor, revealedHands, stakeTotal, timeline, type BaccaratSide, type BaccaratStakes } from './baccarat.logic.js';
 
 const SIDES: BaccaratSide[] = ['player', 'banker', 'tie', 'playerPair', 'bankerPair'];
@@ -314,6 +314,14 @@ export const baccaratService = {
       if (cancelled.status !== 'cancelled') throw locked();
     });
     return this.state(userId);
+  },
+  async move(userId: Types.ObjectId, op: { operationId: string }, roundId: string, change: MoveChange, now = new Date()) {
+    assertEnabled();
+    const round = await BaccaratRound.findById(roundId).exec();
+    if (!round || now >= round.lockAt) throw locked();
+    if ('revert' in change) await revertMove(BaccaratBet, SIDES, { userId, roundId, op: op.operationId, revertOp: change.revert });
+    else await moveStake(BaccaratBet, SIDES, { userId, roundId, op: op.operationId, ...change, minBet: env.baccarat.minBet });
+    return this.state(userId, now);
   },
   async placeBet(userId: Types.ObjectId, op: { operationId: string; expectedRevision: number }, roundId: string, input: unknown, now = new Date()) {
     assertEnabled();

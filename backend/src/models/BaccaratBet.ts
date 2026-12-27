@@ -1,5 +1,6 @@
 import { Schema, model, type Document, type Types } from 'mongoose';
 import type { BaccaratStakes } from '../services/baccarat.logic.js';
+import { slipMovesField, type SlipMove } from '../services/shared/slipEdits.js';
 export type BaccaratBetDecisionStatus = 'settled' | 'cancelled';
 export interface BaccaratBetDecision { status: BaccaratBetDecisionStatus; credit: number; at: Date }
 export interface BaccaratBetDoc extends Document {
@@ -16,6 +17,7 @@ export interface BaccaratBetDoc extends Document {
   decision: BaccaratBetDecision | null;
   createdAt: Date;
   settledAt: Date | null;
+  moves?: SlipMove[];
 }
 const schema = new Schema<BaccaratBetDoc>({
   operationId: { type: String, required: true, unique: true },
@@ -34,6 +36,7 @@ const schema = new Schema<BaccaratBetDoc>({
   }, { _id: false }), default: null },
   createdAt: { type: Date, default: Date.now },
   settledAt: { type: Date, default: null },
+  moves: slipMovesField,
 }, { versionKey: false, minimize: false });
 schema.index({ userId: 1, createdAt: -1 });
 schema.index({ roundId: 1, status: 1 });
