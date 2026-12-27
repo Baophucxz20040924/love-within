@@ -19,6 +19,12 @@ import { SICBO_SPOTS } from '../services/sicbo/logic.js';
 import { stockService } from '../services/stock.service.js';
 import { funkyService } from '../services/funky.service.js';
 import { FUNKY_SPOTS } from '../services/funky/logic.js';
+import { icefishService } from '../services/icefish.service.js';
+import { ICEFISH_SPOTS } from '../services/icefish/logic.js';
+import { icefishBetLimiter, icefishWatchLimiter } from '../middleware/rateLimit.js';
+import { tycoonService } from '../services/tycoon.service.js';
+import { TYCOON_SPOTS } from '../services/tycoon/logic.js';
+import { tycoonBetLimiter, tycoonWatchLimiter } from '../middleware/rateLimit.js';
 import { ACTION_TYPES } from '../services/blackjack/logic.js';
 import { slotService } from '../services/slot.service.js';
 import { RULES } from '../config/cardGame/rules.js';
@@ -201,6 +207,48 @@ cardGameRouter.post('/funky/moves', funkyBetLimiter, validate({ body: moveBody(z
   asyncHandler(async (req, res) => ok(res, await funkyService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
 cardGameRouter.post('/funky/bets', funkyBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: funkyStakes }) }),
   asyncHandler(async (req, res) => ok(res, await funkyService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
+// Câu Cá Băng (plan/EMBER_ICEFISH.md): the speed wheel of leaves and fish, boosts and the fishing game. No bet
+// maximum; the cap below only keeps payouts safe integers.
+const icefishStake = z.number().int().min(0).max(1_000_000_000);
+const icefishStakes = z.object(Object.fromEntries(ICEFISH_SPOTS.map(spot => [spot, icefishStake]))).partial().strict();
+cardGameRouter.get('/icefish/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await icefishService.state(me(req)))));
+cardGameRouter.get('/icefish/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await icefishService.history(me(req)))));
+cardGameRouter.get('/icefish/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => ok(res, await icefishService.round(req.params.roundId as string))));
+// Held open until the round's next mark (at most 25 s), so the boosts, the spin, the fishing and the result reach every screen on time.
+cardGameRouter.get('/icefish/rounds/:roundId/watch', icefishWatchLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await icefishService.watch(me(req), req.params.roundId as string, abortOnClose(res));
+    if (!res.destroyed && !res.writableEnded) ok(res, result);
+  }));
+cardGameRouter.post('/icefish/bets/:betId/withdraw', icefishBetLimiter, validate(withdrawParams),
+  asyncHandler(async (req, res) => ok(res, await icefishService.withdraw(me(req), req.params.betId as string))));
+cardGameRouter.post('/icefish/moves', icefishBetLimiter, validate({ body: moveBody(z.enum(ICEFISH_SPOTS as [string, ...string[]])) }),
+  asyncHandler(async (req, res) => ok(res, await icefishService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
+cardGameRouter.post('/icefish/bets', icefishBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: icefishStakes }) }),
+  asyncHandler(async (req, res) => ok(res, await icefishService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
+// Tỷ Phú Ember (plan/EMBER_TYCOON.md): the wheel of numbers, Cơ Hội and the board games. No bet maximum; the cap
+// below only keeps payouts safe integers.
+const tycoonStake = z.number().int().min(0).max(1_000_000_000);
+const tycoonStakes = z.object(Object.fromEntries(TYCOON_SPOTS.map(spot => [spot, tycoonStake]))).partial().strict();
+cardGameRouter.get('/tycoon/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await tycoonService.state(me(req)))));
+cardGameRouter.get('/tycoon/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await tycoonService.history(me(req)))));
+cardGameRouter.get('/tycoon/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => ok(res, await tycoonService.round(req.params.roundId as string))));
+// Held open until the round's next mark (at most 25 s), so the spins, the cards, the board game and the result reach every screen on time.
+cardGameRouter.get('/tycoon/rounds/:roundId/watch', tycoonWatchLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await tycoonService.watch(me(req), req.params.roundId as string, abortOnClose(res));
+    if (!res.destroyed && !res.writableEnded) ok(res, result);
+  }));
+cardGameRouter.post('/tycoon/bets/:betId/withdraw', tycoonBetLimiter, validate(withdrawParams),
+  asyncHandler(async (req, res) => ok(res, await tycoonService.withdraw(me(req), req.params.betId as string))));
+cardGameRouter.post('/tycoon/moves', tycoonBetLimiter, validate({ body: moveBody(z.enum(TYCOON_SPOTS as [string, ...string[]])) }),
+  asyncHandler(async (req, res) => ok(res, await tycoonService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
+cardGameRouter.post('/tycoon/bets', tycoonBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: tycoonStakes }) }),
+  asyncHandler(async (req, res) => ok(res, await tycoonService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
 // Ember Blackjack (plan/EMBER_BLACKJACK.md): shared tables of 6 boxes; joining sits the player at the first table with room.
 const tableParams = z.object({ tableId: mongoId });
 const tableId = (req: Request) => req.params.tableId as string;

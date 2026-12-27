@@ -292,6 +292,38 @@ export const env = {
       .split('|').map(item => item.trim()).filter(Boolean),
   },
 
+  /**
+   * Câu Cá Băng (plan/EMBER_ICEFISH.md): the 53-segment speed wheel of two leaves and three fish, boosts and the
+   * fishing game, shared rounds. Bets from `minBet` up with no maximum (the balance is the only limit), and no payout
+   * cap. `force` (test runs only, ignored elsewhere): each "|"-separated item steers one new round in turn: a spot
+   * ("leaf1", "leaf2", "blue", "orange", "red") or "leaf", optionally with a boost on the stop ("red/x5",
+   * "leaf/x10"); "*" leaves that round plain.
+   */
+  icefish: {
+    enabled: asBool(optional('ICEFISH_ENABLED', 'true'), 'ICEFISH_ENABLED'),
+    bettingMs: asInt(optional('ICEFISH_BETTING_MS', '12000'), 'ICEFISH_BETTING_MS', 3000, 60000),
+    minBet: asInt(optional('ICEFISH_MIN_BET', '10'), 'ICEFISH_MIN_BET', 1, 1_000_000),
+    chips: asIntList(optional('ICEFISH_CHIPS', '10,50,100,500,1000,5000,25000,100000'), 'ICEFISH_CHIPS', 1, 1_000_000_000),
+    force: (optional('NODE_ENV', 'development') === 'test' ? optional('ICEFISH_TEST_FORCE', '') : '')
+      .split('|').map(item => item.trim()).filter(Boolean),
+  },
+
+  /**
+   * Tỷ Phú Ember (plan/EMBER_TYCOON.md): the 54-segment wheel of 1, 2, 5, 10, Cơ Hội and the 2 Lượt / 4 Lượt board
+   * games, shared rounds. Bets from `minBet` up with no maximum (the balance is the only limit), and no payout cap.
+   * `force` (test runs only, ignored elsewhere): each "|"-separated item steers one new round in turn: the first stop
+   * ("1", "10", "roll2", "roll4", "number", "chance"), for "chance" a card ("cash3", "x5") and after a multiplier the
+   * respin's stop ("chance/x5/roll4"); "*" leaves that round plain.
+   */
+  tycoon: {
+    enabled: asBool(optional('TYCOON_ENABLED', 'true'), 'TYCOON_ENABLED'),
+    bettingMs: asInt(optional('TYCOON_BETTING_MS', '15000'), 'TYCOON_BETTING_MS', 3000, 60000),
+    minBet: asInt(optional('TYCOON_MIN_BET', '10'), 'TYCOON_MIN_BET', 1, 1_000_000),
+    chips: asIntList(optional('TYCOON_CHIPS', '10,50,100,500,1000,5000,25000,100000'), 'TYCOON_CHIPS', 1, 1_000_000_000),
+    force: (optional('NODE_ENV', 'development') === 'test' ? optional('TYCOON_TEST_FORCE', '') : '')
+      .split('|').map(item => item.trim()).filter(Boolean),
+  },
+
   baccarat: {
     enabled: asBool(optional('BACCARAT_ENABLED', 'true'), 'BACCARAT_ENABLED'),
     bettingMs: asInt(optional('BACCARAT_BETTING_MS', '15000'), 'BACCARAT_BETTING_MS', 3000, 60000),

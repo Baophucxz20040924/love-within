@@ -7,6 +7,8 @@ import type { SicboBet, SicboHistory, SicboRound, SicboStakes, SicboState } from
 import type { BaccaratBet, BaccaratHistory, BaccaratRound, BaccaratStakes, BaccaratState } from './baccaratTypes';
 import type { StockBet, StockHistory, StockRound, StockStakes, StockState } from './stockTypes';
 import type { FunkyBet, FunkyHistory, FunkyRound, FunkyStakes, FunkyState } from './funkyTypes';
+import type { IcefishBet, IcefishHistory, IcefishRound, IcefishStakes, IcefishState } from './icefishTypes';
+import type { TycoonBet, TycoonHistory, TycoonRound, TycoonStakes, TycoonState } from './tycoonTypes';
 import type { MoveChange } from './betTable';
 import type { BlackjackAction, BlackjackBet, BlackjackHistoryRow, BlackjackRound, BlackjackState, SideKind } from './blackjackTypes';
 import type { SlotHistoryResponse, SlotMath, SlotRotateResponse, SlotSpinResponse, SlotSpinView, SlotState } from './slotTypes';
@@ -94,6 +96,24 @@ export const cardsApi = {
   funkyWithdraw: (betId: string) => apiRequest<FunkyState>(`${base}/funky/bets/${encodeURIComponent(betId)}/withdraw`, { method: 'POST', body: {}, timeoutMs: 20_000 }),
   funkyMove: (operationId: string, roundId: string, change: MoveChange) => apiRequest<FunkyState>(`${base}/funky/moves`, { method: 'POST', body: { operationId, roundId, ...change }, timeoutMs: 20_000 }),
   funkyPick: (roundId: string, kind: 'glass' | 'ladder', value: number) => apiRequest<{ picks: { glass: number | null; ladder: number | null } }>(`${base}/funky/rounds/${encodeURIComponent(roundId)}/pick`, { method: 'POST', body: { kind, value }, timeoutMs: 15_000 }),
+  /** Câu Cá Băng (plan/EMBER_ICEFISH.md): the speed wheel of leaves and fish, boosts and the fishing game. */
+  icefishState: (signal?: AbortSignal) => apiRequest<IcefishState>(`${base}/icefish/state`, { signal, timeoutMs: 15_000 }),
+  icefishHistory: (signal?: AbortSignal) => apiRequest<IcefishHistory>(`${base}/icefish/history`, { signal, timeoutMs: 15_000 }),
+  icefishRound: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: IcefishRound }>(`${base}/icefish/rounds/${encodeURIComponent(roundId)}`, { signal, timeoutMs: 15_000 }),
+  /** Held open by the server until the round's next mark (at most 25 s), then the round as it stands. */
+  icefishWatch: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: IcefishRound }>(`${base}/icefish/rounds/${encodeURIComponent(roundId)}/watch`, { signal, timeoutMs: 40_000 }),
+  icefishBet: (op: Operation, roundId: string, stakes: IcefishStakes) => apiRequest<IcefishState & { bet: IcefishBet }>(`${base}/icefish/bets`, { method: 'POST', body: { ...op, roundId, stakes }, timeoutMs: 20_000 }),
+  icefishWithdraw: (betId: string) => apiRequest<IcefishState>(`${base}/icefish/bets/${encodeURIComponent(betId)}/withdraw`, { method: 'POST', body: {}, timeoutMs: 20_000 }),
+  icefishMove: (operationId: string, roundId: string, change: MoveChange) => apiRequest<IcefishState>(`${base}/icefish/moves`, { method: 'POST', body: { operationId, roundId, ...change }, timeoutMs: 20_000 }),
+  /** Tỷ Phú Ember (plan/EMBER_TYCOON.md): the wheel of numbers, Cơ Hội and the 2 Lượt / 4 Lượt board games. */
+  tycoonState: (signal?: AbortSignal) => apiRequest<TycoonState>(`${base}/tycoon/state`, { signal, timeoutMs: 15_000 }),
+  tycoonHistory: (signal?: AbortSignal) => apiRequest<TycoonHistory>(`${base}/tycoon/history`, { signal, timeoutMs: 15_000 }),
+  tycoonRound: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: TycoonRound }>(`${base}/tycoon/rounds/${encodeURIComponent(roundId)}`, { signal, timeoutMs: 15_000 }),
+  /** Held open by the server until the round's next mark (at most 25 s), then the round as it stands. */
+  tycoonWatch: (roundId: string, signal?: AbortSignal) => apiRequest<{ round: TycoonRound }>(`${base}/tycoon/rounds/${encodeURIComponent(roundId)}/watch`, { signal, timeoutMs: 40_000 }),
+  tycoonBet: (op: Operation, roundId: string, stakes: TycoonStakes) => apiRequest<TycoonState & { bet: TycoonBet }>(`${base}/tycoon/bets`, { method: 'POST', body: { ...op, roundId, stakes }, timeoutMs: 20_000 }),
+  tycoonWithdraw: (betId: string) => apiRequest<TycoonState>(`${base}/tycoon/bets/${encodeURIComponent(betId)}/withdraw`, { method: 'POST', body: {}, timeoutMs: 20_000 }),
+  tycoonMove: (operationId: string, roundId: string, change: MoveChange) => apiRequest<TycoonState>(`${base}/tycoon/moves`, { method: 'POST', body: { operationId, roundId, ...change }, timeoutMs: 20_000 }),
   /** Ember Blackjack (plan/EMBER_BLACKJACK.md): sits the player at their table, or the first table with a free box. */
   blackjackJoin: () => apiRequest<{ tableId: string; number: number }>(`${base}/blackjack/join`, { method: 'POST', body: {}, timeoutMs: 15_000 }),
   blackjackTable: (tableId: string, signal?: AbortSignal) => apiRequest<BlackjackState>(`${base}/blackjack/tables/${encodeURIComponent(tableId)}`, { signal, timeoutMs: 15_000 }),

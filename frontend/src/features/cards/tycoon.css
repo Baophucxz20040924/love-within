@@ -1,0 +1,297 @@
+/*
+ * Tỷ Phú Ember (plan/EMBER_TYCOON.md): the gold studio stage (spotlights over a gold-rimmed wheel), the Cơ Hội card,
+ * the board of four numbers and two board games, and Bàn Cờ, the tilted 40-square board with dice, houses, hotels
+ * and the flame token. The wheel, HUD, totals, road and stats come from gameshow.css.
+ */
+.tycoon-page { --ty-gold: #ffd27a; --ty-red: #d2352b; --ty-cream: #fff8e6; }
+.tycoon-page .dby-chip[data-tier="6"] { --chip: #b8320f; }
+.tycoon-page .dby-chip[data-tier="7"] { --chip: #6b2fb3; }
+
+/* ---- stage ------------------------------------------------------------------------------------------------------ */
+.ty-stage {
+  background:
+    radial-gradient(ellipse 70% 40% at 50% 0%, rgba(255, 200, 110, .28), transparent 70%),
+    radial-gradient(ellipse 90% 40% at 50% 110%, rgba(255, 120, 60, .25), transparent 70%),
+    linear-gradient(180deg, #2b0b16 0%, #1c0812 55%, #12050c 100%);
+}
+.ty-stage__lights { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.ty-stage__lights i {
+  position: absolute;
+  top: -20%;
+  left: 12%;
+  width: 22%;
+  height: 120%;
+  background: linear-gradient(180deg, rgba(255, 220, 150, .2), transparent 75%);
+  transform: rotate(18deg);
+  transform-origin: 50% 0;
+  filter: blur(6px);
+  animation: ty-sweep 7s ease-in-out infinite alternate;
+}
+.ty-stage__lights i:nth-child(2) { left: 66%; transform: rotate(-18deg); animation-delay: -3.5s; }
+.ty-stage__lights i:nth-child(3) { left: 40%; width: 18%; opacity: .6; animation-duration: 9s; animation-delay: -2s; }
+@keyframes ty-sweep { from { transform: rotate(22deg); } to { transform: rotate(-12deg); } }
+.ty-stage .gs-hud, .ty-stage .gs-arena, .ty-stage .gs-timer, .ty-stage .gs-banner, .ty-stage .gs-win { z-index: 2; }
+.ty-stage[data-stage="respin"] { --gs-banner: rgba(214, 120, 10, .92); }
+.ty-hubmult strong { color: #b8320f; }
+.ty-hublogo strong { color: #7a2a06; font-size: clamp(.9rem, 2.6vw, 1.15rem); letter-spacing: .04em; }
+.ty-hublogo span { color: #7a2a06; }
+.ty-multtag {
+  position: absolute;
+  top: 6%;
+  left: -2%;
+  z-index: 3;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe39a, #ffb13d);
+  color: #3a1300;
+  font-size: .9rem;
+  font-weight: 900;
+  box-shadow: 0 0 0 2px #7a3008, 0 0 26px -2px rgba(255, 190, 60, .8);
+  animation: gs-boost .5s cubic-bezier(.2, .7, .3, 1.4) both;
+}
+
+/* ---- Cơ Hội card -------------------------------------------------------------------------------------------------------- */
+.ty-cardwrap { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 10px; pointer-events: none; }
+.ty-cardwrap__note { padding: 5px 12px; border-radius: 999px; background: rgba(20, 6, 10, .85); color: var(--ty-gold); font-size: .8rem; font-weight: 800; }
+.ty-card { width: 168px; aspect-ratio: 5 / 7; perspective: 900px; animation: ty-card-in .75s cubic-bezier(.2, .7, .3, 1.15) both; }
+@keyframes ty-card-in { from { opacity: 0; transform: translate(120px, -160px) rotate(25deg) scale(.4); } to { opacity: 1; transform: none; } }
+.ty-card__inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.3, .7, .2, 1); }
+.ty-card.is-flipped .ty-card__inner { transform: rotateY(180deg); }
+.ty-card__back, .ty-card__front {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  border-radius: 16px;
+  backface-visibility: hidden;
+  text-align: center;
+}
+.ty-card__back { background: repeating-linear-gradient(45deg, rgba(255, 255, 255, .08) 0 6px, transparent 6px 12px), linear-gradient(160deg, #ffb13d, #e8620f); color: #fff; box-shadow: inset 0 0 0 4px #fff3c4, 0 18px 40px -12px rgba(0, 0, 0, .75); }
+.ty-card__back span { font-size: 4.4rem; font-weight: 900; line-height: 1; text-shadow: 0 4px 0 rgba(120, 40, 0, .5); }
+.ty-card__back strong { font-size: .95rem; font-weight: 900; letter-spacing: .16em; }
+.ty-card__front { background: var(--ty-cream); color: #3a1c06; transform: rotateY(180deg); box-shadow: inset 0 0 0 4px #ff9f1c, inset 0 0 0 8px var(--ty-cream), inset 0 0 0 9px rgba(255, 159, 28, .5), 0 18px 40px -12px rgba(0, 0, 0, .75); }
+.ty-card__front small { color: #b8320f; font-size: .72rem; font-weight: 900; letter-spacing: .14em; }
+.ty-card__front strong { color: var(--ty-red); font-size: 3rem; font-weight: 900; line-height: 1; }
+.ty-card__front span { font-size: .82rem; font-weight: 800; }
+.ty-card__front em { margin-top: 4px; padding: 2px 10px; border-radius: 999px; background: #3a1c06; color: var(--ty-gold); font-size: .74rem; font-style: normal; font-weight: 900; }
+.ty-card__front[data-kind="multiplier"] strong { color: #6b2fb3; }
+
+/* ---- the betting board ------------------------------------------------------------------------------------------------- */
+.ty-board { display: grid; gap: 8px; }
+.ty-board__numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ty-board__bonus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ty-spot {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  min-height: 96px;
+  padding: 10px 4px 7px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: radial-gradient(ellipse 80% 60% at 50% 0%, color-mix(in srgb, var(--tone) 30%, transparent), transparent 70%), linear-gradient(170deg, #2a1018, #140810 90%);
+  color: var(--dby-text);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tone) 55%, transparent), 0 10px 22px -18px #000;
+  transition: transform .16s var(--dby-ease), box-shadow .2s ease, opacity .2s ease, filter .2s ease;
+}
+.ty-spot:hover:not(:disabled) { transform: translateY(-2px); box-shadow: inset 0 0 0 2px var(--tone), 0 12px 24px -14px var(--tone); }
+.ty-spot:active:not(:disabled) { transform: translateY(0) scale(.98); }
+.ty-spot:disabled { cursor: default; opacity: .72; }
+.ty-spot[data-outcome] { opacity: 1; }
+.ty-spot[data-outcome="win"] { box-shadow: inset 0 0 0 2.5px var(--tone), 0 0 30px -6px var(--tone); animation: dby-glow 1s ease-in-out 2; }
+.ty-spot[data-outcome="lose"] { filter: grayscale(.6) brightness(.66); }
+.ty-spot[data-lit] { box-shadow: inset 0 0 0 2px var(--ty-gold), 0 0 22px -6px var(--ty-gold); }
+.ty-spot--bonus { min-height: 74px; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; justify-items: start; column-gap: 10px; padding: 10px 12px 8px; text-align: left; }
+.ty-spot--bonus .ty-spot__art { grid-row: 1 / span 2; align-self: center; }
+.ty-spot__coin {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--fill) 45%, color-mix(in srgb, var(--fill) 60%, #000));
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 900;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .55);
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .55), 0 6px 14px -6px rgba(0, 0, 0, .8);
+}
+.ty-spot[data-spot="1"] .ty-spot__coin { color: #3a2a10; text-shadow: none; }
+.ty-spot__art { display: inline-grid; justify-items: center; gap: 2px; }
+.ty-spot__art b { color: color-mix(in srgb, var(--tone) 62%, #fff); font-size: .86rem; font-weight: 900; letter-spacing: .04em; text-shadow: 0 0 12px color-mix(in srgb, var(--tone) 60%, transparent); }
+.ty-spot__pays { color: #f1dfc0; font-size: .66rem; font-weight: 700; opacity: .85; }
+.ty-spot__stake { display: inline-flex; align-items: center; gap: 4px; min-height: 18px; padding: 0 7px 0 3px; border-radius: 999px; background: rgba(0, 0, 0, .45); font-size: .7rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ty-spot__stake[data-empty] { visibility: hidden; }
+.ty-spot__stake.is-pending { opacity: .7; }
+.ty-spot__stake .dby-coin { width: 11px; height: 11px; }
+.ty-spot--bonus .ty-spot__stake { grid-column: 2; }
+.ty-spot__mult { position: absolute; top: 5px; right: 5px; padding: 1px 7px; border-radius: 999px; background: var(--ty-gold); color: #3a1300; font-size: .62rem; font-weight: 900; animation: gs-boost .45s cubic-bezier(.2, .7, .3, 1.4) both; }
+/* On the wide board-game spots the tag sits bottom right, clear of the "Ít nhất N lượt" line. */
+.ty-spot--bonus .ty-spot__mult { top: auto; bottom: 6px; }
+
+/* ---- faces, dice, token -------------------------------------------------------------------------------------------------- */
+.ty-face {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--fill);
+  color: #fff;
+  font-size: .62rem;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .5);
+}
+.ty-face--chance { background: linear-gradient(160deg, #ffb13d, #e8620f); font-size: .72rem; }
+.ty-face--big { width: 52px; height: 52px; font-size: 1.5rem; }
+.gs-strip .ty-face, .gs-road .ty-face { color: #1a0a06; }
+.ty-diceicon { position: relative; display: inline-flex; align-items: center; gap: 1px; }
+.ty-diceicon svg:last-of-type { margin-left: -4px; transform: rotate(12deg); }
+.ty-diceicon b { position: absolute; right: -6px; bottom: -6px; min-width: 13px; padding: 0 2px; border-radius: 999px; background: #ffd27a; color: #3a1300; font-size: .5rem; font-weight: 900; line-height: 13px; text-align: center; }
+.ty-die { display: block; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .45)); }
+.ty-die.is-tumbling { animation: ty-tumble .32s linear infinite; }
+@keyframes ty-tumble { 0% { transform: rotate(0deg) translateY(0); } 50% { transform: rotate(180deg) translateY(-6px); } 100% { transform: rotate(360deg) translateY(0); } }
+
+/* ---- Bàn Cờ -------------------------------------------------------------------------------------------------------- */
+.tyb { position: relative; display: grid; gap: 6px; width: 100%; }
+.tyb__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.tyb__title { color: #fbe9cf; font-size: .95rem; font-weight: 800; }
+.tyb__title b { color: var(--ty-gold); }
+.tyb__mult, .tyb__watch, .tyb__factor { padding: 2px 10px; border-radius: 999px; font-size: .72rem; font-weight: 800; }
+.tyb__mult { background: var(--ty-gold); color: #3a1300; }
+.tyb__watch { background: rgba(255, 255, 255, .1); color: var(--dby-muted); }
+.tyb__hud { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.tyb__hud span { padding: 3px 10px; border-radius: 999px; background: rgba(20, 6, 10, .78); color: #f1dfc0; font-size: .76rem; box-shadow: inset 0 0 0 1px rgba(255, 210, 122, .3); }
+.tyb__hud b { color: var(--ty-gold); font-weight: 900; font-variant-numeric: tabular-nums; }
+.tyb__factor { background: #3fd98c !important; color: #06240f !important; font-weight: 900; }
+.tyb__stage { position: relative; padding: 4px 6px 14px; perspective: 1100px; }
+.tyb__plane { position: relative; width: min(100%, 540px); margin: 0 auto; transform: rotateX(26deg); transform-origin: 50% 70%; transform-style: preserve-3d; }
+.tyb__grid {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  grid-template-rows: repeat(11, minmax(0, 1fr));
+  gap: 2px;
+  aspect-ratio: 1;
+  padding: 5px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, #e0d2ae, #c7b383);
+  box-shadow: 0 0 0 3px #7a3008, 0 30px 50px -20px rgba(0, 0, 0, .9);
+}
+.tyb__sq {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  padding: 1px 1px 2px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--ty-cream);
+  color: #3a2a10;
+  transition: box-shadow .2s ease, background .2s ease;
+}
+.tyb__band { display: block; width: 100%; height: 20%; min-height: 4px; border-radius: 2px; background: var(--group); }
+.tyb__icon { display: grid; place-items: center; min-height: 12px; color: #7a3008; }
+.tyb__name { display: -webkit-box; max-width: 100%; overflow: hidden; font-size: .4rem; font-weight: 800; line-height: 1.05; text-align: center; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tyb__prize { color: #b8320f; font-size: .52rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.tyb__prize.is-card { color: #e8620f; }
+.tyb__prize.is-go { color: #1f8a4a; }
+.tyb__houses { position: absolute; right: 2px; bottom: 2px; left: 2px; display: flex; justify-content: center; gap: 1px; }
+.tyb__houses i { width: 5px; height: 5px; border-radius: 1px; background: #1f9d55; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .3); animation: ty-house .35s cubic-bezier(.2, .7, .3, 1.5) both; }
+.tyb__houses.is-hotel i { width: 12px; background: #d2352b; }
+@keyframes ty-house { from { transform: translateY(-8px) scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
+.tyb__sq.is-corner { background: linear-gradient(160deg, #fff3c4, #ffd98a); }
+.tyb__sq--gotojail.is-corner { background: linear-gradient(160deg, #ffd0c4, #ff9a8a); }
+.tyb__sq--parking.is-corner { background: linear-gradient(160deg, #d8f5df, #9fe0b4); }
+.tyb__sq.is-corner .tyb__name { font-size: .46rem; }
+.tyb__sq--chance .tyb__icon, .tyb__sq--chest .tyb__icon { color: #e8620f; }
+.tyb__sq--tax { background: #f0e6d0; }
+.tyb__sq.is-visited { box-shadow: inset 0 0 0 1.5px rgba(184, 50, 15, .55); }
+.tyb__sq.is-landed { box-shadow: inset 0 0 0 2.5px #ff7a1a, 0 0 16px 2px rgba(255, 140, 40, .85); z-index: 1; }
+.tyb__center { position: relative; grid-area: 2 / 2 / 11 / 11; display: grid; place-content: center; justify-items: center; gap: 10px; border-radius: 8px; background: radial-gradient(circle, rgba(255, 250, 235, .9), rgba(224, 210, 174, .6)); }
+.tyb__logo { display: grid; justify-items: center; color: var(--ty-red); font-size: clamp(1.1rem, 4vw, 2rem); font-weight: 900; letter-spacing: .06em; line-height: .95; transform: rotate(-8deg); text-shadow: 0 2px 0 #fff3c4, 0 4px 0 rgba(122, 48, 8, .35); }
+.tyb__logo small { color: #7a3008; font-size: .5em; letter-spacing: .3em; }
+.tyb__dice { display: flex; gap: 10px; padding: 8px 12px; border-radius: 14px; background: rgba(58, 28, 6, .85); box-shadow: inset 0 0 0 2px rgba(255, 210, 122, .5); }
+.tyb__dice.is-double { box-shadow: inset 0 0 0 2px #3fd98c, 0 0 18px -2px #3fd98c; }
+.tyb__double { padding: 2px 10px; border-radius: 999px; background: #3fd98c; color: #06240f; font-size: .74rem; font-weight: 900; animation: gs-boost .4s cubic-bezier(.2, .7, .3, 1.4) both; }
+.tyb__token {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -80%) translateZ(calc(var(--lift, 0px) + 10px)) rotateX(-26deg);
+  transition: left .1s linear, top .1s linear, transform .1s linear;
+  filter: drop-shadow(0 6px 6px rgba(0, 0, 0, .55));
+  pointer-events: none;
+}
+.tyb__token[data-jail] .ty-token__svg { filter: grayscale(.4); }
+.tyb__pop {
+  position: absolute;
+  z-index: 4;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #3a1c06;
+  color: var(--ty-gold);
+  font-size: .84rem;
+  font-weight: 900;
+  white-space: nowrap;
+  transform: translate(-50%, -260%) rotateX(-26deg);
+  box-shadow: 0 0 0 2px var(--ty-gold);
+  animation: ty-pop 1s ease-out both;
+  pointer-events: none;
+}
+.tyb__pop[data-tone="jail"] { background: #6b0f12; color: #fff; box-shadow: 0 0 0 2px #ff6170; }
+.tyb__pop[data-tone="none"] { background: rgba(20, 6, 10, .85); color: #f1dfc0; box-shadow: none; }
+@keyframes ty-pop { from { opacity: 0; margin-top: 10px; } 20% { opacity: 1; margin-top: 0; } to { opacity: 1; margin-top: -10px; } }
+.tyb__go {
+  position: absolute;
+  top: 40%;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  padding: 8px;
+  background: linear-gradient(90deg, transparent, rgba(31, 138, 74, .92) 15%, rgba(31, 138, 74, .92) 85%, transparent);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 900;
+  letter-spacing: .1em;
+  text-align: center;
+  animation: gs-banner 1.6s var(--dby-ease) both;
+  pointer-events: none;
+}
+.tyb__go.is-jail { background: linear-gradient(90deg, transparent, rgba(190, 24, 40, .92) 15%, rgba(190, 24, 40, .92) 85%, transparent); }
+.tyb__caption { justify-self: center; margin: 0; padding: 6px 14px; border-radius: 999px; background: rgba(20, 6, 10, .8); color: #fbe9cf; font-size: .86rem; font-weight: 800; text-align: center; }
+
+@media (max-width: 480px) {
+  .ty-board, .ty-board__numbers, .ty-board__bonus { gap: 6px; }
+  .ty-spot { min-height: 80px; padding: 8px 3px 5px; border-radius: 13px; }
+  .ty-spot--bonus { min-height: 60px; padding: 8px 10px 6px; }
+  .ty-spot__coin { width: 36px; height: 36px; font-size: 1.05rem; }
+  .ty-spot__pays { font-size: .58rem; }
+  .ty-card { width: 132px; }
+  .ty-card__back span { font-size: 3.4rem; }
+  .ty-card__front strong { font-size: 2.3rem; }
+  .ty-multtag { font-size: .74rem; padding: 4px 9px; }
+  .tyb__stage { padding: 2px 0 10px; }
+  .tyb__plane { transform: rotateX(18deg); }
+  .tyb__grid { gap: 1px; padding: 3px; border-radius: 10px; }
+  .tyb__name { display: none; }
+  .tyb__prize { font-size: .44rem; }
+  .tyb__icon svg { width: 10px; height: 10px; }
+  .tyb__houses i { width: 3px; height: 3px; }
+  .tyb__houses.is-hotel i { width: 8px; }
+  .tyb__dice { gap: 6px; padding: 5px 8px; }
+  .tyb__dice .ty-die { width: 26px; height: 26px; }
+  .tyb__caption { font-size: .74rem; }
+  .tyb__pop { font-size: .7rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ty-stage__lights i, .ty-multtag, .ty-card, .ty-spot[data-outcome="win"], .ty-spot__mult, .ty-die.is-tumbling, .tyb__houses i, .tyb__double, .tyb__pop, .tyb__go { animation: none !important; }
+  .ty-card__inner, .tyb__token { transition: none !important; }
+}

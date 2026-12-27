@@ -14,6 +14,8 @@ import { sicboService } from '../services/sicbo.service.js';
 import { baccaratService } from '../services/baccarat.service.js';
 import { stockService } from '../services/stock.service.js';
 import { funkyService } from '../services/funky.service.js';
+import { icefishService } from '../services/icefish.service.js';
+import { tycoonService } from '../services/tycoon.service.js';
 import { ok } from '../utils/response.js';
 
 /**
@@ -64,6 +66,14 @@ opsRouter.get('/stock/stats', validate({ query: z.object({ days: z.coerce.number
 /** GET /api/ops/funky/stats?days=14 — Funky Ember per day: rounds by kind of segment, slips, players, Ember staked and paid, biggest payout (plan/EMBER_FUNKY.md §4). */
 opsRouter.get('/funky/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
   ok(res, await funkyService.dailyStats(Number(req.query.days)));
+}));
+/** GET /api/ops/icefish/stats?days=14: Câu Cá Băng per day: rounds by spot, fish rounds, slips, players, Ember staked and paid, biggest payout (plan/EMBER_ICEFISH.md, mục 4). */
+opsRouter.get('/icefish/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
+  ok(res, await icefishService.dailyStats(Number(req.query.days)));
+}));
+/** GET /api/ops/tycoon/stats?days=14: Tỷ Phú Ember per day: rounds by last stop, board and number rounds, slips, players, Ember staked and paid, biggest payout (plan/EMBER_TYCOON.md, mục 4). */
+opsRouter.get('/tycoon/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
+  ok(res, await tycoonService.dailyStats(Number(req.query.days)));
 }));
 opsRouter.get('/slot/stats', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }) }), asyncHandler(async (req, res) => {
   ok(res, await slotService.dailyStats(Number(req.query.days)));

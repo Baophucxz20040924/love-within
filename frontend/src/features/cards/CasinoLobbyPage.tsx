@@ -8,6 +8,8 @@ import './casino.css';
  * all use the same Ember balance; results are random and every round can be checked from its seed.
  */
 const GAMES = [
+  { id: 'tycoon', name: 'Tỷ Phú Ember', note: 'Vòng quay và bàn cờ', href: '/friends/cards/casino/tycoon', isNew: true, Art: TycoonArt },
+  { id: 'icefish', name: 'Câu Cá Băng', note: 'Câu cá trên hồ băng', href: '/friends/cards/casino/icefish', isNew: true, Art: IcefishArt },
   { id: 'funky', name: 'Funky Ember', note: 'Vòng quay vũ trường', href: '/friends/cards/casino/funky', isNew: true, Art: FunkyArt },
   { id: 'stock', name: 'Sàn Ember', note: 'Lên hay xuống?', href: '/friends/cards/casino/stock', isNew: true, Art: StockArt },
   { id: 'sicbo', name: 'Sicbo Ember', note: 'Tài xỉu có sét', href: '/friends/cards/casino/sicbo', isNew: true, Art: DiceArt },
@@ -36,6 +38,63 @@ export function CasinoLobbyPage() {
       <p className="casino__note">Ember chỉ là tiền trong Ember Duel, không nạp và không quy đổi ra tiền thật.</p>
     </div>
   </Page>;
+}
+
+/** Tỷ Phú Ember: a gold-rimmed wheel above a corner of the board, two dice and a flame token. */
+function TycoonArt() {
+  const colors = ['#e0b02a', '#ece6d6', '#33b864', '#ece6d6', '#e8434a', '#ece6d6', '#3577e0', '#9b4dca', '#ece6d6', '#33b864', '#ff9f1c', '#ece6d6'];
+  const slice = (index: number) => {
+    const a0 = (index / colors.length) * Math.PI * 2;
+    const a1 = ((index + 1) / colors.length) * Math.PI * 2;
+    const p = (a: number) => `${(50 + 27 * Math.sin(a)).toFixed(2)} ${(38 - 27 * Math.cos(a)).toFixed(2)}`;
+    return `M50 38 L${p(a0)} A27 27 0 0 1 ${p(a1)} Z`;
+  };
+  return <svg viewBox="0 0 100 100" className="casino-card__svg" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="ty-tile-bg" cx=".5" cy=".25" r=".95"><stop offset="0" stopColor="#6a1a22" /><stop offset=".6" stopColor="#2c0b14" /><stop offset="1" stopColor="#14060b" /></radialGradient>
+      <linearGradient id="ty-tile-board" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f3ecd6" /><stop offset="1" stopColor="#d7c9a4" /></linearGradient>
+    </defs>
+    <rect width="100" height="100" fill="url(#ty-tile-bg)" />
+    <path d="M10 100 L22 66 L78 66 L90 100 Z" fill="url(#ty-tile-board)" />
+    {[0, 1, 2, 3, 4, 5].map(index => <rect key={index} x={23.5 + index * 9} y="67" width="8" height="3" fill={['#2dd4bf', '#a3e635', '#38bdf8', '#818cf8', '#e879f9', '#fb923c'][index]} />)}
+    <path d="M22 66 L78 66" stroke="#8a6a2a" strokeWidth=".8" />
+    <circle cx="50" cy="38" r="31" fill="#5a3208" stroke="#ffd27a" strokeWidth="2.5" />
+    {colors.map((color, index) => <path key={index} d={slice(index)} fill={color} stroke="#3a1c06" strokeWidth=".5" />)}
+    <circle cx="50" cy="38" r="8" fill="#ffbf4d" stroke="#7a3008" strokeWidth="1.2" />
+    <path d="M45 3 h10 l-5 9 Z" fill="#ff4b4b" stroke="#4a0808" strokeWidth=".8" />
+    <g transform="translate(30 78) rotate(-12)"><rect x="-6" y="-6" width="12" height="12" rx="2.5" fill="#fffdf6" /><circle cx="-2.5" cy="-2.5" r="1.3" fill="#2a1a10" /><circle cx="2.5" cy="2.5" r="1.3" fill="#2a1a10" /></g>
+    <g transform="translate(44 82) rotate(10)"><rect x="-6" y="-6" width="12" height="12" rx="2.5" fill="#fffdf6" /><circle cx="0" cy="0" r="1.6" fill="#d62f3a" /></g>
+    <g transform="translate(66 72)">
+      <path d="M-6 14h12l-1.5-4h-9Z" fill="#c9952a" />
+      <path d="M0 -6c-5 5.5-7 9.5-7 13.5a7 7 0 0 0 14 0C7 3.5 5 -.5 0 -6Z" fill="#ff7a1a" stroke="#7a2a06" strokeWidth=".8" />
+      <path d="M0 1c-2.3 3-3.4 5.2-3.4 7.4a3.4 3.4 0 0 0 6.8 0C3.4 6.2 2.3 4 0 1Z" fill="#ffe27a" />
+    </g>
+  </svg>;
+}
+
+/** Câu Cá Băng: an arctic night, aurora, and a red fish leaping out of a hole in the ice on a line. */
+function IcefishArt() {
+  return <svg viewBox="0 0 100 100" className="casino-card__svg" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="if-tile-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#061633" /><stop offset=".62" stopColor="#11466a" /><stop offset="1" stopColor="#1d6a86" /></linearGradient>
+      <linearGradient id="if-tile-aurora" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#3dffc0" stopOpacity="0" /><stop offset=".45" stopColor="#3dffc0" stopOpacity=".55" /><stop offset="1" stopColor="#9a7dff" stopOpacity="0" /></linearGradient>
+      <linearGradient id="if-tile-ice" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#e3f6ff" /><stop offset="1" stopColor="#7fbedd" /></linearGradient>
+    </defs>
+    <rect width="100" height="100" fill="url(#if-tile-sky)" />
+    <path d="M-5 26 C20 12 38 34 58 18 S88 8 105 20 L105 30 C84 18 68 40 52 30 S18 26 -5 38 Z" fill="url(#if-tile-aurora)" />
+    {[[14, 10], [30, 18], [74, 8], [88, 26], [50, 6]].map(([x, y]) => <circle key={x} cx={x} cy={y} r=".9" fill="#e8f6ff" />)}
+    <path d="M0 64 L18 56 L30 62 L46 52 L62 60 L78 50 L100 58 L100 66 L0 66 Z" fill="#0d3352" />
+    <rect x="0" y="64" width="100" height="36" fill="url(#if-tile-ice)" />
+    <ellipse cx="50" cy="78" rx="18" ry="5.5" fill="#f2fbff" /><ellipse cx="50" cy="77.5" rx="15" ry="4.2" fill="#08233a" />
+    <path d="M100 0 Q78 6 66 18" stroke="#3a2412" strokeWidth="2" fill="none" strokeLinecap="round" />
+    <path d="M66 18 Q60 34 52 44" stroke="#eaf6ff" strokeWidth=".7" fill="none" />
+    <g transform="translate(50 56) rotate(-62) scale(1.45)">
+      <path d="M-9.5 0c2.6-4.6 8.6-6.1 13-3.2L9 -6.8v13.6l-5.5-3.6c-4.4 2.9-10.4 1.4-13-3.2Z" fill="#ff4b5c" stroke="#5a0d18" strokeWidth=".7" />
+      <circle cx="-5.6" cy="-1" r="1" fill="#14060a" />
+    </g>
+    {[[38, 70], [62, 69], [44, 64], [57, 63]].map(([x, y], index) => <circle key={index} cx={x} cy={y} r={index > 1 ? 1.2 : 1.7} fill="#dff4ff" />)}
+    <rect x="58" y="34" width="22" height="10" rx="5" fill="#ffd27a" /><text x="69" y="41.6" textAnchor="middle" fontSize="7" fontWeight="900" fill="#3a1300">×500</text>
+  </svg>;
 }
 
 /** Funky Ember: a disco ball over a neon wheel with letters, stage lights sweeping down. */

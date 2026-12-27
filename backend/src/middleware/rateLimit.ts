@@ -153,6 +153,12 @@ export const stockBetLimiter = make(60_000, 240, 'Bạn đặt lệnh quá nhanh
 /** Funky Ember: watches (five marks per round per open screen) and slips, glass and ladder picks. */
 export const funkyWatchLimiter = make(60_000, 90, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
 export const funkyBetLimiter = make(60_000, 240, 'Bạn đặt cược quá nhanh, đợi một chút nhé.', true);
+/** Câu Cá Băng: watches (four marks per round per open screen) and slips. */
+export const icefishWatchLimiter = make(60_000, 90, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
+export const icefishBetLimiter = make(60_000, 240, 'Bạn đặt cược quá nhanh, đợi một chút nhé.', true);
+/** Tỷ Phú Ember: watches (up to six marks per round per open screen) and slips. */
+export const tycoonWatchLimiter = make(60_000, 120, 'Bạn tải dữ liệu quá nhanh, thử lại sau.', true);
+export const tycoonBetLimiter = make(60_000, 240, 'Bạn đặt cược quá nhanh, đợi một chút nhé.', true);
 
 /** Finance assistant insights: 10 / hour per user (cached results also count). */
 export const assistantInsightsLimiter = make(60 * 60_000, 10, 'Bạn làm mới phân tích quá nhiều lần, thử lại sau.', true);
