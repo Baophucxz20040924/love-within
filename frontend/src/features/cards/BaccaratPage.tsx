@@ -27,6 +27,16 @@ const ranks = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']
 const suits = ['♠', '♥', '♦', '♣'];
 const money = (value: number) => value.toLocaleString('vi-VN');
 const totalStake = (stakes: BaccaratStakes) => Object.values(stakes).reduce((sum, amount) => sum + amount, 0);
+function addStakes(base: BaccaratStakes, extra: BaccaratStakes): BaccaratStakes {
+  const next = { ...base };
+  for (const spot of spots) next[spot] = (next[spot] ?? 0) + (extra[spot] ?? 0);
+  return next;
+}
+function subtractStakes(base: BaccaratStakes, extra: BaccaratStakes): BaccaratStakes {
+  const next = { ...base };
+  for (const spot of spots) next[spot] = Math.max(0, (next[spot] ?? 0) - (extra[spot] ?? 0));
+  return next;
+}
 const rankOf = (card: number) => ranks[Math.floor(card / 4)] ?? '?';
 const suitOf = (card: number) => suits[card % 4] ?? '♠';
 const totalOf = (cards: number[]) => cards.reduce((sum, card) => sum + Math.min(Math.floor(card / 4) + 1, 10), 0) % 10;
@@ -182,6 +192,11 @@ export function BaccaratPage() {
   const chip = affordable.includes(chipChoice) ? chipChoice : affordable[0] ?? 0;
   const [clock, setClock] = useState(Date.now());
   const [busy, setBusy] = useState(false);
+  // Keep chips that are on their way visible and reserved. The API response is
+  // serialized below, so the query snapshot can otherwise lag several taps.
+  const [pendingStakes, setPendingStakes] = useState<BaccaratStakes>({});
+  const pendingRef = useRef<BaccaratStakes>({});
+  const pendingGeneration = useRef(0);
   const sending = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -199,7 +214,12 @@ export function BaccaratPage() {
     for (const [spot, amount] of Object.entries(bet.stakes)) sum[spot as BaccaratSpot] = (sum[spot as BaccaratSpot] ?? 0) + (amount ?? 0);
     return sum;
   }, {}), [data?.bets]);
-  const staked = totalStake(placed);
+  const shownPlaced = useMemo(() => {
+    const next = { ...placed };
+    for (const spot of spots) next[spot] = (next[spot] ?? 0) + (pendingStakes[spot] ?? 0);
+    return next;
+  }, [placed, pendingStakes]);
+  const staked = totalStake(shownPlaced);
   const lastBet = data?.bets.filter(bet => bet.status === 'open').at(-1);
   const repeat = staked === 0 ? data?.lastStakes : null;
   const repeatCost = repeat ? totalStake(repeat) : 0;
@@ -212,6 +232,12 @@ export function BaccaratPage() {
     dropChip: (spot, value) => place({ [spot]: value } as BaccaratStakes), withdraw: async id => updateBet(() => cardsApi.baccaratWithdraw(id)),
     move: async () => undefined, onError: cause => setError(cause instanceof Error ? cause.message : 'Không thể cập nhật cược.'),
     onSound: kind => { if (kind === 'pick') audioRef.current?.chip(); else if (kind === 'drop') audioRef.current?.placed(); else audioRef.current?.chip(); } });
+
+  useEffect(() => {
+    pendingGeneration.current += 1;
+    pendingRef.current = {};
+    setPendingStakes({});
+  }, [round?.id]);
 
   useEffect(() => {
     const audio = new BaccaratAudio();
@@ -266,12 +292,27 @@ export function BaccaratPage() {
 
   function place(stakes: BaccaratStakes) {
     if (!data || !round) return;
+    const snapshot = client.getQueryData<BaccaratState>(queryKey) ?? data;
+    if (snapshot.round.id !== round.id) return;
     const cost = totalStake(stakes);
-    if (cost <= 0 || cost > data.balance) return;
+    const reserved = totalStake(pendingRef.current);
+    if (cost <= 0 || cost + reserved > snapshot.balance) return;
+    pendingRef.current = addStakes(pendingRef.current, stakes);
+    setPendingStakes(pendingRef.current);
+    const queuedRoundId = round.id;
+    const generation = pendingGeneration.current;
     betChain.current = betChain.current.then(async () => {
-      const snapshot = client.getQueryData<BaccaratState>(queryKey) ?? data;
-      await updateBet(() => cardsApi.baccaratBet({ operationId: crypto.randomUUID(), expectedRevision: snapshot.revision }, snapshot.round.id, stakes));
-    });
+      if (pendingGeneration.current !== generation) return;
+      const latest = client.getQueryData<BaccaratState>(queryKey);
+      if (!latest || latest.round.id !== queuedRoundId) return;
+      try {
+        await updateBet(() => cardsApi.baccaratBet({ operationId: crypto.randomUUID(), expectedRevision: latest.revision }, latest.round.id, stakes));
+      } finally {
+        if (pendingGeneration.current !== generation) return;
+        pendingRef.current = subtractStakes(pendingRef.current, stakes);
+        setPendingStakes(pendingRef.current);
+      }
+    }).catch(() => undefined);
   }
 
   async function claimStarter() {
@@ -352,12 +393,13 @@ export function BaccaratPage() {
         <div className="bc-board">
           <div className="bc-spots" aria-label="Các cửa cược">{spots.map(spot => {
             const info = spotInfo[spot];
-            const stake = placed[spot] ?? 0;
+            const stake = shownPlaced[spot] ?? 0;
             const pair = spot === 'playerPair' ? round?.player : spot === 'bankerPair' ? round?.banker : null;
             const won = Boolean(round?.winner && (round.winner === spot
               || (pair && pair.length >= 2 && Math.floor(pair[0]! / 4) === Math.floor(pair[1]! / 4))));
-            return <button key={spot} type="button" data-spot={spot} data-drop-spot={spot} data-win={won || undefined}
-              className={`bc-spot bc-spot--${info.tone}`} disabled={!controlsOpen || !chip || chip > data.balance} onClick={() => place({ [spot]: chip })}>
+            return <button key={spot} type="button" data-spot={spot} data-drop-spot={spot} data-drop-over={table.drag?.over === spot || undefined} data-win={won || undefined}
+              className={`bc-spot bc-spot--${info.tone}`} disabled={!controlsOpen || !chip || chip > data.balance}
+              onClick={() => { if (table.clickAllowed(spot)) place({ [spot]: chip }); }}>
               <span className="bc-spot__label">{info.label}</span><b>{info.payout}</b>
               <small className={stake > 0 ? 'has-stake' : undefined}>{stake > 0 ? `${money(stake)} Ember` : '—'}</small>
             </button>;
@@ -375,7 +417,7 @@ export function BaccaratPage() {
                   <Icon name="undo" size={16} />Hoàn tác
                 </button>
                 <button type="button" disabled={!controlsOpen || !staked || staked > data.balance}
-                  title="Thêm đúng số Ember đã đặt ở từng cửa" onClick={() => place(placed)}>
+                  title="Thêm đúng số Ember đã đặt ở từng cửa" onClick={() => place(shownPlaced)}>
                   <b aria-hidden="true">×2</b>Gấp đôi
                 </button>
               </div>
