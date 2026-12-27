@@ -200,7 +200,12 @@ body:has(.baccarat-page) {
   animation: bc-deal .28s ease-out both;
 }
 .bc-playing-card[data-red] { color: #b21e39; }
-.bc-playing-card[data-lightning] { border-color: #ffe8a2; box-shadow: 0 0 14px #f5bf74d2; }
+.bc-playing-card[data-lightning] {
+  border-color: #ffe8a2;
+  color: #4a2a0b;
+  background: linear-gradient(145deg, #fff6b0 0%, #f5c85f 48%, #d8942d 100%);
+  box-shadow: 0 0 0 2px #ffe59b55, 0 0 18px #f5bf74e6;
+}
 .bc-card__corner { position: absolute; top: 4px; left: 5px; display: grid; justify-items: center; gap: 1px; font-size: clamp(.49rem, 1.4vw, .78rem); line-height: 1; }
 .bc-card__corner--opposite { inset: auto 5px 4px auto; transform: rotate(180deg); }
 .bc-card__pip { font-size: clamp(1.15rem, 4vw, 2.35rem); }
@@ -317,7 +322,7 @@ body:has(.baccarat-page) {
   --chip: #c18745;
   display: grid;
   place-items: center;
-  width: clamp(34px, 9vw, 47px);
+  width: clamp(42px, 11vw, 56px);
   aspect-ratio: 1;
   padding: 0;
   border: 3px dashed #f9eddbb6;
@@ -328,6 +333,7 @@ body:has(.baccarat-page) {
   font-size: .7rem;
   font-weight: 850;
   cursor: pointer;
+  touch-action: none;
 }
 .baccarat-page .dby-chip[data-tier="1"] { --chip: #4375a1; }
 .baccarat-page .dby-chip[data-tier="2"] { --chip: #ae4657; }

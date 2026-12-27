@@ -4,12 +4,15 @@ import { Link } from 'react-router-dom';
 import { Page } from '../../components/StatusViews';
 import { Icon } from '../../components/Icon';
 import { Dialog, ChipRail } from './DerbyParts';
+import { DragGhost, useBetTable } from './betTable';
 import { cardsApi, cardsKey } from './api';
 import { ApiRequestError } from '../../lib/apiClient';
 import { useAuth } from '../auth/AuthContext';
 import { useCardState } from './useCardGame';
+import { BaccaratAudio } from './baccaratAudio';
 import type { BaccaratBet, BaccaratHistory, BaccaratRound, BaccaratSpot, BaccaratStakes, BaccaratState } from './baccaratTypes';
 import './cards.css';
+import './derby.css';
 import './baccarat.css';
 
 const spots: BaccaratSpot[] = ['player', 'tie', 'banker', 'playerPair', 'bankerPair'];
@@ -182,7 +185,7 @@ export function BaccaratPage() {
   const sending = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
-
+  const [soundReady, setSoundReady] = useState(false);
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 250);
     return () => window.clearInterval(timer);
@@ -200,10 +203,45 @@ export function BaccaratPage() {
   const lastBet = data?.bets.filter(bet => bet.status === 'open').at(-1);
   const repeat = staked === 0 ? data?.lastStakes : null;
   const repeatCost = repeat ? totalStake(repeat) : 0;
-  const controlsOpen = betting && !busy;
+  // Bets are queued with fresh revisions, so users can tap or drop several chips without waiting for each response.
+  const controlsOpen = betting;
+  const betChain = useRef(Promise.resolve());
+  const audioRef = useRef<BaccaratAudio | null>(null);
+  const cues = useRef<{ roundId: string | null; phase: string | null; cards: number; lightning: number; result: boolean }>({ roundId: null, phase: null, cards: 0, lightning: 0, result: false });
+  const table = useBetTable({ roundId: round?.id ?? null, open: Boolean(betting), openBetIds: data?.bets.filter(b => b.status === 'open').map(b => b.id) ?? [], sending: busy,
+    dropChip: (spot, value) => place({ [spot]: value } as BaccaratStakes), withdraw: async id => updateBet(() => cardsApi.baccaratWithdraw(id)),
+    move: async () => undefined, onError: cause => setError(cause instanceof Error ? cause.message : 'Không thể cập nhật cược.'),
+    onSound: kind => { if (kind === 'pick') audioRef.current?.chip(); else if (kind === 'drop') audioRef.current?.placed(); else audioRef.current?.chip(); } });
+
+  useEffect(() => {
+    const audio = new BaccaratAudio();
+    audioRef.current = audio;
+    const unlock = () => { audio.unlock(); window.setTimeout(() => setSoundReady(audio.unlocked), 60); };
+    const onVisibility = () => { if (document.hidden) audio.pause(); else audio.recover(); };
+    document.addEventListener('pointerdown', unlock, { passive: true });
+    document.addEventListener('keydown', unlock);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { document.removeEventListener('pointerdown', unlock); document.removeEventListener('keydown', unlock); document.removeEventListener('visibilitychange', onVisibility); audio.dispose(); audioRef.current = null; };
+  }, []);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !soundReady || !round) return;
+    const cue = cues.current;
+    if (cue.roundId !== round.id) Object.assign(cue, { roundId: round.id, phase: null, cards: 0, lightning: 0, result: false });
+    const cards = (round.player?.length ?? 0) + (round.banker?.length ?? 0);
+    const settledPaid = (data?.bets ?? []).filter(bet => bet.status === 'settled').reduce((sum, bet) => sum + bet.payout, 0);
+    const net = settledPaid - staked;
+    const lightning = round.lightning?.length ?? 0;
+    if (round.phase === 'locked' && cue.phase === 'betting') audio.lock();
+    if (round.phase === 'dealing' && cards > cue.cards) for (let i = cue.cards; i < cards; i += 1) audio.deal(i);
+    if (lightning > cue.lightning) for (let i = cue.lightning; i < lightning; i += 1) audio.lightning();
+    if (round.phase === 'result' && !cue.result) { audio.reveal(round.winner === 'tie'); if (staked > 0) window.setTimeout(() => (net > 0 ? audio.win() : net < 0 ? audio.lose() : undefined), 300); }
+    Object.assign(cue, { phase: round.phase, cards, lightning, result: round.phase === 'result' });
+  }, [round, soundReady, staked, data?.bets]);
 
   async function updateBet(send: () => Promise<BaccaratState>) {
-    if (!betting || sending.current) return;
+    if (!betting) return;
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -230,7 +268,10 @@ export function BaccaratPage() {
     if (!data || !round) return;
     const cost = totalStake(stakes);
     if (cost <= 0 || cost > data.balance) return;
-    void updateBet(() => cardsApi.baccaratBet({ operationId: crypto.randomUUID(), expectedRevision: data.revision }, round.id, stakes));
+    betChain.current = betChain.current.then(async () => {
+      const snapshot = client.getQueryData<BaccaratState>(queryKey) ?? data;
+      await updateBet(() => cardsApi.baccaratBet({ operationId: crypto.randomUUID(), expectedRevision: snapshot.revision }, snapshot.round.id, stakes));
+    });
   }
 
   async function claimStarter() {
@@ -315,7 +356,7 @@ export function BaccaratPage() {
             const pair = spot === 'playerPair' ? round?.player : spot === 'bankerPair' ? round?.banker : null;
             const won = Boolean(round?.winner && (round.winner === spot
               || (pair && pair.length >= 2 && Math.floor(pair[0]! / 4) === Math.floor(pair[1]! / 4))));
-            return <button key={spot} type="button" data-spot={spot} data-win={won || undefined}
+            return <button key={spot} type="button" data-spot={spot} data-drop-spot={spot} data-win={won || undefined}
               className={`bc-spot bc-spot--${info.tone}`} disabled={!controlsOpen || !chip || chip > data.balance} onClick={() => place({ [spot]: chip })}>
               <span className="bc-spot__label">{info.label}</span><b>{info.payout}</b>
               <small className={stake > 0 ? 'has-stake' : undefined}>{stake > 0 ? `${money(stake)} Ember` : '—'}</small>
@@ -323,7 +364,7 @@ export function BaccaratPage() {
           })}</div>
           <div className="bc-actions">
             <div><p className="bc-board__hint">Chọn chip rồi bấm vào cửa cược</p>
-              <ChipRail chips={data.config.chips} value={chip} onChange={setChip} disabledAbove={data.balance} />
+              <ChipRail chips={data.config.chips} value={chip} onChange={setChip} disabledAbove={data.balance} onChipDown={betting ? table.beginChip : undefined} />
               <div className="bc-bet-controls" role="group" aria-label="Chỉnh cược">
                 <button type="button" disabled={!controlsOpen || !repeatCost || repeatCost > data.balance}
                   title="Dùng lại các cửa và số Ember của ván đã cược gần nhất" onClick={() => repeat && place(repeat)}>
@@ -349,6 +390,7 @@ export function BaccaratPage() {
           </p>}
         </div>
       </section>
+      <DragGhost drag={table.drag} chips={data.config.chips} />
       {round && <RoundHistory rounds={history.data?.rounds ?? []} mine={history.data?.mine ?? []}
         loading={history.isLoading} failed={history.isError} current={round} />}
     </div>
