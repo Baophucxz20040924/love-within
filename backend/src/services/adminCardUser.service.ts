@@ -11,7 +11,9 @@ import type { AdminIdentity } from './admin.service.js';
 import { collectionView, migrateCollection, normalizeEntry } from './cardGame/economy.js';
 import { dayKey } from './cardGame/time.js';
 
-const MAX_EMBER = 100_000_000;
+/** 1.000 tỷ: far above any real balance, still exact in a JS number after gameplay increments. */
+export const ADMIN_MAX_EMBER = 1_000_000_000_000;
+const MAX_EMBER = ADMIN_MAX_EMBER;
 const MAX_CARD_COPIES = 1_000_000;
 const MAX_PACK_COUNT = 1_000_000;
 

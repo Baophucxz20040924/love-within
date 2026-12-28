@@ -7,7 +7,7 @@ import { emberDuelBalanceService } from '../services/emberDuelBalance.service.js
 import { emberDuelNoticeService } from '../services/emberDuelNotice.service.js';
 import { adminCardGiftService } from '../services/adminCardGift.service.js';
 import { adminPackGiftService } from '../services/adminPackGift.service.js';
-import { adminCardUserService } from '../services/adminCardUser.service.js';
+import { ADMIN_MAX_EMBER, adminCardUserService } from '../services/adminCardUser.service.js';
 
 export const adminLookupSchema = z.object({ email: z.string().trim().email('Email không hợp lệ').max(254) });
 export const adminTargetSchema = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'Tài khoản không hợp lệ') });
@@ -45,7 +45,7 @@ export const adminPackGiftSchema = z.strictObject({
   operationId: z.string().trim().min(8).max(100),
 });
 export const adminCardUserQuery = z.object({ email: z.string().trim().email('Email không hợp lệ').max(254) });
-export const adminSetEmberSchema = z.strictObject({ email: z.string().trim().email().max(254), expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 1), ember: z.number().int().min(0).max(100_000_000) });
+export const adminSetEmberSchema = z.strictObject({ email: z.string().trim().email().max(254), expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 1), ember: z.number().int().min(0).max(ADMIN_MAX_EMBER) });
 export const adminSetCardSchema = z.strictObject({ email: z.string().trim().email().max(254), expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 1), cardId: z.string().trim().min(1).max(64), level: z.number().int().min(0).max(10), count: z.number().int().min(0).max(1_000_000) });
 export const adminSetPackSchema = z.strictObject({ email: z.string().trim().email().max(254), expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 1), packId: z.string().trim().regex(/^[a-z][a-z0-9-]{1,40}$/), count: z.number().int().min(0).max(1_000_000) });
 const noticeId = z.string().regex(/^[a-f\d]{24}$/i, 'Mã thông báo không hợp lệ.');
@@ -56,6 +56,7 @@ const actor = (req: Request) => ({ userId: req.userId!, credentialVersion: req.c
 export const adminController = {
   async login(req: Request, res: Response): Promise<void> { ok(res, await adminService.login(req.body)); },
   async findUser(req: Request, res: Response): Promise<void> { ok(res, await adminService.findUser(actor(req), req.query.email as string)); },
+  async listUsers(req: Request, res: Response): Promise<void> { ok(res, await adminService.listUsers(actor(req))); },
   async resetPassword(req: Request, res: Response): Promise<void> { ok(res, await adminService.resetPassword(actor(req), req.params.id, req.body)); },
   async changePassword(req: Request, res: Response): Promise<void> { ok(res, await adminService.changePassword(actor(req), req.body)); },
   async getBalance(req: Request, res: Response): Promise<void> { ok(res, await emberDuelBalanceService.get(actor(req))); },

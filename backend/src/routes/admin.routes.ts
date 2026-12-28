@@ -12,6 +12,7 @@ export const adminRouter = Router();
 adminRouter.use(apiNoStore);
 adminRouter.post('/login', loginTotalLimiter, loginLimiter, validate({ body: loginSchema }), asyncHandler(adminController.login));
 adminRouter.use(requireAdmin);
+adminRouter.get('/users/list', adminLookupLimiter, asyncHandler(adminController.listUsers));
 adminRouter.get('/users', adminLookupLimiter, validate({ query: adminLookupSchema }), asyncHandler(adminController.findUser));
 adminRouter.post('/users/:id/reset-password', adminCredentialLimiter,
   validate({ params: adminTargetSchema, body: adminResetSchema }), asyncHandler(adminController.resetPassword));

@@ -71,6 +71,16 @@ export const userRepository = {
       .exec();
   },
 
+  /** Admin picker: app accounts only (never the admin), identity fields only, capped. */
+  listAppAccounts(limit: number) {
+    return User.find({ $or: [{ role: 'user' }, { role: { $exists: false } }], email: { $ne: 'admin@phucxz.com' } })
+      .select('_id displayName email')
+      .sort({ displayName: 1, email: 1 })
+      .limit(limit)
+      .lean<Pick<UserDoc, '_id' | 'displayName' | 'email'>[]>()
+      .exec();
+  },
+
   /** id → displayName for a few users in one query (no password hash or other fields loaded). */
   async findDisplayNames(ids: Types.ObjectId[]): Promise<Map<string, string>> {
     const users = await User.find({ _id: { $in: ids } }).select('displayName').lean().exec();

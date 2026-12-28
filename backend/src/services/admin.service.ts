@@ -11,6 +11,7 @@ import {
 } from './credential.service.js';
 
 export interface AdminIdentity { userId: string; credentialVersion: number }
+const ADMIN_USER_LIST_LIMIT = 1000;
 export interface AdminUserView {
   id: string;
   displayName: string;
@@ -52,6 +53,15 @@ export const adminService = {
       credentialVersion: credentialVersionOf(user), mustChangePassword: user.mustChangePassword === true,
       temporaryPasswordExpiresAt: user.temporaryPasswordExpiresAt?.toISOString() ?? null,
     } };
+  },
+
+  async listUsers(actor: AdminIdentity): Promise<{ users: { id: string; displayName: string; email: string }[]; truncated: boolean }> {
+    await credentialService.assertAdmin(actor.userId, actor.credentialVersion);
+    const rows = await userRepository.listAppAccounts(ADMIN_USER_LIST_LIMIT + 1);
+    return {
+      users: rows.slice(0, ADMIN_USER_LIST_LIMIT).map(user => ({ id: user._id.toString(), displayName: user.displayName, email: user.email })),
+      truncated: rows.length > ADMIN_USER_LIST_LIMIT,
+    };
   },
 
   async resetPassword(actor: AdminIdentity, targetId: string, input: { expectedCredentialVersion: number; currentAdminPassword: string }) {

@@ -122,6 +122,9 @@ async function fixture({ storedAccount = false, loginMode = 'required', expiryMs
           state.notices = state.notices.filter(notice => notice.id !== id);
           return send({ id });
         }
+        if (p === '/api/admin/users/list' && method === 'GET') {
+          return send({ users: [{ id: uid, displayName: 'Người dùng thử', email: userEmail }], truncated: false });
+        }
         if (p === '/api/admin/users' && method === 'GET') {
           state.lookups++; state.searchedEmail = url.searchParams.get('email');
           return send({ user: state.searchedEmail === userEmail ? { id: uid, displayName: 'Người dùng thử', email: userEmail, credentialVersion: state.version, mustChangePassword: state.resets > 0, temporaryPasswordExpiresAt: state.resets > 0 ? new Date(Date.now() + 86_400_000).toISOString() : null } : null });

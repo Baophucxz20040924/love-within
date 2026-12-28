@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ADMIN_EMAIL, AdminApiError, adminErrorMessage, type AdminCardUserCollectionRow, type AdminCardUserResult, type AdminNoticeList, type AdminSession, type AdminUser, type PasswordResetResult, type BalanceCardType, type CardBalanceResult, type CardBalanceRow, type CardBalanceValues } from './api';
+import { ADMIN_EMAIL, ADMIN_MAX_EMBER, AdminApiError, adminErrorMessage, type AdminCardUserCollectionRow, type AdminCardUserResult, type AdminNoticeList, type AdminSession, type AdminUser, type AdminUserList, type PasswordResetResult, type BalanceCardType, type CardBalanceResult, type CardBalanceRow, type CardBalanceValues } from './api';
 import type { AdminRequest } from './AdminApp';
 import { newPasswordError } from '../auth/passwordPolicy';
 import { RARITY_LABEL, THEME_LABEL } from '../cards/presentation';
@@ -17,6 +17,36 @@ function usePageLifetime() {
   }, []);
 }
 function aborted(error: unknown) { return error instanceof DOMException && error.name === 'AbortError'; }
+
+/** All app accounts, loaded once per page so admins pick instead of typing emails. */
+function useAdminUserList(request: AdminRequest) {
+  const [list, setList] = useState<AdminUserList | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const capture = usePageLifetime();
+  useEffect(() => {
+    const current = capture();
+    request<AdminUserList>('/users/list')
+      .then(result => { if (current()) setList({ users: Array.isArray(result.users) ? result.users : [], truncated: result.truncated === true }); })
+      .catch(cause => { if (current() && !aborted(cause)) setError(adminErrorMessage(cause)); });
+  }, [capture, request]);
+  return { list, error };
+}
+
+const USER_DATALIST_ID = 'admin-user-emails';
+function AdminUserDatalist({ list }: { list: AdminUserList | null }) {
+  return <datalist id={USER_DATALIST_ID}>{list?.users.map(user => <option key={user.id} value={user.email}>{user.displayName}</option>)}</datalist>;
+}
+
+function AdminUserPicker({ list, error, value, disabled, onPick }: { list: AdminUserList | null; error: string | null; value: string; disabled: boolean; onPick: (email: string) => void }) {
+  const selected = list?.users.some(user => user.email === value) ? value : '';
+  return <label className="field"><span className="field__label">Chọn người dùng{list ? ` (${list.users.length.toLocaleString('vi-VN')})` : ''}</span>
+    <select className="input" value={selected} disabled={disabled || !list} onChange={event => { if (event.target.value) onPick(event.target.value); }}>
+      <option value="">{error ? 'Không tải được danh sách' : list ? '— Chọn từ danh sách —' : 'Đang tải danh sách…'}</option>
+      {list?.users.map(user => <option key={user.id} value={user.email}>{user.displayName} · {user.email}</option>)}
+    </select>
+    {list?.truncated && <small className="text-muted">Chỉ hiện {list.users.length.toLocaleString('vi-VN')} tài khoản đầu tiên, gõ email để tìm người khác.</small>}
+  </label>;
+}
 
 export function AdminLoginPage({ request, onLogin }: { request: AdminRequest; onLogin: (session: AdminSession) => void }) {
   const [email, setEmail] = useState(ADMIN_EMAIL);
@@ -58,6 +88,7 @@ export function AdminUsersPage({ request }: { request: AdminRequest }) {
   const [secret, setSecret] = useState<PasswordResetResult | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const capture = usePageLifetime();
+  const users = useAdminUserList(request);
   const secretRef = useRef<PasswordResetResult | null>(null);
   const discardSecret = () => { secretRef.current = null; setSecret(null); };
   useEffect(() => {
@@ -117,7 +148,7 @@ export function AdminUsersPage({ request }: { request: AdminRequest }) {
 
   return <>
     <section className="card admin-card stack"><h2>Tìm chính xác tài khoản</h2><p className="text-muted">Nhập đầy đủ email. Kiểm tra tên và email với người yêu cầu trước khi đặt lại.</p>
-      <form className="form" onSubmit={search}><label className="field"><span className="field__label">Email người dùng</span><input className="input" type="email" required autoComplete="off" value={email} disabled={busy} onChange={e => { setEmail(e.target.value); setUser(null); setSearched(false); setConfirmed(false); setAdminPassword(''); discardSecret(); setNotice(null); }} /></label><button className="btn btn-outline" disabled={busy}>{busy ? 'Đang xử lý…' : 'Tìm tài khoản'}</button></form>
+      <form className="form" onSubmit={search}><label className="field"><span className="field__label">Email người dùng</span><input className="input" type="email" required autoComplete="off" list={USER_DATALIST_ID} value={email} disabled={busy} onChange={e => { setEmail(e.target.value); setUser(null); setSearched(false); setConfirmed(false); setAdminPassword(''); discardSecret(); setNotice(null); }} /></label><button className="btn btn-outline" disabled={busy}>{busy ? 'Đang xử lý…' : 'Tìm tài khoản'}</button><AdminUserDatalist list={users.list} /></form>
       {searched && !user && <p role="status">Không tìm thấy tài khoản có email này.</p>}
     </section>
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -406,9 +437,10 @@ export function AdminCardUserPage({ request }: { request: AdminRequest }) {
   const [busy, setBusy] = useState<'load' | 'ember' | 'card' | 'pack' | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'status'; message: string } | null>(null);
   const capture = usePageLifetime();
+  const users = useAdminUserList(request);
 
-  const load = useCallback(async (announce = false) => {
-    const target = email.trim().toLowerCase();
+  const load = useCallback(async (announce = false, override?: string) => {
+    const target = (override ?? email).trim().toLowerCase();
     if (!target) return;
     const current = capture();
     setBusy('load'); setFeedback(null);
@@ -456,7 +488,7 @@ export function AdminCardUserPage({ request }: { request: AdminRequest }) {
     event.preventDefault();
     if (!data || busy) return;
     const value = Number(ember);
-    if (!Number.isSafeInteger(value) || value < 0 || value > 100_000_000) { setFeedback({ kind: 'error', message: 'Ember phải là số nguyên từ 0 đến 100.000.000.' }); return; }
+    if (!Number.isSafeInteger(value) || value < 0 || value > ADMIN_MAX_EMBER) { setFeedback({ kind: 'error', message: `Ember phải là số nguyên từ 0 đến ${ADMIN_MAX_EMBER.toLocaleString('vi-VN')}.` }); return; }
     const current = capture(); setBusy('ember'); setFeedback(null);
     try {
       const next = await request<AdminCardUserResult>('/cards/users/ember', { email: data.user.email, expectedRevision: data.revision, ember: value });
@@ -492,15 +524,17 @@ export function AdminCardUserPage({ request }: { request: AdminRequest }) {
   }
 
   return <section className="admin-user-tools stack" aria-labelledby="admin-user-tools-heading">
-    <div><h2 id="admin-user-tools-heading">Quản lý Ember, pack và thẻ</h2><p className="text-muted">Tìm theo email để xem số dư, kho pack và bộ sưu tập. Mọi thay đổi đều ghi audit và yêu cầu revision hiện tại.</p></div>
+    <div><h2 id="admin-user-tools-heading">Quản lý Ember, pack và thẻ</h2><p className="text-muted">Chọn người dùng từ danh sách hoặc gõ email để xem số dư, kho pack và bộ sưu tập. Mọi thay đổi đều ghi audit và yêu cầu revision hiện tại.</p></div>
     <form className="card admin-card admin-user-tools__search" onSubmit={event => { event.preventDefault(); void load(); }}>
-      <label className="field"><span className="field__label">Email người dùng</span><input className="input" type="email" required value={email} disabled={busy !== null} onChange={event => setEmail(event.target.value)} placeholder="user@example.com" /></label>
+      <AdminUserPicker list={users.list} error={users.error} value={email.trim().toLowerCase()} disabled={busy !== null} onPick={picked => { setEmail(picked); void load(false, picked); }} />
+      <label className="field"><span className="field__label">Email người dùng</span><input className="input" type="email" required list={USER_DATALIST_ID} autoComplete="off" value={email} disabled={busy !== null} onChange={event => setEmail(event.target.value)} placeholder="user@example.com" /></label>
       <button className="btn btn-primary" disabled={busy !== null}>{busy === 'load' ? 'Đang tải…' : 'Xem tài khoản'}</button>
+      <AdminUserDatalist list={users.list} />
     </form>
     {feedback && <p role={feedback.kind === 'error' ? 'alert' : 'status'} className={feedback.kind === 'error' ? 'form-error' : 'text-sm'}>{feedback.message}</p>}
     {data && <>
       <section className="card admin-card stack"><div className="admin-user-tools__identity"><div><h3>{data.user.displayName}</h3><p className="text-muted">{data.user.email}</p></div><span className="admin-balance__version">Revision {data.revision}</span></div><p className="text-sm">Trạng thái Ember Duel: <strong>{data.onboarded ? 'Đã mở' : 'Chưa mở'}</strong></p>
-        <form className="admin-user-tools__inline" onSubmit={saveEmber}><label className="field"><span className="field__label">Ember hiện có {data.ember.toLocaleString('vi-VN')}</span><input className="input" type="number" min="0" max="100000000" step="1" required value={ember} disabled={busy !== null} onChange={event => setEmber(event.target.value)} /></label><button className="btn btn-primary" disabled={busy !== null || Number(ember) === data.ember}>{busy === 'ember' ? 'Đang lưu…' : 'Lưu Ember'}</button></form>
+        <form className="admin-user-tools__inline" onSubmit={saveEmber}><label className="field"><span className="field__label">Ember hiện có {data.ember.toLocaleString('vi-VN')}</span><input className="input" type="number" min="0" max={ADMIN_MAX_EMBER} step="1" required value={ember} disabled={busy !== null} onChange={event => setEmber(event.target.value)} /></label><button className="btn btn-primary" disabled={busy !== null || Number(ember) === data.ember}>{busy === 'ember' ? 'Đang lưu…' : 'Lưu Ember'}</button></form>
       </section>
       <section className="card admin-card stack"><div><h3>Điều chỉnh một cấp thẻ</h3><p className="text-muted">Giá trị mới thay thế số bản ở đúng cấp đã chọn. Các cấp khác được giữ nguyên.</p></div>
         <form className="admin-user-tools__card-form" onSubmit={saveCard}><label className="field"><span className="field__label">Thẻ</span><select className="input" value={cardId} disabled={busy !== null || !catalog} onChange={event => selectCard(event.target.value)}>{catalog?.cards.filter(card => !card.token).map(card => <option value={card.id} key={card.id}>{card.name} · {card.id}</option>)}</select></label><label className="field"><span className="field__label">Cấp</span><select className="input" value={level} disabled={busy !== null} onChange={event => selectLevel(event.target.value)}>{Array.from({ length: 11 }, (_, index) => <option value={index} key={index}>+{index}</option>)}</select></label><label className="field"><span className="field__label">Số bản mới</span><input className="input" type="number" min="0" max="1000000" step="1" required value={count} disabled={busy !== null} onChange={event => setCount(event.target.value)} /></label><button className="btn btn-primary" disabled={busy !== null || !cardId}>{busy === 'card' ? 'Đang lưu…' : 'Lưu số thẻ'}</button></form>
@@ -538,6 +572,7 @@ export function AdminNoticePage({ request }: { request: AdminRequest }) {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const capture = usePageLifetime();
+  const users = useAdminUserList(request);
 
   const load = useCallback(async (before?: string) => {
     const current = capture(); setBusy('load'); setError(null);
@@ -634,6 +669,7 @@ export function AdminNoticePage({ request }: { request: AdminRequest }) {
     {error && <p className="form-error" role="alert">{error}</p>}
     {feedback && <p className="form-feedback" role="status">{feedback}</p>}
     <div className="admin-notices__grid">
+      <AdminUserDatalist list={users.list} />
       <form className="card admin-card form" onSubmit={submitGift}>
         <h3>Tặng pack toàn server</h3>
         <label className="field"><span className="field__label">Loại pack</span><select className="input" value={packId} disabled={!!busy} onChange={event => setPackId(event.target.value)}>{giftPacks.map(pack => <option key={pack.id} value={pack.id}>{pack.name}</option>)}</select></label>
@@ -644,14 +680,14 @@ export function AdminNoticePage({ request }: { request: AdminRequest }) {
       </form>
       <form className="card admin-card form" onSubmit={submitPackGift}>
         <h3>Tặng pack cho tài khoản</h3>
-        <label className="field"><span className="field__label">Email người nhận pack</span><input className="input" type="email" required autoComplete="email" value={packRecipientEmail} disabled={!!busy} onChange={event => setPackRecipientEmail(event.target.value)} /></label>
+        <label className="field"><span className="field__label">Email người nhận pack</span><input className="input" type="email" required autoComplete="off" list={USER_DATALIST_ID} value={packRecipientEmail} disabled={!!busy} onChange={event => setPackRecipientEmail(event.target.value)} /></label>
         <label className="field"><span className="field__label">Loại pack tặng riêng</span><select className="input" required value={directPackId} disabled={!!busy || giftPacks.length === 0} onChange={event => setDirectPackId(event.target.value)}>{giftPacks.map(pack => <option key={pack.id} value={pack.id}>{pack.name}</option>)}</select></label>
         <label className="field"><span className="field__label">Số pack tặng</span><input className="input" type="number" min="1" max="100" step="1" required value={directPackCount} disabled={!!busy} onChange={event => setDirectPackCount(event.target.value)} /></label>
         <button className="btn btn-primary" disabled={busy !== null || !packRecipientEmail.trim() || giftPacks.length === 0}>{busy === 'pack-gift' ? 'Đang tặng…' : 'Tặng pack'}</button>
       </form>
       <form className="card admin-card form" onSubmit={submitCardGift}>
         <h3>Tặng lá bài cho tài khoản</h3>
-        <label className="field"><span className="field__label">Email người nhận</span><input className="input" type="email" required value={recipientEmail} disabled={!!busy} onChange={event => setRecipientEmail(event.target.value)} /></label>
+        <label className="field"><span className="field__label">Email người nhận</span><input className="input" type="email" required autoComplete="off" list={USER_DATALIST_ID} value={recipientEmail} disabled={!!busy} onChange={event => setRecipientEmail(event.target.value)} /></label>
         <label className="field"><span className="field__label">Tìm lá bài</span><input className="input" type="search" value={cardSearch} disabled={!!busy} onChange={event => changeCardSearch(event.target.value)} /></label>
         <label className="field"><span className="field__label">Lá bài</span><select className="input" required value={cardId} disabled={!!busy || giftCards.length === 0} onChange={event => setCardId(event.target.value)}>{giftCards.map(card => <option key={card.id} value={card.id}>{card.name} ({card.id})</option>)}</select></label>
         <label className="field"><span className="field__label">Số lượng</span><input className="input" type="number" min="1" max="100" step="1" required value={cardQuantity} disabled={!!busy} onChange={event => setCardQuantity(event.target.value)} /></label>

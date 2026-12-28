@@ -12,6 +12,10 @@ export interface AdminUser {
   temporaryPasswordExpiresAt: string | null;
 }
 export interface PasswordResetResult { temporaryPassword: string; expiresAt: string; credentialVersion: number }
+export interface AdminUserListItem { id: string; displayName: string; email: string }
+export interface AdminUserList { users: AdminUserListItem[]; truncated: boolean }
+/** Must match ADMIN_MAX_EMBER in backend/src/services/adminCardUser.service.ts. */
+export const ADMIN_MAX_EMBER = 1_000_000_000_000;
 
 export type BalanceCardType = CardDef['type'];
 export interface CardBalanceValues {
