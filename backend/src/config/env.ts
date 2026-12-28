@@ -349,6 +349,11 @@ export const env = {
       enabled: asBool(optional('SLOT_MIST_ENABLED', 'true'), 'SLOT_MIST_ENABLED'),
       betLevels: asIntList(optional('SLOT_MIST_BET_LEVELS', '20,40,100,200,500,1000,2000'), 'SLOT_MIST_BET_LEVELS', 20, 1_000_000, 20),
     },
+    /** Aviator Ember 2 (plan/EMBER_AVIA.md), listed in the Casino lobby. SLOT_ENABLED=false also stops it. */
+    avia: {
+      enabled: asBool(optional('SLOT_AVIA_ENABLED', 'true'), 'SLOT_AVIA_ENABLED'),
+      betLevels: asIntList(optional('SLOT_AVIA_BET_LEVELS', '10,20,50,100,200,500,1000,2000'), 'SLOT_AVIA_BET_LEVELS', 10, 1_000_000, 10),
+    },
   },
 } as const;
 

@@ -292,7 +292,7 @@ cardGameRouter.post('/aviator/bets/:betId/cashout', cardActionLimiter, validate(
  * shape; the service checks the level, the game and the mode. `game` defaults to Lò Rèn and `mode` to a plain spin,
  * so clients from before the lobby keep working.
  */
-const slotGame = z.enum(['forge', 'mist']).optional();
+const slotGame = z.enum(['forge', 'mist', 'avia']).optional();
 cardGameRouter.get('/slot/lobby', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await slotService.lobby(me(req)))));
 cardGameRouter.get('/slot/state', expensiveReadLimiter, validate({ query: z.object({ game: slotGame }) }),
   asyncHandler(async (req, res) => ok(res, await slotService.state(me(req), req.query.game as string | undefined))));

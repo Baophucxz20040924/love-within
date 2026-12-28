@@ -2,7 +2,7 @@ import { Schema, model, type Document, type Types } from 'mongoose';
 
 export type SlotSpinStatus = 'pending' | 'settled' | 'void';
 
-export type SlotSpinGame = 'forge' | 'mist';
+export type SlotSpinGame = 'forge' | 'mist' | 'avia';
 export type SlotSpinMode = 'base' | 'ante' | 'buy';
 
 /**
@@ -45,7 +45,7 @@ const schema = new Schema<SlotSpinDoc>({
   expectedRevision: { type: Number, required: true, min: 0 },
   seedId: { type: Schema.Types.ObjectId, required: true },
   nonce: { type: Number, required: true, min: 0 },
-  game: { type: String, enum: ['forge', 'mist'] },
+  game: { type: String, enum: ['forge', 'mist', 'avia'] },
   mode: { type: String, enum: ['base', 'ante', 'buy'] },
   bet: { type: Number, required: true, min: 1 },
   stake: { type: Number, min: 1 },

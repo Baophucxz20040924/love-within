@@ -37,7 +37,7 @@
     "test:esport": "node --test tests/esport/*.test.cjs",
     "esport:odds": "tsx scripts/esport-odds.ts",
     "test:esport:mongo": "npm run build && node tests/esport/valorant.mongo.cjs",
-    "test:slot": "node --test tests/card-game/slot.logic.test.cjs tests/card-game/mist.logic.test.cjs tests/card-game/slot.service.test.cjs",
+    "test:slot": "node --test tests/card-game/slot.logic.test.cjs tests/card-game/mist.logic.test.cjs tests/card-game/avia.logic.test.cjs tests/card-game/slot.service.test.cjs",
     "slot:sim": "tsx scripts/slot-sim.ts",
     "cards:export": "tsx scripts/export-cards.ts",
     "cards:seed-ember": "tsx scripts/seed-ember.ts",

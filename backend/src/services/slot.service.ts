@@ -7,7 +7,7 @@ import { SlotSpin, type SlotSpinDoc } from '../models/SlotSpin.js';
 import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
-import { SLOT_GAMES, SLOT_GAME_IDS, gameOf, isSlotGameId, isSlotMode, type SlotGame, type SlotGameId, type SlotMode } from './slot/games.js';
+import { SLOT_GAMES, SLOT_GAME_IDS, SLOT_LOBBY_IDS, gameOf, isSlotGameId, isSlotMode, type SlotGame, type SlotGameId, type SlotMode } from './slot/games.js';
 import { SLOT_ALGORITHM, commitServerSeed, newClientSeed, newServerSeed, seedStream } from './slot/rng.js';
 
 /**
@@ -63,7 +63,7 @@ const CLIENT_SEED = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Process-local RTP watch per game: a math or code bug that prints Ember shows up here long before the daily report. */
 const watch: Record<SlotGameId, { wagered: number; paid: number; spins: number; warnedAt: number }> = {
-  forge: { wagered: 0, paid: 0, spins: 0, warnedAt: 0 }, mist: { wagered: 0, paid: 0, spins: 0, warnedAt: 0 },
+  forge: { wagered: 0, paid: 0, spins: 0, warnedAt: 0 }, mist: { wagered: 0, paid: 0, spins: 0, warnedAt: 0 }, avia: { wagered: 0, paid: 0, spins: 0, warnedAt: 0 },
 };
 const WATCH_MIN_SPINS = 2_000;
 const WATCH_RTP_LIMIT = 1.5;
@@ -272,12 +272,12 @@ export const slotService = {
     return stateOf(userId, gameFor(gameId));
   },
 
-  /** The lobby: every game, enabled or not, with the player's balance and the last spin of each. */
+  /** The slot lobby: every slot game (Aviator Ember 2 lives in the Casino), enabled or not, with the player's balance and the last spin of each. */
   async lobby(userId: Types.ObjectId) {
     assertEnabled();
     const player = await playerState(userId);
     ensureOnboarded(player);
-    const games = await Promise.all(SLOT_GAME_IDS.map(async id => {
+    const games = await Promise.all(SLOT_LOBBY_IDS.map(async id => {
       const game = SLOT_GAMES[id];
       const last = await SlotSpin.findOne({ userId, status: 'settled', ...gameFilter(id) }).sort({ createdAt: -1, _id: -1 }).select('-script').exec();
       return {

@@ -68,7 +68,7 @@ export function SlotDialog({ open, title, onClose, children, wide = false }: { o
   </dialog>;
 }
 
-export function HistoryList({ spins, loading, busy, onReplay, compact = false }: { spins: HistoryRow[]; loading: boolean; busy: boolean; onReplay: (spin: HistoryRow) => void; compact?: boolean }) {
+export function HistoryList({ spins, loading, busy, onReplay, compact = false, buyLabel = 'Mua' }: { spins: HistoryRow[]; loading: boolean; busy: boolean; onReplay: (spin: HistoryRow) => void; compact?: boolean; buyLabel?: string }) {
   const rows = compact ? spins.slice(0, 8) : spins;
   return <section className={`slot-history${compact ? ' slot-side__card' : ''}`}>
     {compact && <header><h3>Lượt gần đây</h3></header>}
@@ -85,7 +85,7 @@ export function HistoryList({ spins, loading, busy, onReplay, compact = false }:
             <span className={`slot-history__payout slot-tabular${win ? ' is-win' : ''}`}>{win ? `+${formatEmber(spin.payout)}` : '0'}</span>
             <span className="slot-history__tags">
               {spin.mode === 'ante' && <em className="slot-tag slot-tag--ante">Ante</em>}
-              {spin.mode === 'buy' && <em className="slot-tag slot-tag--buy">Mua</em>}
+              {spin.mode === 'buy' && <em className="slot-tag slot-tag--buy">{buyLabel}</em>}
               {spin.maxMultiplier > 1 && <em className="slot-tag">×{spin.maxMultiplier}</em>}
               {spin.freeSpins > 0 && <em className="slot-tag slot-tag--free">{spin.freeSpins} FS</em>}
               {spin.capped && <em className="slot-tag slot-tag--max">MAX</em>}

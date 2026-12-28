@@ -4,16 +4,22 @@ import { CURRENT_MATH, describeTable, mathTable } from './math.js';
 import { spinMist, stakeFor as mistStakeFor, type MistMode } from './mist/engine.js';
 import { describeMist } from './mist/mathV1.js';
 import { CURRENT_MIST, mistTable } from './mist/math.js';
+import { flyAvia, stakeFor as aviaStakeFor } from './avia/engine.js';
+import { describeAvia } from './avia/mathV1.js';
+import { CURRENT_AVIA, aviaTable } from './avia/math.js';
 import type { SeedStream } from './rng.js';
 
 /**
  * Catalog of the Ember Slot games (plan/EMBER_GATES.md §6.1). The service owns seeds, nonces and the Ember write;
- * each game only turns a seed stream, a bet and a mode into an outcome. Spins of both games share one nonce line.
+ * each game only turns a seed stream, a bet and a mode into an outcome. Spins of every game share one nonce line.
+ * Aviator Ember 2 (plan/EMBER_AVIA.md) runs on this engine but is listed in the Casino lobby, not the slot lobby.
  */
 
-export type SlotGameId = 'forge' | 'mist';
+export type SlotGameId = 'forge' | 'mist' | 'avia';
 export type SlotMode = 'base' | 'ante' | 'buy';
-export const SLOT_GAME_IDS: readonly SlotGameId[] = ['forge', 'mist'];
+export const SLOT_GAME_IDS: readonly SlotGameId[] = ['forge', 'mist', 'avia'];
+/** Games shown in the Ember Slot lobby. */
+export const SLOT_LOBBY_IDS: readonly SlotGameId[] = ['forge', 'mist'];
 export const SLOT_MODES: readonly SlotMode[] = ['base', 'ante', 'buy'];
 
 export interface SlotOutcome {
@@ -91,7 +97,26 @@ const mist: SlotGame = {
 
 };
 
-export const SLOT_GAMES: Readonly<Record<SlotGameId, SlotGame>> = { forge, mist };
+/** Safe Landing is the `buy` mode: every flight costs 50x the bet and always lands. */
+const avia: SlotGame = {
+  id: 'avia',
+  name: 'Aviator Ember 2',
+  tagline: 'Máy bay tự bay qua biển, nhặt số và hệ số, né tên lửa, đáp đảo thì ăn.',
+  modes: ['base', 'buy'],
+  enabled: () => env.slot.enabled && env.slot.avia.enabled,
+  betLevels: () => env.slot.avia.betLevels,
+  stakeFor: (bet, mode) => aviaStakeFor(CURRENT_AVIA, bet, mode === 'buy' ? 'buy' : 'base'),
+  current: { version: CURRENT_AVIA.version, hash: CURRENT_AVIA.hash, maxWinMultiplier: CURRENT_AVIA.maxWinMultiplier },
+  describeMath: () => describeAvia(CURRENT_AVIA),
+  describeVersion: version => { const table = aviaTable(version); return table ? describeAvia(table) : null; },
+  run(stream, bet, mode) {
+    const result = flyAvia(stream, bet, mode === 'buy' ? 'buy' : 'base', CURRENT_AVIA);
+    return { totalWin: result.totalWin, maxMultiplier: result.maxMultiplier, freeSpinsTotal: 0, capped: false, mathVersion: result.mathVersion, mathHash: result.mathHash, script: result };
+  },
+  card: { volatility: 'medium', isNew: true },
+};
+
+export const SLOT_GAMES: Readonly<Record<SlotGameId, SlotGame>> = { forge, mist, avia };
 
 export function isSlotGameId(value: unknown): value is SlotGameId {
   return typeof value === 'string' && (SLOT_GAME_IDS as readonly string[]).includes(value);

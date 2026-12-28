@@ -46,6 +46,7 @@ const loaders = {
   slot: () => import('../cards/SlotPage'),
   slotLobby: () => import('../cards/SlotLobbyPage'),
   mist: () => import('../cards/MistPage'),
+  avia: () => import('../cards/AviaPage'),
 };
 
 function page<K extends string, M extends Record<K, ComponentType>>(load: () => Promise<M>, name: K) {
@@ -94,6 +95,7 @@ export const TycoonPage = page(loaders.tycoon, 'TycoonPage');
 export const SlotPage = page(loaders.slot, 'SlotPage');
 export const SlotLobbyPage = page(loaders.slotLobby, 'SlotLobbyPage');
 export const MistPage = page(loaders.mist, 'MistPage');
+export const AviaPage = page(loaders.avia, 'AviaPage');
 /** Public landing of /j/<code>: loaded on its own (not prefetched with the space). */
 export const InviteLandingPage = page(() => import('../../pages/InviteLandingPage'), 'InviteLandingPage');
 

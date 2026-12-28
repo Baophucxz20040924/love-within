@@ -13,6 +13,7 @@ import type { MoveChange } from './betTable';
 import type { BlackjackAction, BlackjackBet, BlackjackHistoryRow, BlackjackRound, BlackjackState, SideKind } from './blackjackTypes';
 import type { SlotHistoryResponse, SlotMath, SlotRotateResponse, SlotSpinResponse, SlotSpinView, SlotState } from './slotTypes';
 import type { MistHistoryResponse, MistMath, MistMode, MistSpinResponse, MistSpinView, MistState, SlotLobby } from './mistTypes';
+import type { AviaHistoryResponse, AviaMath, AviaMode, AviaSpinResponse, AviaSpinView, AviaState } from './aviaTypes';
 
 const base = '/friends/cards';
 export const cardsKey = (userId: string) => ['friends', 'cards', userId] as const;
@@ -150,4 +151,9 @@ export const cardsApi = {
   mistSpin: (op: Operation, bet: number, mode: MistMode) => apiRequest<MistSpinResponse>(`${base}/slot/spins`, { method: 'POST', body: { ...op, bet, game: 'mist', mode }, timeoutMs: 30_000 }),
   mistHistory: (limit = 30, signal?: AbortSignal) => apiRequest<MistHistoryResponse>(`${base}/slot/history?limit=${limit}&game=mist`, { signal, timeoutMs: 15_000 }),
   mistSpinById: (spinId: string, signal?: AbortSignal) => apiRequest<{ spin: MistSpinView; math: MistMath | null }>(`${base}/slot/spins/${encodeURIComponent(spinId)}`, { signal, timeoutMs: 15_000 }),
+  /** Aviator Ember 2 runs on the slot engine (seed line, history, rotate) but is listed in the Casino lobby. */
+  aviaState: (signal?: AbortSignal) => apiRequest<AviaState>(`${base}/slot/state?game=avia`, { signal, timeoutMs: 15_000 }),
+  aviaSpin: (op: Operation, bet: number, mode: AviaMode) => apiRequest<AviaSpinResponse>(`${base}/slot/spins`, { method: 'POST', body: { ...op, bet, game: 'avia', mode }, timeoutMs: 30_000 }),
+  aviaHistory: (limit = 30, signal?: AbortSignal) => apiRequest<AviaHistoryResponse>(`${base}/slot/history?limit=${limit}&game=avia`, { signal, timeoutMs: 15_000 }),
+  aviaSpinById: (spinId: string, signal?: AbortSignal) => apiRequest<{ spin: AviaSpinView; math: AviaMath | null }>(`${base}/slot/spins/${encodeURIComponent(spinId)}`, { signal, timeoutMs: 15_000 }),
 };

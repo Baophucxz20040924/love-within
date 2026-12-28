@@ -1,0 +1,95 @@
+/* Aviator Ember 2: Harbor sea, ember-orange biplane, teal and sand. Layout and dialogs come from slot.css; this
+   file recolours them and frames the canvas stage, its HUD (boosters, speeds) and the landing banner. */
+.avia-page {
+  --sl-bronze: #f2a93b;
+  --sl-bronze-dark: #7a3d0c;
+  --sl-bronze-light: #ffe2b0;
+  --sl-gold: #ffd36a;
+  --sl-gold-light: #fff1c9;
+  --sl-ember: #ff7a1a;
+  --sl-ember-deep: #a8380a;
+  --sl-panel: #0b2238;
+  --sl-bronze-grad: linear-gradient(135deg, #fff3d6 0%, #f2b25a 30%, #7a3d0c 60%, #ffd9a0 100%);
+  --sl-iron-grad: linear-gradient(180deg, #123552 0%, #0b2238 55%, #06131f 100%);
+}
+.avia-page .slot-balance { background: linear-gradient(135deg, #154060, #0b2238) padding-box, var(--sl-bronze-grad) border-box; color: #ffe2b0; }
+.avia-page .slot-balance strong { color: #fff; }
+.avia-page .slot-controls { background: var(--sl-iron-grad) padding-box, linear-gradient(180deg, #4fa3c7, #0b2238) border-box; }
+.avia-page .slot-bet { box-shadow: inset 0 0 0 1px rgba(79, 163, 199, .4); }
+.avia-page .slot-bet__btn, .avia-page .slot-round { background: radial-gradient(circle at 35% 30%, #1f5a80, #0f3250 60%, #061826) padding-box, linear-gradient(160deg, #9fd8f0, #1f5a80) border-box; color: #dff4ff; }
+.avia-page .slot-round.is-on { color: #3a1300; background: radial-gradient(circle at 50% 30%, #fff1c9, #ffb347 45%, #ff7a1a 80%) padding-box, linear-gradient(160deg, #fff1c9, #a8380a) border-box; box-shadow: 0 0 16px rgba(255, 150, 60, .5); }
+.avia-page .slot-bet__value span { color: #9fc6dd; }
+.avia-page .slot-bet__value strong { color: #fff; }
+.avia-page .slot-plaque { background: linear-gradient(180deg, #0f3250, #071a2a) padding-box, linear-gradient(180deg, #4fa3c7, #0b2238) border-box; }
+
+.avia .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* ---- stage */
+.avia-stage-wrap { position: relative; isolation: isolate; border-radius: 22px; overflow: hidden; border: 3px solid transparent; background: linear-gradient(#0b2238, #0b2238) padding-box, linear-gradient(180deg, #9fd8f0, #1f5a80 50%, #0b2238) border-box; box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
+.avia-stage { position: relative; width: 100%; aspect-ratio: 16 / 10; min-height: 220px; max-height: min(62vh, 560px); }
+.avia-stage__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; }
+
+.avia-boosters { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; z-index: 2; }
+.avia-booster { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: rgba(6, 20, 34, .55); box-shadow: inset 0 0 0 1px rgba(159, 216, 240, .25); opacity: .45; transition: opacity .2s, transform .2s, box-shadow .2s; }
+.avia-booster b { font-size: 18px; line-height: 1; filter: grayscale(.8); transition: filter .2s; }
+.avia-booster small { position: absolute; right: -4px; top: -4px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; background: #ff7a1a; color: #fff; font-size: 10px; font-weight: 900; line-height: 16px; text-align: center; }
+.avia-booster.is-on { opacity: 1; transform: scale(1.06); box-shadow: inset 0 0 0 2px rgba(201, 162, 255, .9), 0 0 14px rgba(201, 162, 255, .55); }
+.avia-booster.is-on b { filter: none; }
+
+.avia-speeds { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; padding: 3px; border-radius: 14px; background: rgba(6, 20, 34, .55); z-index: 2; }
+.avia-speeds button { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px; background: transparent; font-size: 17px; cursor: pointer; opacity: .55; transition: background .15s, opacity .15s; }
+.avia-speeds button.is-on { background: rgba(255, 179, 71, .9); opacity: 1; box-shadow: 0 0 10px rgba(255, 150, 60, .55); }
+.avia-speeds button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+
+.avia-safe-tag { position: absolute; left: 10px; bottom: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 204, 51, .9); color: #3a2a00; font-size: .7rem; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; z-index: 2; }
+.avia-page .slot-replay-tag { z-index: 3; }
+
+.avia-result { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 4px; min-width: min(78%, 320px); padding: 16px 22px; border: 3px solid transparent; border-radius: 20px; background: linear-gradient(180deg, rgba(10, 40, 66, .94), rgba(6, 20, 34, .94)) padding-box, linear-gradient(160deg, #fff1c9, #ff7a1a) border-box; color: #fff; font: inherit; cursor: pointer; z-index: 4; animation: avia-pop .35s cubic-bezier(.2, 1.4, .4, 1); box-shadow: 0 18px 40px rgba(0, 0, 0, .5); }
+.avia-result__title { font-size: clamp(1.1rem, 4vw, 1.6rem); font-weight: 900; letter-spacing: .03em; text-transform: uppercase; color: #ffe2b0; }
+.avia-result__amount { font-size: clamp(1.4rem, 6vw, 2.2rem); font-weight: 900; color: #ffd36a; }
+.avia-result__sub { font-size: .78rem; color: #cfe3ff; }
+.avia-result--sea { background: linear-gradient(180deg, rgba(40, 20, 30, .92), rgba(16, 8, 14, .92)) padding-box, linear-gradient(160deg, #ff9a9a, #7a1a1a) border-box; }
+.avia-result--sea .avia-result__title { color: #ffb3b3; }
+.avia-result--big, .avia-result--mega, .avia-result--super { min-width: min(86%, 380px); padding: 20px 26px; }
+.avia-result--mega .avia-result__title, .avia-result--super .avia-result__title { background: linear-gradient(90deg, #fff1c9, #ffb347, #ff5a1a, #ffd36a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.avia-result--super { box-shadow: 0 0 40px rgba(255, 180, 60, .7), 0 18px 40px rgba(0, 0, 0, .5); }
+@keyframes avia-pop { from { transform: translate(-50%, -50%) scale(.6); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+
+/* ---- controls */
+.avia-controls { grid-template-areas: 'bet spin' 'toggles spin' 'modes modes' 'hint hint'; }
+.avia-fly .slot-spin__label { font-size: 1.15rem; }
+.avia-fly__stake { font-size: .7rem; font-weight: 800; opacity: .85; }
+.avia-page .slot-spin.is-busy .slot-spin__ring { border-color: rgba(159, 216, 240, .85) transparent rgba(159, 216, 240, .3) transparent; }
+.avia-safe { grid-area: modes; display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 14px; background: rgba(5, 15, 25, .5); box-shadow: inset 0 0 0 1px rgba(79, 163, 199, .35); cursor: pointer; }
+.avia-safe span { display: grid; line-height: 1.15; }
+.avia-safe strong { color: #fff; font-size: .9rem; }
+.avia-safe small { color: #9fc6dd; font-size: .66rem; }
+.avia-safe.is-on { box-shadow: inset 0 0 0 1px rgba(255, 204, 51, .8), 0 0 14px rgba(255, 204, 51, .25); }
+.avia-safe.is-on strong { color: #ffe08a; }
+
+/* ---- side legend */
+.avia-legend ul { display: grid; gap: 8px; margin: 0 0 8px; padding: 0; list-style: none; font-size: .78rem; color: #cfe3ff; }
+.avia-legend li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: center; }
+.avia-dot { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-weight: 900; font-size: .8rem; }
+.avia-dot--add { background: #22a866; color: #eafff2; }
+.avia-dot--mul { background: #e09a12; color: #3a2000; }
+.avia-dot--rocket { background: #5a1a1a; font-size: .7rem; }
+.avia-dot--boost { background: #6a3fd0; color: #fff; }
+.avia-rules h3 { margin: 14px 0 6px; font-size: .95rem; }
+.avia-rules ul { padding-left: 18px; }
+
+@media (min-width: 720px) {
+  .avia-controls { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'bet toggles spin' 'modes modes spin' 'hint hint hint'; }
+  .avia-booster { width: 42px; height: 42px; }
+  .avia-booster b { font-size: 21px; }
+  .avia-speeds button { width: 40px; height: 40px; font-size: 20px; }
+}
+@media (max-width: 420px) {
+  .avia-stage { aspect-ratio: 4 / 3.4; }
+  .avia-booster { width: 30px; height: 30px; border-radius: 10px; }
+  .avia-booster b { font-size: 15px; }
+  .avia-speeds button { width: 30px; height: 30px; font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .avia-result { animation: none; }
+}

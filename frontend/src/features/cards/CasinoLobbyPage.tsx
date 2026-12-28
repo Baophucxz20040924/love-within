@@ -8,6 +8,7 @@ import './casino.css';
  * all use the same Ember balance; results are random and every round can be checked from its seed.
  */
 const GAMES = [
+  { id: 'avia', name: 'Aviator Ember 2', note: 'Bay qua biển, đáp đảo', href: '/friends/cards/casino/avia', isNew: true, Art: AviaArt },
   { id: 'tycoon', name: 'Tỷ Phú Ember', note: 'Vòng quay và bàn cờ', href: '/friends/cards/casino/tycoon', isNew: true, Art: TycoonArt },
   { id: 'icefish', name: 'Câu Cá Băng', note: 'Câu cá trên hồ băng', href: '/friends/cards/casino/icefish', isNew: true, Art: IcefishArt },
   { id: 'funky', name: 'Funky Ember', note: 'Vòng quay vũ trường', href: '/friends/cards/casino/funky', isNew: true, Art: FunkyArt },
@@ -38,6 +39,41 @@ export function CasinoLobbyPage() {
       <p className="casino__note">Ember chỉ là tiền trong Ember Duel, không nạp và không quy đổi ra tiền thật.</p>
     </div>
   </Page>;
+}
+
+/** Aviator Ember 2: an orange biplane over the Harbor sea, a x5 bubble ahead and a small island runway. */
+function AviaArt() {
+  return <svg viewBox="0 0 100 100" className="casino-card__svg" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="av-tile-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2f86d6" /><stop offset=".62" stopColor="#ffb27a" /><stop offset="1" stopColor="#ffd9a8" /></linearGradient>
+      <linearGradient id="av-tile-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2f8fd0" /><stop offset="1" stopColor="#0e3f78" /></linearGradient>
+      <radialGradient id="av-tile-mul" cx=".35" cy=".35" r=".8"><stop offset="0" stopColor="#fff3b8" /><stop offset="1" stopColor="#e09a12" /></radialGradient>
+    </defs>
+    <rect width="100" height="100" fill="url(#av-tile-sky)" />
+    <circle cx="80" cy="22" r="9" fill="#fff0b4" />
+    <path d="M6 30c4-5 12-5 15 0 4-3 10-1 10 3H4c0-2 1-3 2-3Z" fill="#fff" opacity=".85" />
+    <rect y="70" width="100" height="30" fill="url(#av-tile-sea)" />
+    {[76, 84, 92].map(y => <path key={y} d={`M0 ${y} q6 -3 12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0`} stroke="rgba(255,255,255,.35)" strokeWidth=".8" fill="none" />)}
+    <ellipse cx="82" cy="72" rx="22" ry="5" fill="#f1d58f" />
+    <rect x="66" y="66" width="30" height="2.5" fill="#a8743f" />
+    <path d="M90 70c0-6 1-10-1-14" stroke="#7a5a2e" strokeWidth="1.6" fill="none" />
+    <path d="M89 56c-5-1-8 1-9 3M89 56c4-2 8-1 9 2M89 56c-2-3-1-6 2-7" stroke="#3fa05a" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+    <circle cx="70" cy="40" r="7" fill="url(#av-tile-mul)" stroke="#fff" strokeWidth="1" />
+    <text x="70" y="42.6" textAnchor="middle" fontSize="7" fontWeight="900" fill="#4a2a00">×5</text>
+    <g transform="translate(50 28) rotate(8)">
+      <rect x="-6" y="-2" width="12" height="4" rx="2" fill="#e8e8ee" /><path d="M-6 -2l-4 2 4 2Z" fill="#e23b3b" /><path d="M6 -1.4l5 1.4-5 1.4Z" fill="#ffb02a" />
+    </g>
+    <g transform="translate(36 48) rotate(-10)">
+      <path d="M-18 -2c8-4 22-5 30-3 5 1 6 4 6 5 0 3-3 5-9 5H-14Z" fill="#ff8a2a" stroke="#7a2a06" strokeWidth=".8" />
+      <path d="M-18 -2l-5-8h6l4 7Z" fill="#c2410c" />
+      <rect x="-8" y="-10" width="22" height="3.4" rx="1.7" fill="#ffb35a" />
+      <rect x="-7" y="3" width="20" height="3" rx="1.5" fill="#c2410c" />
+      <path d="M-4 -7v10M10 -7v10" stroke="#7a2a06" strokeWidth=".9" />
+      <ellipse cx="19.5" cy="1" rx="1.4" ry="8" fill="rgba(40,40,40,.7)" />
+      <circle cx="1" cy="-8" r="2.6" fill="#3a2516" />
+    </g>
+    <path d="M6 50c6 1 10 0 14-1" stroke="rgba(255,255,255,.75)" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+  </svg>;
 }
 
 /** Tỷ Phú Ember: a gold-rimmed wheel above a corner of the board, two dice and a flame token. */

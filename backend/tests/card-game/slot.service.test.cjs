@@ -13,7 +13,7 @@ const SERVER_SEED = 'a'.repeat(64);
 const code = c => e => { assert.equal(e.code, c, e.message); return true; };
 const plain = value => JSON.parse(JSON.stringify(value));
 
-function fixture({ enabled = true, mistEnabled = true, maxPayout = 0, maxWinMultiplier = 0, ember = 1000 } = {}) {
+function fixture({ enabled = true, mistEnabled = true, aviaEnabled = true, maxPayout = 0, maxWinMultiplier = 0, ember = 1000 } = {}) {
   const base = slotLoader();
   const realRng = base('services/slot/rng.ts');
   // Fixed seeds make every spin reproducible: with client seed "golden", nonces 0 and 1 lose and nonce 2 wins 652 on bet 10.
@@ -24,7 +24,7 @@ function fixture({ enabled = true, mistEnabled = true, maxPayout = 0, maxWinMult
   CardGamePlayer.rows.push({ _id: user, revision: 0, ruleVersion: 1, onboardedAt: '2026-12-01T00:00:00.000Z', ember, collection: {}, packs: {}, decks: [], receipts: [] });
   const logs = [];
   const load = slotLoader({
-    'config/env.ts': { env: { slot: { enabled, betLevels: [10, 20, 50, 100, 200], maxPayout, maxWinMultiplier, mist: { enabled: mistEnabled, betLevels: [20, 40, 100, 200] } } } },
+    'config/env.ts': { env: { slot: { enabled, betLevels: [10, 20, 50, 100, 200], maxPayout, maxWinMultiplier, mist: { enabled: mistEnabled, betLevels: [20, 40, 100, 200] }, avia: { enabled: aviaEnabled, betLevels: [10, 20, 50, 100] } } } },
     'models/CardGamePlayer.ts': { CardGamePlayer },
     'models/SlotSeed.ts': { SlotSeed },
     'models/SlotSpin.ts': { SlotSpin },
@@ -51,7 +51,7 @@ test('state creates the seed pair lazily, bumps the revision once and never expo
   assert.equal(state.last, null);
   assert.equal(state.ember, 1000);
   assert.equal(state.revision, 1);
-  assert.equal(state.math.version, 'ember-slot-v3', 'new spins use the current table');
+  assert.equal(state.math.version, 'ember-slot-v4', 'new spins use the current table');
   assert.equal(state.config.maxWinMultiplier, 0, 'no cap from the table or env');
   assert.equal(state.config.maxPayout, 0);
   assert.deepEqual(plain(state.config.betLevels), [10, 20, 50, 100, 200]);
@@ -250,7 +250,7 @@ test('two games share one seed line: Lò Rèn and Sương Đen spins take consec
   const forgeState = await service.state(user);
   const mistState = await service.state(user, 'mist');
   assert.equal(forgeState.config.game, 'forge');
-  assert.deepEqual(plain(forgeState.config.modes), ['base']);
+  assert.deepEqual(plain(forgeState.config.modes), ['base', 'buy']);
   assert.equal(mistState.config.game, 'mist');
   assert.deepEqual(plain(mistState.config.modes), ['base', 'ante', 'buy']);
   assert.deepEqual(plain(mistState.config.betLevels), [20, 40, 100, 200]);
@@ -359,7 +359,7 @@ test('spins from before the lobby (no game, mode or stake) read as Lò Rèn base
   assert.equal(history.spins.length, 1);
   assert.equal((await service.history(user, 10, 'mist')).spins.length, 0);
   const detail = await service.spinById(user, fresh.spin.id);
-  assert.equal(detail.math.version, 'ember-slot-v3');
+  assert.equal(detail.math.version, 'ember-slot-v4');
   const replayed = engine.spin(rng.seedStream(SERVER_SEED, detail.spin.fairness.clientSeed, detail.spin.fairness.nonce), 10);
   assert.equal(replayed.totalWin, detail.spin.payout);
   const lobby = await service.lobby(user);
@@ -382,4 +382,50 @@ test('SLOT_MIST_ENABLED=false stops Sương Đen only', async () => {
   const lobby = await service.lobby(user);
   assert.equal(lobby.games[1].enabled, false);
   assert.equal(lobby.games[0].enabled, true);
+});
+test('Aviator Ember 2 runs on the slot seed line, is not in the slot lobby, and Safe Landing debits 50x and always lands', async () => {
+  const { service, op, player, logs } = fixture({ ember: 5000 });
+  const state = await service.state(user, 'avia');
+  assert.equal(state.math.version, 'ember-avia-v1');
+  assert.deepEqual(plain(state.config.modes), ['base', 'buy']);
+  assert.equal(state.config.maxWinMultiplier, 0, 'no win cap');
+  assert.equal(state.last, null);
+  const lobby = await service.lobby(user);
+  assert.deepEqual(plain(lobby.games.map(game => game.id)), ['forge', 'mist'], 'Aviator Ember 2 lives in the Casino');
+
+  const forge = await service.spin(user, op(), 10);
+  const flight = await service.spin(user, op(), 20, 'avia');
+  assert.equal(flight.spin.game, 'avia');
+  assert.equal(flight.spin.fairness.nonce, forge.spin.fairness.nonce + 1, 'one nonce line for every game');
+  assert.equal(flight.spin.stake, 20);
+  assert.equal(flight.spin.script.game, 'avia');
+  assert.equal(flight.spin.payout, flight.spin.script.totalWin);
+  assert.equal(flight.spin.freeSpins, 0);
+  await assert.rejects(service.spin(user, op(), 15, 'avia'), code('SLOT_BET_INVALID'));
+  await assert.rejects(service.spin(user, op(), 20, 'avia', 'ante'), code('SLOT_MODE_INVALID'));
+
+  const before = player().ember;
+  const safe = await service.spin(user, op(), 10, 'avia', 'buy');
+  assert.equal(safe.spin.mode, 'buy');
+  assert.equal(safe.spin.stake, 500);
+  assert.equal(safe.spin.script.landed, true, 'Safe Landing always lands');
+  assert.equal(player().ember, before - 500 + safe.spin.payout);
+  assert.equal(logs.at(-1).payload.game, 'avia');
+  assert.equal(logs.at(-1).payload.stake, 500);
+  await assert.rejects(service.spin(user, op(), 1000, 'avia', 'buy'), code('SLOT_BET_INVALID'));
+
+  const history = await service.history(user, 10, 'avia');
+  assert.deepEqual(plain(history.spins.map(spin => spin.id)), [safe.spin.id, flight.spin.id]);
+  const detail = await service.spinById(user, flight.spin.id);
+  assert.equal(detail.math.version, 'ember-avia-v1');
+  assert.equal((await service.state(user, 'avia')).last.id, safe.spin.id);
+});
+
+test('SLOT_AVIA_ENABLED=false stops Aviator Ember 2 only', async () => {
+  const { service, op } = fixture({ aviaEnabled: false });
+  await service.state(user);
+  await assert.rejects(service.state(user, 'avia'), code('SLOT_DISABLED'));
+  await assert.rejects(service.spin(user, op(), 10, 'avia'), code('SLOT_DISABLED'));
+  const ok = await service.spin(user, op(), 10);
+  assert.equal(ok.spin.game, 'forge');
 });
