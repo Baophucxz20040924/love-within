@@ -247,8 +247,9 @@ export const TIMING = {
   ladderIntro: 1_500,
   ladderBall: 700,
   ladderOutro: 1_500,
-  discoIntro: 1_500,
-  discoStep: 1_000,
+  /** Vũ Trường: the floor shows a moment before the first step; each step (the arrow wheel turning, then the dancer moving) is slow enough to follow. */
+  discoIntro: 2_500,
+  discoStep: 1_500,
   /** The result stays on screen this long before the next round opens. */
   show: 5_000,
 } as const;
