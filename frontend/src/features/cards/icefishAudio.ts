@@ -92,4 +92,42 @@ export class IcefishAudio extends DerbyAudio {
     this.noise(now, 0.6, { frequency: 1_800, q: 0.6, gain: 0.14, attack: 0.01 });
     this.tone(220, now, 0.3, { type: 'sine', gain: 0.07, slideTo: 520 });
   }
+
+  /** The line creaks: this helper cannot pull more. */
+  strain(): void {
+    const context = this.ready();
+    if (!context) return;
+    const now = context.currentTime;
+    this.tone(150, now, 0.7, { type: 'sawtooth', gain: 0.04, vibrato: 9, slideTo: 120 });
+    this.noise(now, 0.5, { frequency: 420, q: 4, gain: 0.05, attack: 0.1 });
+  }
+
+  /** A bigger helper arrives: each has its own sound. */
+  helper(id: string): void {
+    const context = this.ready();
+    if (!context) return;
+    const now = context.currentTime;
+    if (id === 'bigrod') {
+      // A heavier reel locks in: a clunk and a ratchet.
+      this.noise(now, 0.08, { frequency: 600, q: 1, gain: 0.12, attack: 0.002 });
+      for (let i = 0; i < 6; i++) this.tone(1_400, now + 0.12 + i * 0.06, 0.03, { type: 'square', gain: 0.04 });
+    } else if (id === 'crane') {
+      // A diesel rumble, the reversing beeps, then the hook clanks.
+      this.tone(70, now, 1.4, { type: 'sawtooth', gain: 0.05, vibrato: 6 });
+      for (let i = 0; i < 3; i++) this.tone(1_000, now + 0.1 + i * 0.35, 0.16, { type: 'square', gain: 0.03 });
+      this.noise(now + 1.2, 0.12, { frequency: 2_200, q: 6, gain: 0.08, attack: 0.002 });
+    } else if (id === 'heli') {
+      // Rotor blades chopping the air.
+      for (let i = 0; i < 16; i++) this.noise(now + i * 0.085, 0.05, { frequency: 260, q: 0.8, gain: 0.12 * Math.min(1, (i + 2) / 8), attack: 0.004 });
+      this.tone(110, now, 1.4, { type: 'triangle', gain: 0.04 });
+    } else if (id === 'robot') {
+      // Servos whine up, then two heavy steps.
+      this.tone(300, now, 0.6, { type: 'square', gain: 0.03, slideTo: 900 });
+      for (const offset of [0.7, 1.15]) { this.tone(55, now + offset, 0.25, { type: 'sine', gain: 0.18 }); this.noise(now + offset, 0.12, { frequency: 180, q: 1, gain: 0.12, attack: 0.002 }); }
+    } else if (id === 'ufo') {
+      // A wobbling, otherworldly tone coming down.
+      this.tone(1_200, now, 1.5, { type: 'sine', gain: 0.06, vibrato: 14, slideTo: 420 });
+      this.tone(1_800, now + 0.2, 1.2, { type: 'sine', gain: 0.03, vibrato: 22, slideTo: 640 });
+    }
+  }
 }

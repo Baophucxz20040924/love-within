@@ -40,7 +40,8 @@ const runtime = {
   MONGODB_URI: process.env.LW_TEST_MONGO || `mongodb://127.0.0.1:27555/lw_icefish_browser_${Date.now()}`,
   AI_PROVIDER: 'mock', AI_CHAT_PROVIDER: 'mock', STORAGE_PROVIDER: 'memory', PUSH_PROVIDER: 'mock', BANK_PROVIDER: 'mock',
   SCHEDULER_ENABLED: 'true', CORS_ORIGIN: UI, CARD_GAME_BROWSER_TEST_STARTER_EMBER: '5000',
-  ICEFISH_BETTING_MS: '14000', ICEFISH_TEST_FORCE: 'leaf/x10|red/x5|blue|orange|*',
+  // Cá Xanh ×100 boosted ×4 is ×400: the big rod, then a crane, a helicopter, a robot and the UFO land it.
+  ICEFISH_BETTING_MS: '14000', ICEFISH_TEST_FORCE: 'leaf/x10|red/x5|blue/x4/=100|orange|*',
 };
 function run(cmd, args, cwd) {
   const child = spawn(cmd, args, { cwd, env: { ...process.env, BROWSER: 'none', ...runtime }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -89,6 +90,7 @@ function instrument() {
         balance: document.querySelector('.dby-balance strong')?.textContent ?? '',
         boosted: document.querySelectorAll('.if-spot[data-boost]').length,
         lake: document.querySelector('.ifl')?.dataset.part ?? '',
+        helper: document.querySelector('.ifl')?.dataset.helper ?? '',
         meter: document.querySelector('.ifl__meter strong')?.textContent ?? '',
         overflow: document.documentElement.scrollWidth - window.innerWidth > 0,
       };
@@ -268,10 +270,26 @@ try {
       assert.equal(await page.locator('.ifl__swimmer').count(), fishing.school.length, 'the school swims under the ice');
       if (!played.has(label)) await shot(`5-${label}-lake`, true);
       const timing = spun.config.timing;
-      await until(Date.parse(spun.round.bonusAt) + timing.lake + timing.bite + timing.reel * 0.5, 'reel');
-      assert.equal(await page.locator('.ifl').getAttribute('data-part'), 'reel');
+      const cuts = spun.config.layout.helperCuts;
+      const ladder = spun.config.layout.ladders[outcome];
+      const tier = value => cuts.filter(cut => value >= cut).length;
+      const first = tier(ladder[0] * fishing.boost);
+      const last = tier(fishing.multiplier);
+      const reelAt = Date.parse(spun.round.bonusAt) + timing.lake + timing.bite;
+      const catchAt = reelAt + timing.reelFirst + (last - first) * (timing.helperArrive + timing.helperReel);
+      assert.equal(Date.parse((await api('/icefish/state')).round.resultAt), catchAt + timing.catch, 'the reel lasts one pull per helper');
+      // Each helper the fish calls arrives on its mark.
+      for (let k = 1; k <= last - first; k++) {
+        await until(reelAt + timing.reelFirst + (k - 1) * (timing.helperArrive + timing.helperReel) + 900, `helper ${k}`);
+        assert.equal(await page.locator('.ifl').getAttribute('data-part'), 'arrive');
+        if (label === 'blue') await shot(`6-blue-helper-${first + k}`, true);
+      }
+      if (last === first) {
+        await until((reelAt + catchAt) / 2, 'reel');
+        assert.equal(await page.locator('.ifl').getAttribute('data-part'), 'reel');
+      }
       if (!played.has(label)) await shot(`6-${label}-reel`, true);
-      await until(Date.parse(spun.round.bonusAt) + timing.lake + timing.bite + timing.reel + 600, 'catch');
+      await until(catchAt + 600, 'catch');
       await page.locator('.ifl__tag').waitFor({ timeout: 3_000 });
       assert.equal((await page.locator('.ifl__meter strong').textContent()).replace(/\D/g, ''), String(fishing.multiplier), 'the meter holds the fish\'s multiplier');
       if (!played.has(label)) await shot(`7-${label}-catch`, true);
@@ -294,6 +312,15 @@ try {
     if (label === 'red') assert.equal(round.fishing.multiplier, round.fishing.value * 5);
     assert.equal(done.ember, afterBets + expected);
     const rows = await page.evaluate(() => window.__if);
+    if (FISH.includes(outcome)) {
+      // The helpers seen on the lake, in order: the first one, then one per cut the meter reached.
+      const cuts = done.config.layout.helperCuts;
+      const ids = ['rod', 'bigrod', 'crane', 'heli', 'robot', 'ufo'];
+      const tier = value => cuts.filter(cut => value >= cut).length;
+      const seen = [...new Set(rows.filter(row => row.at >= Date.parse(round.bonusAt) && row.helper).map(row => row.helper))];
+      assert.deepEqual(seen, ids.slice(tier(done.config.layout.ladders[outcome][0] * round.fishing.boost), tier(round.fishing.multiplier) + 1), `${label}: helpers ${seen.join(' → ')}`);
+      if (label === 'blue') assert.deepEqual([round.fishing.multiplier, seen.at(-1)], [400, 'ufo'], 'a ×400 fish is lifted by the UFO');
+    }
     const before = rows.filter(row => row.at >= Date.parse(round.lockAt) && row.at < Date.parse(round.resultAt) - 100);
     const held = before.map(row => Number(row.balance.replace(/\D/g, '')));
     assert(held.every(value => value === afterBets), `${label}: balance held until the result (${[...new Set(held)].join(', ')})`);

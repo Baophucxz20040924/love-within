@@ -7,7 +7,7 @@ import { ApiRequestError } from '../../lib/apiClient';
 import { cardsApi } from './api';
 import { IcefishAudio } from './icefishAudio';
 import {
-  FISH, SPOTS, SPOT_COLOR, SPOT_NAME, addStakes, compact, fishingAt, formatEmber, icefishFrame, isFish, landedBoost, placedStakes, revealLevel,
+  FISH, HELPERS, SPOTS, SPOT_COLOR, SPOT_NAME, addStakes, compact, fishingAt, formatEmber, icefishFrame, isFish, landedBoost, placedStakes, revealLevel,
   signedEmber, since, spotBoost, times, total, verifyRound, type IcefishCheck, type IcefishSnapshot,
 } from './icefishLogic';
 import { IcefishLake } from './IcefishLake';
@@ -186,18 +186,20 @@ export function IcefishPage() {
   const shownBoosts = boosts ? { leaf: boosts.leaf, fish: fishShown ? boosts.fish : null } : null;
   const bonusT = frame && round?.bonusAt ? since(frame, round.bonusAt) : -1;
   const fishing = round?.fishing ?? null;
-  const moment = fishing && timing && layout && bonusT >= 0 ? fishingAt(fishing, layout.ladders[fishing.fish], timing, bonusT) : null;
+  const moment = fishing && timing && layout && bonusT >= 0 ? fishingAt(fishing, layout.ladders[fishing.fish], layout.helperCuts, timing, bonusT) : null;
 
   // Sound cues, each once per round.
   const stage = frame?.stage ?? null;
   const tickSecond = frame && frame.stage === 'betting' ? Math.ceil(frame.msToLock / 1000) : 0;
   const part = moment?.part ?? null;
   const meter = moment?.meter ?? 0;
+  const helper = moment?.helper ?? 0;
+  const straining = Boolean(moment?.straining);
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !roundId || !stage) return;
     const cue = cues.current;
-    if (cue.roundId !== roundId) Object.assign(cue, { roundId, stage: null, tick: 0, leaf: leafShown, fish: fishShown, part, meter, result: resultShown });
+    if (cue.roundId !== roundId) Object.assign(cue, { roundId, stage: null, tick: 0, leaf: leafShown, fish: fishShown, part, meter, helper, strain: straining, result: resultShown });
     if (soundReady) {
       if (stage === 'betting' && tickSecond >= 1 && tickSecond <= 3 && cue.tick !== tickSecond) audio.tick(tickSecond === 1);
       if (stage === 'locked' && cue.stage === 'betting') audio.lock();
@@ -206,15 +208,17 @@ export function IcefishPage() {
       if (stage === 'intro' && cue.stage !== 'intro') audio.bonusIntro();
       if (part === 'lake' && cue.part !== 'lake') window.setTimeout(() => audioRef.current?.plop(), 900);
       if (part === 'bite' && cue.part !== 'bite') window.setTimeout(() => audioRef.current?.bite(), Math.round((timing?.bite ?? 1800) * 0.55));
-      if (part === 'reel' && meter !== cue.meter) audio.reel(Math.min(14, Math.round(Math.log2(Math.max(1, meter)))));
-      if ((part === 'catch' || part === 'done') && cue.part === 'reel') audio.splash();
+      if (part === 'reel' && meter !== cue.meter && !straining) audio.reel(Math.min(14, Math.round(Math.log2(Math.max(1, meter)))));
+      if (straining && !cue.strain && part === 'reel') audio.strain();
+      if (part === 'arrive' && (cue.part !== 'arrive' || cue.helper !== helper)) audio.helper(HELPERS[helper]!.id);
+      if ((part === 'catch' || part === 'done') && (cue.part === 'reel' || cue.part === 'arrive')) audio.splash();
       if (resultShown && !cue.result) {
         audio.reveal(Boolean(outcome && isFish(outcome)));
         if (myStake > 0) window.setTimeout(() => (myNet > 0 ? audio.win() : myNet < 0 ? audio.lose() : undefined), 350);
       }
     }
-    Object.assign(cue, { stage, tick: tickSecond, leaf: leafShown, fish: fishShown, part, meter, result: resultShown });
-  }, [roundId, stage, tickSecond, leafShown, fishShown, boosts, part, meter, timing, resultShown, soundReady, outcome, myStake, myNet]);
+    Object.assign(cue, { stage, tick: tickSecond, leaf: leafShown, fish: fishShown, part, meter, helper, strain: straining, result: resultShown });
+  }, [roundId, stage, tickSecond, leafShown, fishShown, boosts, part, meter, helper, straining, timing, resultShown, soundReady, outcome, myStake, myNet]);
 
   // ---- the table's hands: chips dragged onto spots, stacks moved between spots, the last step taken back ----------
   const bettingOpen = Boolean(frame && frame.stage === 'betting' && frame.msToLock > LAST_CALL_MS);
@@ -377,7 +381,7 @@ export function IcefishPage() {
               </ShowWheel>
             </div>
             {fishOn && fishing && <div className="gs-arena__bonus">
-              <IcefishLake fishing={fishing} ladder={layout.ladders[fishing.fish]} timing={timing} t={bonusT} playing={playing} />
+              <IcefishLake fishing={fishing} ladder={layout.ladders[fishing.fish]} cuts={layout.helperCuts} timing={timing} t={bonusT} playing={playing} />
             </div>}
             {stopped && outcome && !isFish(outcome) && <div className="gs-result" style={{ '--tone': SPOT_COLOR[outcome] } as CSSProperties}>
               <SpotIcon spot={outcome} size={34} />
@@ -458,7 +462,7 @@ export function IcefishPage() {
         <li><strong>Đặt cược</strong><span>Trong {Math.round(config.bettingMs / 1000)} giây, chọn chip rồi bấm vào ô. Lá 1 và Lá 2 trả 1 ăn 1. Ba ô Cá mở trò câu cá; nút "Cả 3 cá" đặt một chip lên mỗi cá. Không giới hạn mức cược.</span></li>
         <li><strong>Bánh xe 53 ô</strong><span>23 ô Lá 1, 23 ô Lá 2, 4 ô Cá Xanh, 2 ô Cá Cam và 1 ô Cá Đỏ.</span></li>
         <li><strong>Tăng lực</strong><span>Hết giờ cược, một ô Lá nhận {layout.leafBoosts.map(times).join(', ')}: dừng đúng ô đó thì Lá trả theo hệ số đó ăn 1. Khoảng một nửa số vòng, mọi ô của một loại cá nhận {times(layout.fishBoosts[0]!)} tới {times(layout.fishBoosts[layout.fishBoosts.length - 1]!)}, nhân vào con cá câu được.</span></li>
-        <li><strong>Hồ Băng</strong><span>Bánh xe dừng ở ô Cá thì cả phòng ra hồ băng. Một con cá cắn câu và được kéo lên, hệ số tăng dần và chốt khi cá ra khỏi nước. Cá Xanh {times(layout.ranges.blue[0])}–{times(layout.ranges.blue[1])}, Cá Cam {times(layout.ranges.orange[0])}–{times(layout.ranges.orange[1])}, Cá Đỏ {times(layout.ranges.red[0])}–{times(layout.ranges.red[1])}. Ai cược loại cá đó cũng nhận cùng hệ số.</span></li>
+        <li><strong>Hồ Băng</strong><span>Bánh xe dừng ở ô Cá thì cả phòng ra hồ băng. Một con cá cắn câu và được kéo lên, hệ số tăng dần và chốt khi cá ra khỏi nước. Cá càng to càng cần người giúp: từ {times(layout.helperCuts[0]!)} đổi cần lớn, từ {times(layout.helperCuts[1]!)} gọi cần cẩu, từ {times(layout.helperCuts[2]!)} trực thăng, từ {times(layout.helperCuts[3]!)} robot, từ {times(layout.helperCuts[4]!)} UFO. Cá Xanh {times(layout.ranges.blue[0])}–{times(layout.ranges.blue[1])}, Cá Cam {times(layout.ranges.orange[0])}–{times(layout.ranges.orange[1])}, Cá Đỏ {times(layout.ranges.red[0])}–{times(layout.ranges.red[1])}. Ai cược loại cá đó cũng nhận cùng hệ số.</span></li>
       </ol>
       <p className="dby-dialog__note">Không có trần trả. Mọi kết quả rút ngẫu nhiên trên máy chủ từ seed của vòng; hash của seed công bố trước khi mở cược, seed mở khi có kết quả.</p>
       <p className="dby-dialog__note">Ember chỉ là tiền trong Ember Duel, không quy đổi thành tiền thật.</p>

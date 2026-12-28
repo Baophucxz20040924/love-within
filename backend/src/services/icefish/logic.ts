@@ -57,6 +57,13 @@ export const FISH_LADDERS: Record<Fish, number[]> = {
 };
 /** Fish swimming under the ice in the fishing game; one of them bites. */
 export const SCHOOL_SIZE = 5;
+/**
+ * Who lands the fish, by what the meter shows (boost included): the rod, then from each cut on a bigger rod, a crane,
+ * a helicopter, a robot and a UFO. The reel starts with the helper for the smallest fish of its kind and calls the next
+ * one each time the meter reaches a cut, so a bigger fish takes longer to land.
+ */
+export const HELPER_CUTS = [8, 20, 45, 100, 250] as const;
+export const helperTier = (multiplier: number) => HELPER_CUTS.filter(cut => multiplier >= cut).length;
 
 export interface LeafBoost { segment: number; multiplier: number }
 export interface FishBoost { fish: Fish; multiplier: number }
@@ -85,13 +92,14 @@ export interface IcefishScript {
   fishing?: FishingScript;
 }
 
-/** Test runs only: the kind of segment to stop on ("leaf": either leaf), and a boost to put on it. */
-export interface IcefishForce { outcome: IcefishSpot | 'leaf'; boost?: number }
+/** Test runs only: the kind of segment to stop on ("leaf": either leaf), a boost to put on it, and the caught fish's own value. */
+export interface IcefishForce { outcome: IcefishSpot | 'leaf'; boost?: number; value?: number }
 
-function fishing(stream: SeedStream, fish: Fish, boost: number): FishingScript {
+function fishing(stream: SeedStream, fish: Fish, boost: number, forcedValue?: number): FishingScript {
   const school = Array.from({ length: SCHOOL_SIZE }, () => stream.weighted('fish-school', FISH_TABLES[fish]));
   const caught = stream.below('fish-caught', SCHOOL_SIZE);
   const reach = 0.55 + stream.below('fish-reach', 36) / 100;
+  if (forcedValue !== undefined && FISH_LADDERS[fish].includes(forcedValue)) school[caught] = forcedValue;
   const value = school[caught]!;
   return { fish, boost, school, caught, value, multiplier: value * boost, reach: Math.round(reach * 100) / 100 };
 }
@@ -114,7 +122,7 @@ export function buildScript(serverSeed: string, roundId: string, force?: Icefish
     else fishBoost = { fish: outcome, multiplier: force.boost };
   }
   const script: IcefishScript = { segment, offset: Math.round(offset * 1000) / 1000, outcome, leafBoost, fishBoost };
-  if (isFish(outcome)) script.fishing = fishing(stream, outcome, fishBoost?.fish === outcome ? fishBoost.multiplier : 1);
+  if (isFish(outcome)) script.fishing = fishing(stream, outcome, fishBoost?.fish === outcome ? fishBoost.multiplier : 1, force?.value);
   return script;
 }
 
@@ -156,16 +164,26 @@ export const TIMING = {
   bonusIntro: 2_200,
   lake: 2_500,
   bite: 1_800,
-  reel: 7_000,
-  catch: 1_700,
+  /** The rod's pull; then for each helper the fish needs: its arrival and its pull. */
+  reelFirst: 4_000,
+  helperArrive: 1_700,
+  helperReel: 2_600,
+  catch: 1_800,
   /** The result stays on screen this long before the next round opens. */
   show: 4_500,
   bonusShow: 5_500,
 } as const;
 
+/** The helper the reel starts with: the one for the smallest fish of its kind (a boost can make even that one big). */
+export const firstHelper = (fishing: Pick<FishingScript, 'fish' | 'boost'>) => helperTier(FISH_LADDERS[fishing.fish][0]! * fishing.boost);
+/** How many helpers the reel calls after the first one. */
+export const helpersCalled = (fishing: Pick<FishingScript, 'fish' | 'boost' | 'multiplier'>) => helperTier(fishing.multiplier) - firstHelper(fishing);
+/** How long the reel takes: the first helper's pull, then an arrival and a pull for every helper it calls. */
+export const reelMs = (fishing: Pick<FishingScript, 'fish' | 'boost' | 'multiplier'>) => TIMING.reelFirst + helpersCalled(fishing) * (TIMING.helperArrive + TIMING.helperReel);
+
 export interface IcefishTimeline { revealAt: number; spinAt: number; stopAt: number; bonusAt: number | null; resultAt: number; endsAt: number }
 
-/** Every length is fixed by the kind of segment, which shows when the wheel starts to spin. */
+/** A leaf round's length is fixed; a fish round's depends on the fish (how many helpers it calls). */
 export function timeline(script: IcefishScript, lockAt: number): IcefishTimeline {
   const revealAt = lockAt + TIMING.revealDelay;
   const spinAt = revealAt + TIMING.boosts;
@@ -175,17 +193,25 @@ export function timeline(script: IcefishScript, lockAt: number): IcefishTimeline
     return { revealAt, spinAt, stopAt, bonusAt: null, resultAt, endsAt: resultAt + TIMING.show };
   }
   const bonusAt = stopAt + TIMING.bonusIntro;
-  const resultAt = bonusAt + TIMING.lake + TIMING.bite + TIMING.reel + TIMING.catch;
+  const resultAt = bonusAt + TIMING.lake + TIMING.bite + reelMs(script.fishing!) + TIMING.catch;
   return { revealAt, spinAt, stopAt, bonusAt, resultAt, endsAt: resultAt + TIMING.bonusShow };
 }
 
-/** Parses ICEFISH_TEST_FORCE items: a spot ("leaf1", "red") or "leaf", optionally with a boost on it: "red/x5". */
+/**
+ * Parses ICEFISH_TEST_FORCE items: a spot ("leaf1", "red") or "leaf", optionally a boost on it and, for a fish, the
+ * caught fish's own value: "red/x5", "leaf/x10", "red/x10/=500", "blue/=100".
+ */
 export function parseForce(item: string): IcefishForce | null {
-  const [kind, boost] = item.split('/').map(part => part.trim());
+  const [kind, ...rest] = item.split('/').map(part => part.trim());
   if (!kind || (kind !== 'leaf' && !isIcefishSpot(kind))) return null;
-  if (boost === undefined) return { outcome: kind as IcefishSpot | 'leaf' };
-  const match = /^x(\d+)$/.exec(boost);
-  const multiplier = match ? Number(match[1]) : NaN;
-  const allowed = kind === 'leaf' || isLeaf(kind as IcefishSpot) ? LEAF_BOOSTS : FISH_BOOSTS;
-  return allowed.includes(multiplier) ? { outcome: kind as IcefishSpot | 'leaf', boost: multiplier } : null;
+  const force: IcefishForce = { outcome: kind as IcefishSpot | 'leaf' };
+  const leaf = kind === 'leaf' || isLeaf(kind as IcefishSpot);
+  for (const part of rest) {
+    const boost = /^x(\d+)$/.exec(part);
+    const value = /^=(\d+)$/.exec(part);
+    if (boost && force.boost === undefined && (leaf ? LEAF_BOOSTS : FISH_BOOSTS).includes(Number(boost[1]))) force.boost = Number(boost[1]);
+    else if (value && !leaf && force.value === undefined && FISH_LADDERS[kind as Fish].includes(Number(value[1]))) force.value = Number(value[1]);
+    else return null;
+  }
+  return force;
 }

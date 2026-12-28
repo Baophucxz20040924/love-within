@@ -81,7 +81,8 @@ async function main() {
     const { round: spun } = await service.watch(alice, round.id, signal);
     assert.ok(Date.now() - Date.parse(round.spinAt) < 300);
     assert.equal(spun.phase, 'spinning');
-    assert.ok(spun.spin && spun.stopAt && spun.resultAt);
+    assert.ok(spun.spin && spun.stopAt);
+    assert.equal(Boolean(spun.resultAt), logic.isLeaf(spun.spin.outcome), 'a leaf round shows its result time with the stop, a fish round waits for the lake');
     assert.equal(spun.spin.outcome, logic.WHEEL[spun.spin.segment]);
     assert.equal(spun.fairness.serverSeed, null);
     last = { id: round.id, endsAt: new Date(Date.now() + 60 * 60_000 - 1) };
@@ -139,12 +140,13 @@ async function main() {
     const spinning = await service.state(alice, doc.spinAt);
     assert.equal(spinning.round.fishing, null, 'the fish waits for the lake');
     assert.equal(spinning.round.bonusAt, doc.bonusAt.toISOString());
-    assert.equal(spinning.round.resultAt, doc.resultAt.toISOString(), 'a fixed length gives nothing away');
+    assert.equal(spinning.round.resultAt, null, 'how long the reel takes would tell how big the fish is');
     const fishing = await service.state(alice, doc.bonusAt);
     assert.equal(fishing.round.phase, 'fishing');
     assert.deepEqual(fishing.round.fishing, doc.script.fishing);
+    assert.equal(fishing.round.resultAt, doc.resultAt.toISOString());
     assert.equal(doc.script.fishing.multiplier, doc.script.fishing.value * 5);
-    assert.equal(doc.resultAt.getTime() - doc.bonusAt.getTime(), logic.TIMING.lake + logic.TIMING.bite + logic.TIMING.reel + logic.TIMING.catch);
+    assert.equal(doc.resultAt.getTime() - doc.bonusAt.getTime(), logic.TIMING.lake + logic.TIMING.bite + logic.reelMs(doc.script.fishing) + logic.TIMING.catch);
     const multiple = doc.script.fishing.multiplier;
     const aliceBefore = (await player(alice)).ember;
     const bobBefore = (await player(bob)).ember;

@@ -124,10 +124,12 @@
 .ifl__boost, .ifl__watch { padding: 2px 10px; border-radius: 999px; font-size: .72rem; font-weight: 800; }
 .ifl__boost { background: var(--if-gold); color: #3a1300; }
 .ifl__watch { background: rgba(255, 255, 255, .1); color: var(--dby-muted); }
+.ifl__frame { position: relative; }
+/* Bottom left, over the ice: the helpers come down from the sky above the hole and must stay in view. */
 .ifl__meter {
   position: absolute;
-  top: 40px;
-  left: 50%;
+  bottom: 10px;
+  left: 10px;
   z-index: 2;
   display: grid;
   justify-items: center;
@@ -137,7 +139,6 @@
   border-radius: 18px;
   background: rgba(4, 14, 30, .8);
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tone) 70%, transparent), 0 0 30px -8px var(--tone);
-  transform: translateX(-50%);
 }
 .ifl__meter strong { color: var(--if-gold); font-size: 1.9rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .ifl__meter[data-out] strong { color: #fff3b0; font-size: 2.3rem; text-shadow: 0 0 18px var(--if-gold); animation: ifl-pop .55s cubic-bezier(.2, .7, .3, 1.4) both; }
@@ -164,7 +165,77 @@
 @keyframes ifl-tag { from { opacity: 0; transform: translateY(14px) scale(.6); } to { opacity: 1; transform: none; } }
 .ifl__snow circle { fill: #fff; opacity: .8; animation: ifl-snow linear infinite; }
 @keyframes ifl-snow { from { transform: translate(0, -10px); } to { transform: translate(-36px, 270px); } }
-.ifl__caption { justify-self: center; margin: 0; padding: 6px 14px; border-radius: 999px; background: rgba(6, 14, 30, .72); color: #eaf6ff; font-size: .86rem; font-weight: 800; text-align: center; }
+.ifl__meter small { color: #cfe3ff; font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.ifl__meter[data-strain] strong { color: #ff8a8a; animation: ifl-jitter .14s steps(2) infinite; }
+@keyframes ifl-jitter { 50% { transform: translateX(1.5px); } }
+
+/* The helpers: who pulls now, and the ones still to come. */
+.ifl__track { display: flex; justify-content: center; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ifl__track li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
+  background: rgba(6, 14, 30, .7);
+  color: rgba(207, 227, 255, .45);
+  font-size: .64rem;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgba(207, 227, 255, .14);
+  transition: color .3s ease, box-shadow .3s ease, background .3s ease;
+}
+.ifl__track li[data-state="done"] { color: #cfe3ff; box-shadow: inset 0 0 0 1px rgba(207, 227, 255, .4); }
+.ifl__track li[data-state="now"] { background: var(--if-gold); color: #3a1300; box-shadow: 0 0 16px -2px var(--if-gold); animation: gs-boost .45s cubic-bezier(.2, .7, .3, 1.4) both; }
+.ifl__track li[data-helper="ufo"][data-state="now"] { background: #b6ffda; box-shadow: 0 0 22px 0 #3dffc0; }
+.ifl__call {
+  position: absolute;
+  top: 42%;
+  right: 0;
+  left: 0;
+  z-index: 3;
+  padding: 8px;
+  background: linear-gradient(90deg, transparent, rgba(214, 120, 10, .92) 15%, rgba(214, 120, 10, .92) 85%, transparent);
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: .12em;
+  text-align: center;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, .5);
+  pointer-events: none;
+  animation: gs-banner 1.7s var(--dby-ease) both;
+}
+.ifl__call[data-helper="robot"] { background: linear-gradient(90deg, transparent, rgba(190, 24, 40, .92) 15%, rgba(190, 24, 40, .92) 85%, transparent); }
+.ifl__call[data-helper="ufo"] { background: linear-gradient(90deg, transparent, rgba(22, 160, 110, .92) 15%, rgba(22, 160, 110, .92) 85%, transparent); }
+.ifl__helper.is-leaving { opacity: .25; transition: opacity .6s ease; }
+.ifl__strain { animation: ifl-strain-shake .12s steps(2) infinite; }
+@keyframes ifl-strain-shake { 50% { transform: translate(1px, -1px); } }
+.ifl__arrival .ifl__helper--bigrod { animation: ifl-in-up 1s cubic-bezier(.2, .7, .3, 1.3) both; }
+.ifl__arrival .ifl__helper--crane { animation: ifl-in-left 1.3s cubic-bezier(.2, .7, .3, 1.05) both; }
+.ifl__arrival .ifl__helper--heli { animation: ifl-in-sky 1.4s cubic-bezier(.2, .7, .3, 1.05) both; }
+.ifl__arrival .ifl__helper--robot { animation: ifl-in-stomp 1.4s steps(1, end) both, ifl-in-right 1.4s cubic-bezier(.3, .6, .3, 1) both; }
+.ifl__arrival .ifl__helper--ufo { animation: ifl-in-down 1.5s cubic-bezier(.2, .7, .3, 1.1) both; }
+@keyframes ifl-in-up { from { transform: translateY(70px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes ifl-in-left { from { transform: translateX(-240px); } to { transform: none; } }
+@keyframes ifl-in-sky { from { transform: translate(220px, -150px) rotate(-8deg); } to { transform: none; } }
+@keyframes ifl-in-right { from { transform: translateX(170px); } to { transform: none; } }
+@keyframes ifl-in-stomp { 0%, 30%, 60% { filter: none; } 15%, 45%, 75% { filter: brightness(1.15); } }
+@keyframes ifl-in-down { from { transform: translateY(-110px) scale(.7); opacity: 0; } 70% { opacity: 1; } to { transform: none; opacity: 1; } }
+.ifl__hover { animation: ifl-hover 1.6s ease-in-out infinite alternate; }
+@keyframes ifl-hover { from { transform: translateY(-2px); } to { transform: translateY(2px); } }
+.ifl__rotor { transform-box: fill-box; transform-origin: center; animation: ifl-rotor .12s linear infinite; }
+@keyframes ifl-rotor { 0% { transform: scaleX(1); } 50% { transform: scaleX(.15); } 100% { transform: scaleX(1); } }
+.ifl__tailrotor { transform-box: fill-box; transform-origin: center; animation: ifl-spin .18s linear infinite; }
+@keyframes ifl-spin { to { transform: rotate(360deg); } }
+.ifl__eye { animation: ifl-eye 2.4s ease-in-out infinite; }
+@keyframes ifl-eye { 0%, 90%, 100% { opacity: 1; } 95% { opacity: .2; } }
+.ifl__core { animation: ifl-core 1s ease-in-out infinite alternate; }
+@keyframes ifl-core { from { opacity: .6; } to { opacity: 1; } }
+.ifl__beam { animation: ifl-beam .5s ease-in-out infinite alternate; }
+@keyframes ifl-beam { from { opacity: .7; } to { opacity: 1; } }
+.ifl__ufolight { animation: ifl-ufolight .9s steps(3) infinite; }
+@keyframes ifl-ufolight { 0% { fill: #ffd27a; } 33% { fill: #3dffc0; } 66% { fill: #ff6fae; } }
+.ifl[data-helper="ufo"][data-part="done"] .ifl__svg, .ifl[data-helper="ufo"][data-part="catch"] .ifl__svg { box-shadow: 0 0 40px -6px #3dffc0; }.ifl__caption { justify-self: center; margin: 0; padding: 6px 14px; border-radius: 999px; background: rgba(6, 14, 30, .72); color: #eaf6ff; font-size: .86rem; font-weight: 800; text-align: center; }
 
 @media (max-width: 480px) {
   .if-board, .if-board__leaves, .if-board__fish { gap: 6px; }
@@ -174,7 +245,12 @@
   .if-spot__pays { font-size: .58rem; }
   .if-spot__art svg { width: 28px; height: 28px; }
   .if-allfish { min-height: 36px; font-size: .78rem; }
-  .ifl__meter { top: 34px; min-width: 108px; padding: 5px 12px 7px; }
+  .ifl__meter { bottom: 6px; left: 6px; min-width: 96px; padding: 4px 10px 6px; }
+  .ifl__track { gap: 3px; }
+  .ifl__track li { padding: 3px 5px; }
+  .ifl__track li span { display: none; }
+  .ifl__track li[data-state="now"] span { display: inline; }
+  .ifl__call { font-size: .95rem; }
   .ifl__meter strong { font-size: 1.45rem; }
   .ifl__meter[data-out] strong { font-size: 1.75rem; }
   .ifl__caption { font-size: .74rem; }
@@ -182,5 +258,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .if-stage::after, .if-stage__sky i, .if-stage[data-stage="boosts"] .gs-arena__wheel, .if-spot[data-outcome="win"], .if-spot__boost,
-  .ifl__swimmer, .ifl__aurora, .ifl__star, .ifl__ripple, .ifl__churn, .ifl__splash circle, .ifl__tag, .ifl__snow circle, .ifl__meter[data-out] strong { animation: none !important; }
+  .ifl__swimmer, .ifl__aurora, .ifl__star, .ifl__ripple, .ifl__churn, .ifl__splash circle, .ifl__tag, .ifl__snow circle, .ifl__meter[data-out] strong,
+  .ifl__meter[data-strain] strong, .ifl__track li, .ifl__call, .ifl__strain, .ifl__arrival .ifl__helper, .ifl__hover, .ifl__rotor, .ifl__tailrotor, .ifl__eye, .ifl__core, .ifl__beam, .ifl__ufolight { animation: none !important; }
 }

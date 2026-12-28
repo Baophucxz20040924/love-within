@@ -41,8 +41,8 @@ export interface IcefishBet {
 export interface IcefishWinner { me: boolean; player: { id: string; displayName: string; avatarUrl: string | null } | null; net: number }
 
 export interface IcefishTiming {
-  revealDelay: number; boosts: number; spin: number; leafResult: number; bonusIntro: number; lake: number; bite: number; reel: number; catch: number;
-  show: number; bonusShow: number;
+  revealDelay: number; boosts: number; spin: number; leafResult: number; bonusIntro: number; lake: number; bite: number;
+  reelFirst: number; helperArrive: number; helperReel: number; catch: number; show: number; bonusShow: number;
 }
 
 export interface IcefishConfig {
@@ -52,7 +52,7 @@ export interface IcefishConfig {
   timing: IcefishTiming;
   layout: {
     wheel: IcefishSpot[]; leafPays: number; leafBoosts: number[]; fishBoosts: number[]; fish: IcefishFish[];
-    ladders: Record<IcefishFish, number[]>; ranges: Record<IcefishFish, [number, number]>; schoolSize: number;
+    ladders: Record<IcefishFish, number[]>; ranges: Record<IcefishFish, [number, number]>; schoolSize: number; helperCuts: number[];
   };
 }
 

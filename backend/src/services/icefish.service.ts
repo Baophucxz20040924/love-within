@@ -11,7 +11,7 @@ import { HeldRequests } from '../utils/heldRequests.js';
 import { moveStake, revertMove, withdrawSlip, type MoveChange } from './shared/slipEdits.js';
 import { commitServerSeed, newServerSeed } from './aviator/logic.js';
 import {
-  FISH, FISH_BOOSTS, FISH_LADDERS, ICEFISH_ALGORITHM, ICEFISH_SPOTS, LEAF_BOOSTS, LEAF_PAYS, SCHOOL_SIZE, TIMING, WHEEL, buildScript, isFish,
+  FISH, FISH_BOOSTS, FISH_LADDERS, HELPER_CUTS, ICEFISH_ALGORITHM, ICEFISH_SPOTS, LEAF_BOOSTS, LEAF_PAYS, SCHOOL_SIZE, TIMING, WHEEL, buildScript, isFish,
   landedBoost, parseForce, payoutFor, stakeTotal, timeline, winMultiple,
   type FishBoost, type FishingScript, type IcefishScript, type IcefishSpot, type IcefishStakes, type LeafBoost,
 } from './icefish/logic.js';
@@ -19,10 +19,10 @@ import { profileOf, profileService, type PublicProfile } from './profile.service
 
 /**
  * Câu Cá Băng (plan/EMBER_ICEFISH.md): shared rounds on the Funky Ember pattern. Each part of a round's script shows
- * only from its mark: the boosts at `revealAt` (betting is closed by then); the wheel's stop and the round's remaining
- * marks when it starts to spin (`spinAt`: every length is fixed by the kind of segment, so they give nothing more
- * away); the fishing game when it starts (`bonusAt`); the seed with the result. No bet limit beyond the player's
- * balance, and no payout cap.
+ * only from its mark: the boosts at `revealAt` (betting is closed by then); the wheel's stop when it starts to spin
+ * (`spinAt`); the fishing game when it starts (`bonusAt`); the seed with the result. A leaf round's result time shows
+ * with the stop; a fish round's only with the fishing game, since how long the reel takes tells how big the fish is.
+ * No bet limit beyond the player's balance, and no payout cap.
  */
 export interface IcefishOperation { operationId: string; expectedRevision: number }
 
@@ -110,13 +110,15 @@ function roundView(round: IcefishRoundDoc, now: Date): IcefishRoundView {
   const spun = now >= round.spinAt;
   const fishing = Boolean(round.bonusAt && now >= round.bonusAt);
   const done = now >= round.resultAt;
+  // How long the reel takes tells how big the fish is, so a fish round's result time waits for the fishing game.
+  const timed = isFish(script.outcome) ? fishing : spun;
   return {
     id: String(round._id), phase: phaseAt(round, now), serverNow: iso(now), openAt: iso(round.openAt), lockAt: iso(round.lockAt),
     revealAt: iso(round.revealAt), spinAt: iso(round.spinAt),
     stopAt: spun ? iso(round.stopAt) : null,
     bonusAt: spun && round.bonusAt ? iso(round.bonusAt) : null,
-    resultAt: spun ? iso(round.resultAt) : null,
-    endsAt: spun ? iso(round.endsAt) : null,
+    resultAt: timed ? iso(round.resultAt) : null,
+    endsAt: timed ? iso(round.endsAt) : null,
     boosts: now >= round.revealAt ? { leaf: script.leafBoost, fish: script.fishBoost } : null,
     spin: spun ? { segment: script.segment, offset: script.offset, outcome: script.outcome } : null,
     fishing: fishing ? script.fishing ?? null : null,
@@ -136,7 +138,7 @@ function configView() {
   return {
     chips: chips.filter(chip => chip >= minBet), minBet, bettingMs, timing: TIMING,
     layout: {
-      wheel: WHEEL, leafPays: LEAF_PAYS, leafBoosts: LEAF_BOOSTS, fishBoosts: FISH_BOOSTS, fish: FISH, ladders: FISH_LADDERS, schoolSize: SCHOOL_SIZE,
+      wheel: WHEEL, leafPays: LEAF_PAYS, leafBoosts: LEAF_BOOSTS, fishBoosts: FISH_BOOSTS, fish: FISH, ladders: FISH_LADDERS, schoolSize: SCHOOL_SIZE, helperCuts: HELPER_CUTS,
       ranges: Object.fromEntries(FISH.map(fish => [fish, [FISH_LADDERS[fish][0], FISH_LADDERS[fish][FISH_LADDERS[fish].length - 1]]])),
     },
   };

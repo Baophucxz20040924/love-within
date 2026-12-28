@@ -122,24 +122,42 @@ test('payouts: a leaf pays 1 to 1, its boost to 1 on the boosted segment; a fish
   assert.equal(logic.stakeTotal({ leaf1: 1, leaf2: 2, blue: 3, orange: 4, red: 5 }), 15);
 });
 
-test('timing: a leaf round and a fish round have fixed lengths', () => {
+test('timing: a leaf round has a fixed length, a fish round lasts its reel', () => {
   const T = logic.TIMING;
   const leaf = logic.timeline({ outcome: 'leaf2' }, 1_000);
   assert.deepEqual(leaf, {
     revealAt: 1_000 + T.revealDelay, spinAt: 1_000 + T.revealDelay + T.boosts, stopAt: 1_000 + T.revealDelay + T.boosts + T.spin, bonusAt: null,
     resultAt: 1_000 + T.revealDelay + T.boosts + T.spin + T.leafResult, endsAt: 1_000 + T.revealDelay + T.boosts + T.spin + T.leafResult + T.show,
   });
-  const fish = logic.timeline({ outcome: 'blue' }, 1_000);
-  assert.equal(fish.bonusAt, fish.stopAt + T.bonusIntro);
-  assert.equal(fish.resultAt, fish.bonusAt + T.lake + T.bite + T.reel + T.catch);
-  assert.equal(fish.endsAt, fish.resultAt + T.bonusShow);
+  for (const multiplier of [3, 30, 100]) {
+    const fishing = { fish: 'blue', boost: 1, multiplier };
+    const fish = logic.timeline({ outcome: 'blue', fishing }, 1_000);
+    assert.equal(fish.bonusAt, fish.stopAt + T.bonusIntro);
+    assert.equal(fish.resultAt, fish.bonusAt + T.lake + T.bite + logic.reelMs(fishing) + T.catch);
+    assert.equal(fish.endsAt, fish.resultAt + T.bonusShow);
+  }
+});
+
+test('helpers: the rod lands a small fish; each cut calls the next helper and makes the reel longer', () => {
+  assert.deepEqual([...logic.HELPER_CUTS], [8, 20, 45, 100, 250]);
+  assert.deepEqual([3, 7, 8, 19, 20, 44, 45, 99, 100, 249, 250, 5000].map(logic.helperTier), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  const T = logic.TIMING;
+  const step = T.helperArrive + T.helperReel;
+  // A Cá Xanh starts with the rod; a Cá Đỏ (10x at least) with the big rod; a Cá Đỏ boosted x10 (100x at least) with the robot.
+  assert.deepEqual([logic.firstHelper({ fish: 'blue', boost: 1 }), logic.firstHelper({ fish: 'red', boost: 1 }), logic.firstHelper({ fish: 'red', boost: 10 })], [0, 1, 4]);
+  assert.equal(logic.reelMs({ fish: 'blue', boost: 1, multiplier: 7 }), T.reelFirst);
+  assert.equal(logic.reelMs({ fish: 'blue', boost: 1, multiplier: 60 }), T.reelFirst + 3 * step);
+  assert.equal(logic.reelMs({ fish: 'red', boost: 1, multiplier: 500 }), T.reelFirst + 4 * step);
+  assert.equal(logic.reelMs({ fish: 'red', boost: 10, multiplier: 5000 }), T.reelFirst + step);
 });
 
 test('test forcing: a kind of segment and a boost on the stop; bad items are refused', () => {
   assert.deepEqual(logic.parseForce('leaf/x10'), { outcome: 'leaf', boost: 10 });
   assert.deepEqual(logic.parseForce('red/x5'), { outcome: 'red', boost: 5 });
   assert.deepEqual(logic.parseForce('orange'), { outcome: 'orange' });
-  for (const bad of ['*', 'shark', 'leaf/x2', 'red/x9', 'blue/5', '']) assert.equal(logic.parseForce(bad), null, bad);
+  assert.deepEqual(logic.parseForce('red/x10/=500'), { outcome: 'red', boost: 10, value: 500 });
+  assert.deepEqual(logic.parseForce('blue/=100'), { outcome: 'blue', value: 100 });
+  for (const bad of ['*', 'shark', 'leaf/x2', 'red/x9', 'blue/5', 'blue/=7', 'leaf/=5', 'red/x5/x5', '']) assert.equal(logic.parseForce(bad), null, bad);
   for (let n = 0; n < 50; n++) {
     const leaf = logic.buildScript(seedOf(n), `f-${n}`, { outcome: 'leaf', boost: 10 });
     assert.ok(logic.isLeaf(leaf.outcome));
@@ -150,5 +168,7 @@ test('test forcing: a kind of segment and a boost on the stop; bad items are ref
     assert.deepEqual(red.fishBoost, { fish: 'red', multiplier: 5 });
     assert.equal(red.fishing.multiplier, red.fishing.value * 5);
     assert.equal(logic.buildScript(seedOf(n), `o-${n}`, { outcome: 'orange' }).outcome, 'orange');
+    const ufo = logic.buildScript(seedOf(n), `u-${n}`, { outcome: 'red', boost: 10, value: 500 });
+    assert.deepEqual([ufo.fishing.value, ufo.fishing.multiplier, ufo.fishing.school[ufo.fishing.caught]], [500, 5000, 500]);
   }
 });

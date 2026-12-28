@@ -92,38 +92,85 @@ export const times = (value: number) => `×${EMBER_FORMAT.format(value)}`;
 
 // ---- the fishing game -----------------------------------------------------------------------------------------------
 
-export type FishingPart = 'lake' | 'bite' | 'reel' | 'catch' | 'done';
+/**
+ * Who lands the fish: the rod, then a bigger rod, a crane, a helicopter, a robot and a UFO. The reel starts with the
+ * helper for the smallest fish of its kind and calls the next one each time the meter reaches a cut (layout.helperCuts).
+ */
+export const HELPERS = [
+  { id: 'rod', name: 'Cần câu', call: '', banner: '' },
+  { id: 'bigrod', name: 'Cần câu lớn', call: 'Cá nặng quá! Đổi cần lớn!', banner: 'ĐỔI CẦN LỚN!' },
+  { id: 'crane', name: 'Cần cẩu', call: 'Kéo không nổi! Gọi cần cẩu!', banner: 'GỌI CẦN CẨU!' },
+  { id: 'heli', name: 'Trực thăng', call: 'Vẫn chưa lên! Gọi trực thăng!', banner: 'GỌI TRỰC THĂNG!' },
+  { id: 'robot', name: 'Robot', call: 'Cá khổng lồ! Robot ra tay!', banner: 'ROBOT RA TAY!' },
+  { id: 'ufo', name: 'UFO', call: 'Không thể tin nổi! UFO đến kéo cá!', banner: 'UFO ĐẾN RỒI!' },
+] as const;
+export type HelperId = (typeof HELPERS)[number]['id'];
+export const helperTier = (multiplier: number, cuts: readonly number[]) => cuts.filter(cut => multiplier >= cut).length;
+
+export type FishingPart = 'lake' | 'bite' | 'reel' | 'arrive' | 'catch' | 'done';
 export interface FishingMoment {
   part: FishingPart;
   /** 0..1 through the current part. */
   progress: number;
-  /** 0..1 through the reel (0 before it, 1 after). */
+  /** The helper on screen (the one arriving, during "arrive"). */
+  helper: number;
+  /** The helper the reel starts with, and the one that lands the fish. */
+  first: number;
+  last: number;
+  /** 0..1 through the whole reel (0 before it, 1 after). */
   reel: number;
-  /** What the meter shows: a step of the fish's ladder, times the boost. */
+  /** What the meter shows (boost included). */
   meter: number;
-  /** The meter has reached the fish's value. */
+  /** The meter shows the fish's value. */
   reached: boolean;
+  /** The meter holds at a cut: this helper cannot pull more, the next one is coming. */
+  straining: boolean;
 }
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const easeInOut = (value: number) => (value < 0.5 ? 2 * value * value : 1 - (-2 * value + 2) ** 2 / 2);
 
-/** Where the fishing game is `t` ms after it started: the part, the reel, and the meter's value. */
-export function fishingAt(fishing: FishingScript, ladder: readonly number[], timing: IcefishTiming, t: number): FishingMoment {
-  const biteAt = timing.lake;
-  const reelAt = biteAt + timing.bite;
-  const catchAt = reelAt + timing.reel;
-  const doneAt = catchAt + timing.catch;
-  const part: FishingPart = t < biteAt ? 'lake' : t < reelAt ? 'bite' : t < catchAt ? 'reel' : t < doneAt ? 'catch' : 'done';
-  const progress = part === 'lake' ? clamp(t / timing.lake) : part === 'bite' ? clamp((t - biteAt) / timing.bite)
-    : part === 'reel' ? clamp((t - reelAt) / timing.reel) : part === 'catch' ? clamp((t - catchAt) / timing.catch) : 1;
-  const reel = clamp((t - reelAt) / timing.reel);
-  const top = Math.max(0, ladder.indexOf(fishing.value));
-  const climb = clamp(reel / fishing.reach);
-  const step = part === 'lake' || part === 'bite' ? 0 : climb >= 1 ? top : Math.min(top, Math.floor(easeInOut(climb) * (top + 1)));
-  return { part, progress, reel, meter: (ladder[step] ?? fishing.value) * fishing.boost, reached: step >= top && (part !== 'lake' && part !== 'bite') };
+/** How long the reel takes (a copy of the server's reelMs). */
+export function reelMs(fishing: FishingScript, ladder: readonly number[], cuts: readonly number[], timing: IcefishTiming): number {
+  const first = helperTier(ladder[0]! * fishing.boost, cuts);
+  return timing.reelFirst + (helperTier(fishing.multiplier, cuts) - first) * (timing.helperArrive + timing.helperReel);
 }
 
+/** Where the fishing game is `t` ms after it started: the part, the helper, the reel, and the meter. */
+export function fishingAt(fishing: FishingScript, ladder: readonly number[], cuts: readonly number[], timing: IcefishTiming, t: number): FishingMoment {
+  const start = ladder[0]! * fishing.boost;
+  const first = helperTier(start, cuts);
+  const last = helperTier(fishing.multiplier, cuts);
+  const reelAt = timing.lake + timing.bite;
+  const reelTotal = reelMs(fishing, ladder, cuts, timing);
+  const catchAt = reelAt + reelTotal;
+  const base = { first, last, reel: clamp((t - reelAt) / reelTotal) };
+  if (t < timing.lake) return { ...base, part: 'lake', progress: clamp(t / timing.lake), helper: first, meter: start, reached: false, straining: false };
+  if (t < reelAt) return { ...base, part: 'bite', progress: clamp((t - timing.lake) / timing.bite), helper: first, meter: start, reached: false, straining: false };
+  if (t >= catchAt) {
+    const done = t >= catchAt + timing.catch;
+    return { ...base, part: done ? 'done' : 'catch', progress: done ? 1 : clamp((t - catchAt) / timing.catch), helper: last, meter: fishing.multiplier, reached: true, straining: false };
+  }
+  let into = t - reelAt;
+  for (let helper = first; helper <= last; helper++) {
+    if (helper > first) {
+      if (into < timing.helperArrive) return { ...base, part: 'arrive', progress: into / timing.helperArrive, helper, meter: cuts[helper - 1]!, reached: false, straining: true };
+      into -= timing.helperArrive;
+    }
+    const pull = helper === first ? timing.reelFirst : timing.helperReel;
+    if (into < pull || helper === last) {
+      // Each helper pulls the meter up to the next cut (the last one to the fish's value), then strains.
+      const from = helper === first ? start : cuts[helper - 1]!;
+      const to = helper === last ? fishing.multiplier : cuts[helper]!;
+      const top = helper === last ? fishing.reach : 0.8;
+      const progress = clamp(into / pull);
+      const meter = Math.round(from + (to - from) * easeInOut(clamp(progress / top)));
+      return { ...base, part: 'reel', progress, helper, meter, reached: helper === last && progress >= top, straining: helper !== last && progress >= top };
+    }
+    into -= pull;
+  }
+  return { ...base, part: 'catch', progress: 0, helper: last, meter: fishing.multiplier, reached: true, straining: false };
+}
 /** How big a fish looks, from where its value sits on its ladder (0.7 small → 1.25 big). */
 export const fishScale = (value: number, ladder: readonly number[]) => 0.7 + 0.55 * (Math.max(0, ladder.indexOf(value)) / Math.max(1, ladder.length - 1));
 
