@@ -41,6 +41,7 @@
     "slot:sim": "tsx scripts/slot-sim.ts",
     "cards:export": "tsx scripts/export-cards.ts",
     "cards:seed-ember": "tsx scripts/seed-ember.ts",
+    "funky:steer": "tsx src/commands/funky-steer.ts",
     "test:wallet": "node tests/personal-wallets/namespace.test.cjs && node tests/personal-wallets/service.cjs && node tests/personal-wallets/market.cjs && node tests/personal-wallets/rewards.cjs && node tests/personal-wallets/moment-rewards.cjs && node tests/personal-wallets/bucket-completion.cjs && node tests/personal-wallets/frontend.cjs",
     "test:daily-rewards": "node tests/personal-wallets/reward-policy.cjs && node tests/personal-wallets/rewards-v2.cjs && node tests/personal-wallets/daily-settlement.cjs && node tests/personal-wallets/checkin-boundary.cjs",
     "test:media": "node tests/post-media/story.test.cjs && node tests/post-media/storage.test.cjs",

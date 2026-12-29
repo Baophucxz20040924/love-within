@@ -5,6 +5,7 @@ import { CardGamePlayer, type CardPlayer, type DerbyTicket } from '../models/Car
 import { FunkyBet, type FunkyBetDecisionStatus, type FunkyBetDoc } from '../models/FunkyBet.js';
 import { FunkyPick } from '../models/FunkyPick.js';
 import { FUNKY_SECRET_FIELDS, FunkyRound, type FunkyRoundDoc } from '../models/FunkyRound.js';
+import { FunkySteer, type FunkySteerDoc } from '../models/FunkySteer.js';
 import { cardGameRepository } from '../repositories/cardGame.repository.js';
 import { friendshipRepository, pairKeyOf } from '../repositories/friendship.repository.js';
 import { AppError, Errors } from '../utils/errors.js';
@@ -12,8 +13,9 @@ import { HeldRequests } from '../utils/heldRequests.js';
 import { moveStake, revertMove, withdrawSlip, type MoveChange } from './shared/slipEdits.js';
 import { commitServerSeed, newServerSeed } from './aviator/logic.js';
 import {
-  ARROWS, BLACKS_TO_END, COLORS, DISCO_FLOOR, DOUBLE_SQUARES, FUNKY_ALGORITHM, FUNKY_SPOTS, LETTERS, LETTER_PAYS, LIGHT_MULTIPLIERS, MAX_BALLS, MAX_STEPS,
-  RUNGS, TIMING, VIP_FLOOR, WHEEL, buildScript, defaultPick, isBonus, landedLight, parseForce, payoutFor, stakeTotal, timeline, winMultiple,
+  ARROWS, BLACKS_TO_END, COLORS, DISCO_FLOOR, DOUBLE_SQUARES, FUNKY_ALGORITHM, FUNKY_SPOTS, FUNKY_STEERED_ALGORITHM, LETTERS, LETTER_PAYS, LIGHT_MULTIPLIERS,
+  MAX_BALLS, MAX_STEPS, RUNGS, TIMING, VIP_FLOOR, WHEEL, buildScript, defaultPick, isBonus, landedLight, parseForce, payoutFor, stakeTotal, steeredScript, timeline,
+  winMultiple,
   type BarScript, type DiscoScript, type FunkyPicks, type FunkyScript, type FunkySpot, type FunkyStakes, type LadderScript, type Light, type PickKind,
 } from './funky/logic.js';
 import { profileOf, profileService, type PublicProfile } from './profile.service.js';
@@ -233,6 +235,16 @@ async function markOpen(bet: FunkyBetDoc): Promise<FunkyBetDoc> {
 
 // ---- rounds ----------------------------------------------------------------------------------------------------
 
+/** A script and the marks that follow from it, as a round stores them. */
+function scriptFields(script: FunkyScript, lockAt: number) {
+  const marks = timeline(script, lockAt, env.funky.pickMs);
+  const date = (ms: number | null) => (ms === null ? null : new Date(ms));
+  return {
+    script, outcome: script.outcome, revealAt: date(marks.revealAt), spinAt: date(marks.spinAt), stopAt: date(marks.stopAt), bonusAt: date(marks.bonusAt),
+    pickEndsAt: date(marks.pickEndsAt), resultAt: date(marks.resultAt), endsAt: date(marks.endsAt),
+  };
+}
+
 async function createRound(now: Date): Promise<FunkyRoundDoc> {
   const serverSeed = newServerSeed();
   const id = new Types.ObjectId();
@@ -242,13 +254,10 @@ async function createRound(now: Date): Promise<FunkyRoundDoc> {
   const forced = plan.length ? plan[forcedIndex % plan.length] : undefined;
   const script = buildScript(serverSeed, String(id), forced);
   const lockAt = now.getTime() + env.funky.bettingMs;
-  const marks = timeline(script, lockAt, env.funky.pickMs);
-  const date = (ms: number | null) => (ms === null ? null : new Date(ms));
   try {
     const created = await FunkyRound.create({
-      _id: id, phase: 'betting', activeKey: 'active', openAt: now, lockAt: new Date(lockAt), revealAt: date(marks.revealAt), spinAt: date(marks.spinAt),
-      stopAt: date(marks.stopAt), bonusAt: date(marks.bonusAt), pickEndsAt: date(marks.pickEndsAt), resultAt: date(marks.resultAt), endsAt: date(marks.endsAt),
-      settledAt: null, seedCommit: commitServerSeed(serverSeed), serverSeed, algorithm: FUNKY_ALGORITHM, outcome: script.outcome, script,
+      _id: id, phase: 'betting', activeKey: 'active', openAt: now, lockAt: new Date(lockAt), ...scriptFields(script, lockAt),
+      settledAt: null, seedCommit: commitServerSeed(serverSeed), serverSeed, algorithm: FUNKY_ALGORITHM,
     }) as unknown as FunkyRoundDoc;
     if (plan.length) forcedIndex += 1;
     return created;
@@ -258,6 +267,42 @@ async function createRound(now: Date): Promise<FunkyRoundDoc> {
     if (active) return active;
     throw error;
   }
+}
+
+/**
+ * Holds a round against the players an operator steers the game away from (models/FunkySteer.ts): the first read once
+ * the bets are in, before anything of the round has shown, replaces a script that would pay them. It happens once per
+ * round, and every read of a script goes through here, so everyone sees the same one.
+ */
+async function steerRound(round: FunkyRoundDoc, now: Date): Promise<FunkyRoundDoc> {
+  if (round.phase === 'settled' || round.steeredAt || now < round.revealAt) return round;
+  const steers = (await FunkySteer.find({ stoppedAt: null, createdAt: { $lte: round.openAt } }).lean<FunkySteerDoc[]>().exec())
+    .filter(steer => steer.played.length < steer.rounds);
+  if (!steers.length) return round;
+  const roundId = String(round._id);
+  const steered = new Set(steers.map(steer => String(steer._id)));
+  const slips = await FunkyBet.find({ roundId, status: { $in: ['pending', 'open'] } }).select('userId stakes')
+    .lean<{ userId: Types.ObjectId; stakes: FunkyStakes }[]>().exec();
+  const targets = slips.filter(slip => steered.has(String(slip.userId)));
+  const others = slips.filter(slip => !steered.has(String(slip.userId)));
+  const sum = (list: typeof slips) => list.reduce<FunkyStakes>((all, slip) => addInto(all, stakesOf(slip.stakes)), {});
+  const script = steeredScript(round.serverSeed, roundId, round.script, sum(targets), sum(others));
+  const changed = script === round.script ? {} : { ...scriptFields(script, round.lockAt.getTime()), algorithm: FUNKY_STEERED_ALGORITHM };
+  const held = await FunkyRound.findOneAndUpdate({ _id: round._id, phase: 'betting', steeredAt: null }, { $set: { steeredAt: now, ...changed } }, { new: true })
+    .select(FUNKY_SECRET_FIELDS).exec();
+  if (!held) return FunkyRound.findById(round._id).select(FUNKY_SECRET_FIELDS).orFail().exec();
+  await FunkySteer.updateMany({ _id: { $in: targets.map(slip => slip.userId) }, createdAt: { $lte: round.openAt } }, { $push: { played: roundId } }).exec();
+  return held;
+}
+
+async function loadRound(roundId: string, now: Date): Promise<FunkyRoundDoc | null> {
+  const round = await FunkyRound.findById(roundId).select(FUNKY_SECRET_FIELDS).exec();
+  return round && steerRound(round, now);
+}
+
+async function activeRound(now: Date): Promise<FunkyRoundDoc | null> {
+  const round = await FunkyRound.findOne({ activeKey: 'active' }).sort({ createdAt: 1, _id: 1 }).select(FUNKY_SECRET_FIELDS).exec();
+  return round && steerRound(round, now);
 }
 
 /** Each player's glass and ladder: their own pick, or the one the seed gave them. */
@@ -293,7 +338,7 @@ async function settleRound(round: FunkyRoundDoc, now: Date): Promise<FunkyRoundD
 }
 
 async function ensureRound(now: Date): Promise<FunkyRoundDoc> {
-  const active = await FunkyRound.findOne({ activeKey: 'active' }).sort({ createdAt: 1, _id: 1 }).select(FUNKY_SECRET_FIELDS).exec();
+  const active = await activeRound(now);
   if (active) {
     const current = now >= active.resultAt ? await settleRound(active, now) : active;
     if (now < current.endsAt) return current;
@@ -305,7 +350,7 @@ async function ensureRound(now: Date): Promise<FunkyRoundDoc> {
 async function recoverUserBets(userId: Types.ObjectId, now: Date): Promise<void> {
   const bets = await FunkyBet.find({ userId, status: { $in: ['pending', 'open'] } }).exec();
   for (const bet of bets) {
-    const round = await FunkyRound.findById(bet.roundId).select(FUNKY_SECRET_FIELDS).exec();
+    const round = await loadRound(bet.roundId, now);
     if (!round) {
       await (bet.status === 'pending' ? cancelPending(bet) : recordDecision(bet, 'cancelled', bet.amount));
       continue;
@@ -422,6 +467,8 @@ export const funkyService = {
   async history(userId: Types.ObjectId, now = new Date()) {
     assertEnabled();
     ensureOnboarded(await playerState(userId));
+    // The round now playing may still have to be steered; every other one is settled.
+    await activeRound(now);
     const rounds = await FunkyRound.find({ resultAt: { $lte: now } }).sort({ resultAt: -1 }).limit(HISTORY_ROUNDS).select(FUNKY_SECRET_FIELDS).exec();
     const slips = await FunkyBet.find({ userId, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 }).limit(MY_ROUNDS * 8).exec();
     const byRound = new Map<string, { stakes: FunkyStakes; amount: number; payout: number; open: boolean; at: Date }>();
@@ -452,27 +499,31 @@ export const funkyService = {
   /** One round as the player may see it now (the fairness dialog asks for finished rounds). */
   async round(roundId: string) {
     assertEnabled();
-    const round = await FunkyRound.findById(roundId).select(FUNKY_SECRET_FIELDS).exec();
+    const now = new Date();
+    const round = await loadRound(roundId, now);
     if (!round) throw Errors.notFound('Vòng Funky Ember không tồn tại.');
-    return { round: roundView(round, new Date()) };
+    return { round: roundView(round, now) };
   },
 
   /** Held until the round's next mark (lights, spin, dance, picks closing, result), at most 25 s, then answers with it. */
   async watch(userId: Types.ObjectId, roundId: string, signal: AbortSignal): Promise<{ round: FunkyRoundView }> {
     assertEnabled();
-    const round = await FunkyRound.findById(roundId).select(FUNKY_SECRET_FIELDS).exec();
+    const asked = new Date();
+    const round = await loadRound(roundId, asked);
     if (!round) throw Errors.notFound('Vòng Funky Ember không tồn tại.');
-    const now = Date.now();
+    const now = asked.getTime();
     const next = [round.revealAt, round.spinAt, round.bonusAt, round.pickEndsAt, round.resultAt]
       .filter((mark): mark is Date => Boolean(mark)).map(mark => mark.getTime()).find(mark => mark > now);
     if (next !== undefined) await watches.waitUntil(String(userId), Math.min(next, now + WATCH_MAX_WAIT_MS), signal);
-    return { round: roundView(round, new Date()) };
+    // Read again for the time it answers: the bets may have closed since, and the round been steered.
+    const woken = new Date();
+    return { round: roundView(await loadRound(roundId, woken) ?? round, woken) };
   },
 
   /** A glass (0 Xanh, 1 Vàng, 2 Tím) in Quầy Lửa or a ladder in Leo Thang, while the pick window is open. */
   async pick(userId: Types.ObjectId, roundId: string, kind: PickKind, value: number, now = new Date()) {
     assertEnabled();
-    const round = await FunkyRound.findById(roundId).select(FUNKY_SECRET_FIELDS).exec();
+    const round = await loadRound(roundId, now);
     if (!round) throw Errors.notFound('Vòng Funky Ember không tồn tại.');
     const game: FunkySpot = kind === 'glass' ? 'bar' : 'ladder';
     if (round.script.outcome !== game || !round.bonusAt || !round.pickEndsAt || now < round.bonusAt || now >= round.pickEndsAt) {
@@ -559,7 +610,7 @@ export const funkyService = {
     }
     const openRounds = await FunkyBet.distinct('roundId', { status: 'open' }).exec();
     for (const roundId of openRounds) {
-      const round = Types.ObjectId.isValid(roundId) ? await FunkyRound.findById(roundId).select(FUNKY_SECRET_FIELDS).exec() : null;
+      const round = Types.ObjectId.isValid(roundId) ? await loadRound(roundId, now) : null;
       if (round && now >= round.resultAt) { await settleRound(round, now); touched += 1; }
     }
     return touched;

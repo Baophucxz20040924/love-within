@@ -51,7 +51,7 @@ async function fixture({ storedAccount = false, loginMode = 'required', expiryMs
   let noticeSequence = 0;
   const nextNoticeId = () => (++noticeSequence).toString(16).padStart(24, '0');
   const heldMe = new Promise(resolve => { finishHeldMe = resolve; });
-  const state = { calls: [], adminLogins: 0, lookups: 0, resets: 0, changes: 0, completions: 0, complete: personalVerification, resetFailure: false, version: 3, searchedEmail: null, copyCount: 0, meReads: 0, releaseVerification: finishHeldMe, notices: [] };
+  const state = { calls: [], adminLogins: 0, lookups: 0, resets: 0, changes: 0, completions: 0, complete: personalVerification, resetFailure: false, version: 3, searchedEmail: null, copyCount: 0, meReads: 0, releaseVerification: finishHeldMe, notices: [], steers: [], steerWrites: [] };
   const balance = state.balance = { version: 0, writes: [], overrides: {}, hold: null };
   const balancePayload = () => ({
     set: 'core-test', version: balance.version,
@@ -121,6 +121,21 @@ async function fixture({ storedAccount = false, loginMode = 'required', expiryMs
           if (state.deleteFailure) return fail(503, 'UNAVAILABLE', 'Vui lòng thử lại.');
           state.notices = state.notices.filter(notice => notice.id !== id);
           return send({ id });
+        }
+        const steers = () => send({ limits: { min: 10, max: 15 }, steers: state.steers });
+        if (p === '/api/admin/cards/funky-steers' && method === 'GET') return steers();
+        if (p === '/api/admin/cards/funky-steers' && method === 'POST') {
+          const body = request.postDataJSON();
+          state.steerWrites.push(body);
+          if (body.email !== userEmail) return fail(404, 'NOT_FOUND', `Không có tài khoản nào có email hoặc tên là "${body.email}".`);
+          state.steers = [{ player: { id: uid, email: userEmail, displayName: 'Người dùng thử' }, status: 'running', rounds: body.rounds ?? 12, played: 0, staked: 0, paid: 0, createdAt: new Date().toISOString() }];
+          if (state.steerAnswerLost) return fail(503, 'UNAVAILABLE', 'Synthetic response unavailable after commit');
+          return steers();
+        }
+        if (p === '/api/admin/cards/funky-steers/stop' && method === 'POST') {
+          assert.deepEqual(request.postDataJSON(), { email: userEmail });
+          state.steers[0].status = 'stopped';
+          return steers();
         }
         if (p === '/api/admin/users/list' && method === 'GET') {
           return send({ users: [{ id: uid, displayName: 'Người dùng thử', email: userEmail }], truncated: false });
@@ -349,7 +364,7 @@ try {
     const { page, state } = await fixture(); await adminLogin(page);
     await page.getByRole('link', { name: 'Quà & thông báo' }).click();
     await page.getByRole('heading', { name: 'Tặng quà & thông báo', exact: true }).waitFor();
-    await page.getByLabel('Loại pack').selectOption('ember');
+    await page.getByLabel('Loại pack').first().selectOption('ember');
     await page.getByLabel('Số pack mỗi người').fill('3');
     await page.getByRole('button', { name: 'Tặng pack cho mọi người', exact: true }).click();
     await page.getByRole('status').filter({ hasText: 'Đã tạo quà pack' }).waitFor();
@@ -385,6 +400,51 @@ try {
     await removeGift.click();
     await page.getByText('Chưa có thông báo.', { exact: true }).waitFor();
     assert(giftPrompt.includes(gift.title) && giftPrompt.includes('nhận thêm quà'));
+    assert(state.calls.every(call => call.includes('/api/admin/')));
+  });
+  await check('Funky Ember steer: pick a player, follow the count, start over, stop, and correct a refused email', async () => {
+    const { page, state } = await fixture(); await adminLogin(page);
+    await page.getByRole('link', { name: 'Né cửa Funky Ember' }).click();
+    await page.getByText('Chưa chỉ định ai.', { exact: true }).waitFor();
+    const email = page.getByLabel('Email người dùng');
+    await page.getByLabel('Chọn người dùng').selectOption(userEmail);
+    await page.getByRole('button', { name: 'Bắt đầu né', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: 'né trong 12 vòng' }).waitFor();
+    assert.deepEqual(state.steerWrites, [{ email: userEmail }], 'no count chosen: the server draws it');
+    assert.equal(await email.inputValue(), '');
+
+    Object.assign(state.steers[0], { played: 3, staked: 1_900_000_500, paid: 2_000 });
+    await page.getByRole('button', { name: 'Tải lại' }).click();
+    const row = page.getByRole('article').filter({ hasText: userEmail });
+    await row.getByText(/Đã qua 3\/12 vòng/).waitFor();
+    await row.getByText(/thu về 1\.899\.998\.500 Ember/).waitFor();
+    await noRestrictedStorage(page); await shot(page, 'admin-funky-steer');
+
+    await email.fill(userEmail.toUpperCase());
+    await page.getByText('Người này đang bị né, đã qua 3/12 vòng. Chỉ định lại sẽ đếm lại từ đầu.').waitFor();
+    await page.getByLabel('Số vòng né').selectOption('15');
+    await page.getByRole('button', { name: 'Đếm lại từ đầu', exact: true }).click();
+    await row.getByText(/Đã qua 0\/15 vòng/).waitFor();
+    assert.deepEqual(state.steerWrites.at(-1), { email: userEmail, rounds: 15 });
+    const stop = page.getByRole('button', { name: 'Dừng né Người dùng thử', exact: true });
+    await stop.click();
+    await page.getByRole('status').filter({ hasText: 'Đã dừng né Người dùng thử.' }).waitFor();
+    await row.getByText('Đã dừng', { exact: true }).waitFor();
+    assert.equal(await stop.count(), 0);
+
+    state.steerAnswerLost = true;
+    await email.fill(userEmail);
+    await page.getByRole('button', { name: 'Bắt đầu né', exact: true }).click();
+    await page.getByRole('alert').filter({ hasText: 'Chưa xác nhận được kết quả.' }).waitFor();
+    await page.getByRole('button', { name: 'Tải lại' }).click();
+    await row.getByText(/Đã qua 0\/15 vòng/).waitFor();
+
+    const unknown = `${'ghost'.repeat(10)}@example.test`;
+    await email.fill(unknown);
+    await page.getByRole('button', { name: 'Bắt đầu né', exact: true }).click();
+    await page.getByRole('alert').filter({ hasText: unknown }).waitFor();
+    assert.equal(await email.inputValue(), unknown);
+    await shot(page, 'admin-funky-steer-refused');
     assert(state.calls.every(call => call.includes('/api/admin/')));
   });
   await check('Admin email restriction, wrong password, reload clears RAM session', async () => {

@@ -68,6 +68,16 @@ export interface AdminCardUserResult {
   collection: AdminCardUserCollectionRow[];
   packs: AdminCardUserPackRow[];
 }
+export interface AdminFunkySteerRow {
+  player: { id: string; email: string; displayName: string } | null;
+  status: 'running' | 'done' | 'stopped';
+  rounds: number;
+  played: number;
+  staked: number;
+  paid: number;
+  createdAt: string;
+}
+export interface AdminFunkySteerList { limits: { min: number; max: number }; steers: AdminFunkySteerRow[] }
 
 export class AdminApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }

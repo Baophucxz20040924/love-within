@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminApiError, adminRequest, type AdminMethod, type AdminSession } from './api';
-import { AdminCardBalancePage, AdminCardUserPage, AdminLoginPage, AdminNoticePage, AdminPasswordPage, AdminUsersPage } from './AdminPages';
+import { AdminCardBalancePage, AdminCardUserPage, AdminFunkySteerPage, AdminLoginPage, AdminNoticePage, AdminPasswordPage, AdminUsersPage } from './AdminPages';
 import './admin.css';
 
 export type AdminRequest = <T>(path: string, body?: unknown, method?: AdminMethod) => Promise<T>;
@@ -12,6 +12,7 @@ export function AdminApp() {
   const balancePage = /^\/admin\/cards\/balance\/?$/.test(location.pathname);
   const noticePage = /^\/admin\/cards\/notices\/?$/.test(location.pathname);
   const cardUserPage = /^\/admin\/cards\/users\/?$/.test(location.pathname);
+  const steerPage = /^\/admin\/cards\/funky-steers\/?$/.test(location.pathname);
   const session = useRef<AdminSession | null>(null);
   const generation = useRef(0);
   const acceptedLogin = useRef<{ result: unknown; generation: number } | null>(null);
@@ -97,7 +98,7 @@ export function AdminApp() {
   };
 
   return <main className="admin-shell">
-    <header className="admin-header"><div><p className="text-sm text-muted">Love Within</p><h1>{balancePage || noticePage || cardUserPage ? 'Quản trị' : 'Quản trị tài khoản'}</h1></div>
+    <header className="admin-header"><div><p className="text-sm text-muted">Love Within</p><h1>{balancePage || noticePage || cardUserPage || steerPage ? 'Quản trị' : 'Quản trị tài khoản'}</h1></div>
       {expiresAt && <button type="button" className="btn btn-outline" onClick={end}>Đăng xuất</button>}
     </header>
     {expiresAt && <><nav className="admin-nav" aria-label="Quản trị">
@@ -105,6 +106,7 @@ export function AdminApp() {
       <Link to="/admin/cards/users" aria-current={cardUserPage ? 'page' : undefined}>Ember, pack &amp; thẻ user</Link>
       <Link to="/admin/cards/balance" aria-current={balancePage ? 'page' : undefined}>Cân bằng Ember Duel</Link>
       <Link to="/admin/cards/notices" aria-current={noticePage ? 'page' : undefined}>Quà & thông báo</Link>
+      <Link to="/admin/cards/funky-steers" aria-current={steerPage ? 'page' : undefined}>Né cửa Funky Ember</Link>
       <Link to="/admin/change-password">Đổi mật khẩu admin</Link>
     </nav><p className="text-sm text-muted">Phiên trong bộ nhớ, hết hạn lúc {new Date(expiresAt).toLocaleTimeString('vi-VN')}. Ẩn hoặc rời trang quản trị sẽ kết thúc phiên.</p></>}
     <Routes key={`${revision}:${location.key}`}>
@@ -113,10 +115,11 @@ export function AdminApp() {
       <Route path="/admin/cards/users" element={expiresAt ? <AdminCardUserPage request={request} /> : <Navigate to="/admin/login" replace />} />
       <Route path="/admin/cards/balance" element={expiresAt ? <AdminCardBalancePage request={request} /> : <Navigate to="/admin/login" replace />} />
       <Route path="/admin/cards/notices" element={expiresAt ? <AdminNoticePage request={request} /> : <Navigate to="/admin/login" replace />} />
+      <Route path="/admin/cards/funky-steers" element={expiresAt ? <AdminFunkySteerPage request={request} /> : <Navigate to="/admin/login" replace />} />
       <Route path="/admin/change-password" element={expiresAt ? <AdminPasswordPage request={request} onChanged={end} /> : <Navigate to="/admin/login" replace />} />
       <Route path="*" element={<Navigate to={expiresAt ? '/admin' : '/admin/login'} replace />} />
     </Routes>
-    {!balancePage && !noticePage && !cardUserPage && <p className="text-sm text-muted">Chỉ có thông tin định danh cần thiết để hỗ trợ khôi phục. Không truy cập nội dung riêng tư.</p>}
+    {!balancePage && !noticePage && !cardUserPage && !steerPage && <p className="text-sm text-muted">Chỉ có thông tin định danh cần thiết để hỗ trợ khôi phục. Không truy cập nội dung riêng tư.</p>}
     <Link to="/login" className="text-sm" onClick={end}>Về ứng dụng</Link>
   </main>;
 }

@@ -5,7 +5,7 @@ import { validate } from '../middleware/validate.js';
 import { apiNoStore } from '../middleware/security.js';
 import { adminBalanceWriteLimiter, adminCredentialLimiter, adminLookupLimiter, loginLimiter, loginTotalLimiter } from '../middleware/rateLimit.js';
 import { loginSchema } from '../controllers/auth.controller.js';
-import { adminController, adminLookupSchema, adminTargetSchema, adminResetSchema, adminChangeSchema, adminGiftNoticeSchema, adminAnnouncementSchema, adminCardGiftSchema, adminPackGiftSchema, adminNoticeParams, adminNoticeQuery, adminCardUserQuery, adminSetEmberSchema, adminSetCardSchema, adminSetPackSchema } from '../controllers/admin.controller.js';
+import { adminController, adminLookupSchema, adminTargetSchema, adminResetSchema, adminChangeSchema, adminGiftNoticeSchema, adminAnnouncementSchema, adminCardGiftSchema, adminPackGiftSchema, adminNoticeParams, adminNoticeQuery, adminCardUserQuery, adminSetEmberSchema, adminSetCardSchema, adminSetPackSchema, adminFunkySteerSchema, adminFunkySteerStopSchema } from '../controllers/admin.controller.js';
 import { adminBalanceSchema } from '../services/emberDuelBalance.service.js';
 
 export const adminRouter = Router();
@@ -27,5 +27,8 @@ adminRouter.get('/cards/users', adminLookupLimiter, validate({ query: adminCardU
 adminRouter.post('/cards/users/ember', adminBalanceWriteLimiter, validate({ body: adminSetEmberSchema }), asyncHandler(adminController.setEmber));
 adminRouter.post('/cards/users/card', adminBalanceWriteLimiter, validate({ body: adminSetCardSchema }), asyncHandler(adminController.setCard));
 adminRouter.post('/cards/users/pack', adminBalanceWriteLimiter, validate({ body: adminSetPackSchema }), asyncHandler(adminController.setPack));
+adminRouter.get('/cards/funky-steers', adminLookupLimiter, asyncHandler(adminController.listFunkySteers));
+adminRouter.post('/cards/funky-steers', adminBalanceWriteLimiter, validate({ body: adminFunkySteerSchema }), asyncHandler(adminController.setFunkySteer));
+adminRouter.post('/cards/funky-steers/stop', adminBalanceWriteLimiter, validate({ body: adminFunkySteerStopSchema }), asyncHandler(adminController.stopFunkySteer));
 adminRouter.post('/cards/notices/announcement', adminBalanceWriteLimiter, validate({ body: adminAnnouncementSchema }), asyncHandler(adminController.announce));
 adminRouter.delete('/cards/notices/:id', adminBalanceWriteLimiter, validate({ params: adminNoticeParams }), asyncHandler(adminController.deleteNotice));

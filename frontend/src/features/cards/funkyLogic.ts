@@ -100,6 +100,9 @@ export function ladderProgress(t: number, timing: FunkyTiming, balls: number): n
 
 // ---- fairness: recompute the stop and the stage lights in the browser --------------------------------------------
 
+/** An operator moved this round's stop after betting closed (backend/src/services/funky/logic.ts): the seed does not give it. */
+export const isSteered = (round: FunkyRound) => round.fairness.algorithm === 'funky-steered-v1';
+
 const encoder = new TextEncoder();
 const hex = (buffer: ArrayBuffer) => Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('');
 const LIGHT_COUNTS: readonly (readonly [number, number])[] = [[1, 30], [2, 35], [3, 25], [4, 10]];

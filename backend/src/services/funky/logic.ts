@@ -233,6 +233,39 @@ export function payoutFor(stakes: FunkyStakes, script: FunkyScript, picks: Funky
 
 export const stakeTotal = (stakes: FunkyStakes) => FUNKY_SPOTS.reduce((sum, spot) => sum + (stakes[spot] ?? 0), 0);
 
+/** Rounds whose stop an operator's steer changed after betting closed: the seed does not give their stop, and the seed check says so. */
+export const FUNKY_STEERED_ALGORITHM = 'funky-steered-v1';
+/** Scripts tried per spot when no free stop will do. */
+const STEER_DRAWS = 8;
+
+/** The most a script can pay these stakes, whichever glass or ladder their players pick. */
+const mostPaid = (stakes: FunkyStakes, script: FunkyScript) => Math.max(...COLORS.map((_, pick) => payoutFor(stakes, script, { glass: pick, ladder: pick })));
+
+/**
+ * The script for a round that must not pay the steered players, given what they (`targets`) and everyone else
+ * (`others`) have on each spot. The drawn script stays when it misses the steered players. Otherwise the wheel stops
+ * on a spot they left free, every such segment equally likely, as long as the round then pays no more than was staked
+ * on it: a stop that avoids one player is easy to guess, and without that limit anyone on the free spots would win at
+ * will. When no free stop fits (the whole board backed, for one), it is the stop that costs least.
+ */
+export function steeredScript(serverSeed: string, roundId: string, drawn: FunkyScript, targets: FunkyStakes, others: FunkyStakes): FunkyScript {
+  if (!targets[drawn.outcome]) return drawn;
+  const id = `${roundId}:steer`;
+  const stream = new SeedStream(serverSeed, id);
+  const staked = stakeTotal(targets) + stakeTotal(others);
+  const free = WHEEL.filter(spot => !targets[spot]);
+  while (free.length) {
+    const outcome = free.splice(stream.below('stop', free.length), 1)[0]!;
+    const script = buildScript(serverSeed, `${id}:${free.length}`, { outcome });
+    if (mostPaid(others, script) <= staked) return script;
+  }
+  const cost = (script: FunkyScript) => mostPaid(targets, script) + mostPaid(others, script);
+  const tried = [drawn, ...FUNKY_SPOTS.flatMap(outcome => Array.from({ length: STEER_DRAWS }, (_, n) => buildScript(serverSeed, `${id}:${outcome}:${n}`, { outcome })))];
+  const least = Math.min(...tried.map(cost));
+  const cheapest = tried.filter(script => cost(script) === least);
+  return cheapest[stream.below('least', cheapest.length)]!;
+}
+
 /** How long each part runs (ms); the client plays its animation on the same marks. */
 export const TIMING = {
   /** Betting closes, then the stage lights drop their multipliers. */

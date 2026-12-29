@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ADMIN_EMAIL, ADMIN_MAX_EMBER, AdminApiError, adminErrorMessage, type AdminCardUserCollectionRow, type AdminCardUserResult, type AdminNoticeList, type AdminSession, type AdminUser, type AdminUserList, type PasswordResetResult, type BalanceCardType, type CardBalanceResult, type CardBalanceRow, type CardBalanceValues } from './api';
+import { ADMIN_EMAIL, ADMIN_MAX_EMBER, AdminApiError, adminErrorMessage, type AdminCardUserCollectionRow, type AdminCardUserResult, type AdminFunkySteerList, type AdminFunkySteerRow, type AdminNoticeList, type AdminSession, type AdminUser, type AdminUserList, type PasswordResetResult, type BalanceCardType, type CardBalanceResult, type CardBalanceRow, type CardBalanceValues } from './api';
 import type { AdminRequest } from './AdminApp';
 import { newPasswordError } from '../auth/passwordPolicy';
 import { RARITY_LABEL, THEME_LABEL } from '../cards/presentation';
@@ -722,6 +722,94 @@ export function AdminNoticePage({ request }: { request: AdminRequest }) {
       </article>)}
       {data?.nextCursor && <button type="button" className="btn btn-outline btn-sm" disabled={!!busy}
         onClick={() => void load(data.nextCursor!)}>Xem thêm</button>}
+    </section>
+  </section>;
+}
+
+const STEER_STATUS: Record<AdminFunkySteerRow['status'], string> = { running: 'Đang né', done: 'Đủ vòng', stopped: 'Đã dừng' };
+
+/** The Funky Ember wheel avoids one player for their next rounds (backend/src/services/opsFunkySteer.service.ts). */
+export function AdminFunkySteerPage({ request }: { request: AdminRequest }) {
+  const [data, setData] = useState<AdminFunkySteerList | null>(null);
+  const [email, setEmail] = useState('');
+  const [rounds, setRounds] = useState('');
+  const [busy, setBusy] = useState<'load' | 'set' | 'stop' | null>('load');
+  const [feedback, setFeedback] = useState<{ kind: 'error' | 'status'; message: string } | null>(null);
+  const capture = usePageLifetime();
+  const users = useAdminUserList(request);
+
+  /** Every call answers with the whole list; a change also says what it did. */
+  const run = useCallback(async (step: 'load' | 'set' | 'stop', body?: { email: string; rounds?: number }) => {
+    const current = capture();
+    setBusy(step);
+    setFeedback(null);
+    try {
+      const next = await request<AdminFunkySteerList>(step === 'stop' ? '/cards/funky-steers/stop' : '/cards/funky-steers', body);
+      if (!current()) return;
+      setData(next);
+      if (step === 'set') setEmail('');
+      const row = body && next.steers.find(item => item.player?.email === body.email);
+      if (!row?.player) return;
+      const name = row.player.displayName;
+      const message = step === 'set' ? `Đã chỉ định ${name}: né trong ${row.rounds} vòng tới mà người này có đặt cược, tính từ vòng mở sau lúc này.`
+        : row.status === 'done' ? `${name} đã đi đủ ${row.rounds} vòng trước khi bạn bấm dừng.` : `Đã dừng né ${name}.`;
+      setFeedback({ kind: 'status', message });
+    } catch (cause) {
+      if (!current() || aborted(cause)) return;
+      // A change whose answer was lost may still have been saved.
+      const unknown = step !== 'load' && (!(cause instanceof AdminApiError) || cause.status >= 500);
+      setFeedback({ kind: 'error', message: unknown ? 'Chưa xác nhận được kết quả. Bấm Tải lại để xem danh sách hiện tại.' : adminErrorMessage(cause) });
+    } finally {
+      if (current()) setBusy(null);
+    }
+  }, [capture, request]);
+  useEffect(() => { void run('load'); }, [run]);
+
+  const target = email.trim().toLowerCase();
+  const running = data?.steers.find(row => row.status === 'running' && row.player?.email === target);
+  const limits = data?.limits;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !target) return;
+    void run('set', { email: target, ...(rounds && { rounds: Number(rounds) }) });
+  }
+
+  return <section className="admin-user-tools stack" aria-labelledby="funky-steer-heading">
+    <div className="admin-balance__heading">
+      <h2 id="funky-steer-heading">Né cửa Funky Ember</h2>
+      <button className="btn btn-outline" type="button" disabled={busy !== null} onClick={() => void run('load')}>Tải lại</button>
+    </div>
+    <p className="text-muted">Trong những vòng tới mà người được chỉ định có đặt cược, bánh xe không dừng ở ô họ đặt. Nếu họ đặt cả 17 ô thì ra ô trả họ ít nhất.</p>
+    <form className="card admin-card form" onSubmit={submit}>
+      <AdminUserPicker list={users.list} error={users.error} value={target} disabled={busy !== null} onPick={setEmail} />
+      <label className="field"><span className="field__label">Email người dùng</span><input className="input" type="email" required autoComplete="off" list={USER_DATALIST_ID} value={email} disabled={busy !== null} onChange={event => setEmail(event.target.value)} /></label>
+      <AdminUserDatalist list={users.list} />
+      <label className="field"><span className="field__label">Số vòng né</span>
+        <select className="input" value={rounds} disabled={busy !== null || !limits} onChange={event => setRounds(event.target.value)}>
+          <option value="">Ngẫu nhiên{limits && ` từ ${limits.min} đến ${limits.max} vòng`}</option>
+          {limits && Array.from({ length: limits.max - limits.min + 1 }, (_, index) => limits.min + index).map(count => <option value={count} key={count}>{count} vòng</option>)}
+        </select>
+      </label>
+      {running && <p className="field__hint">Người này đang bị né, đã qua {running.played}/{running.rounds} vòng. Chỉ định lại sẽ đếm lại từ đầu.</p>}
+      <button className="btn btn-primary" disabled={busy !== null || !data}>{busy === 'set' ? 'Đang lưu…' : running ? 'Đếm lại từ đầu' : 'Bắt đầu né'}</button>
+      <p className="field__hint">Người khác chơi cùng vòng cũng nhận kết quả đã đổi. Mục Kiểm chứng của vòng đó ghi rõ người vận hành đã đổi ô dừng.</p>
+    </form>
+    {feedback && <p role={feedback.kind === 'error' ? 'alert' : 'status'} className={feedback.kind === 'error' ? 'form-error' : 'text-sm'}>{feedback.message}</p>}
+    <section className="card admin-card stack">
+      <h3>Đã chỉ định</h3>
+      {busy === 'load' && <p role="status">Đang tải…</p>}
+      {data?.steers.length === 0 && <p className="text-sm text-muted">Chưa chỉ định ai.</p>}
+      {data?.steers.map(row => <article className="admin-steer-row" key={row.player?.id ?? row.createdAt}>
+        <div>
+          <strong>{row.player?.displayName ?? 'Tài khoản đã xóa'}</strong> <span className="admin-balance__version">{STEER_STATUS[row.status]}</span>
+          <p>{row.player?.email}</p>
+          <p>Đã qua {row.played}/{row.rounds} vòng · chỉ định lúc {new Date(row.createdAt).toLocaleString('vi-VN')}</p>
+          <p>Cược {row.staked.toLocaleString('vi-VN')} · trả {row.paid.toLocaleString('vi-VN')} · thu về <strong>{(row.staked - row.paid).toLocaleString('vi-VN')} Ember</strong></p>
+        </div>
+        {row.player && row.status === 'running' && <button className="btn btn-outline" type="button" aria-label={`Dừng né ${row.player.displayName}`}
+          disabled={busy !== null} onClick={() => void run('stop', { email: row.player!.email })}>Dừng né</button>}
+      </article>)}
     </section>
   </section>;
 }

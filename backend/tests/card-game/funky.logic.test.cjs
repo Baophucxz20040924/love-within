@@ -1,7 +1,7 @@
 'use strict';
 
 // Funky Ember round scripts (plan/EMBER_FUNKY.md): the 64-segment wheel, stage lights, the four bonus games, payouts,
-// timing, test forcing.
+// timing, test forcing, the operator's steer.
 const assert = require('node:assert/strict');
 const { createHmac } = require('node:crypto');
 const path = require('node:path');
@@ -200,4 +200,68 @@ test('test runs can steer the stop and light it; everything else is refused', ()
     assert.ok(letter.lights.length >= 1 && letter.lights.length <= 4);
   }
   assert.equal(logic.buildScript(seedOf(3), 'v', { outcome: 'vip' }).segment, 0);
+});
+
+/** The most these stakes can be paid, whichever glass or ladder is picked. */
+const most = (stakes, script) => Math.max(...[0, 1, 2].map(pick => logic.payoutFor(stakes, script, picks(pick, pick))));
+const on = (spots, stake) => Object.fromEntries(spots.map(spot => [spot, stake]));
+
+test('steer: a script that misses the player stays as drawn; one that hits moves to a spot they left free, as often as the wheel has it', () => {
+  const landed = new Map();
+  let moved = 0;
+  for (let n = 0; n < 4000; n++) {
+    const drawn = logic.buildScript(seedOf(n), `s${n}`);
+    // Every size and spread of a partial board: 1 to 16 spots, from the minimum to a billion.
+    const spots = logic.FUNKY_SPOTS.filter((_, index) => (n * 7919 + index * 104729) % 17 < 1 + (n % 16));
+    const stakes = on(spots, n % 3 === 0 ? 1e9 : 10);
+    const script = logic.steeredScript(seedOf(n), `s${n}`, drawn, stakes, {});
+    assert.equal(most(stakes, script), 0, `round ${n} pays the steered player`);
+    assert.equal(script.outcome, logic.WHEEL[script.segment]);
+    if (!stakes[drawn.outcome]) assert.equal(script, drawn, 'untouched');
+    // The same board for the spread: only 1 and the bonus games left free (28 + 12 segments).
+    const letters = on(logic.LETTERS, 10);
+    const other = logic.steeredScript(seedOf(n), `s${n}`, logic.buildScript(seedOf(n), `s${n}`, { outcome: 'letter' }), letters, {});
+    landed.set(other.outcome, (landed.get(other.outcome) ?? 0) + 1);
+    moved += 1;
+  }
+  assert.deepEqual([...landed.keys()].sort(), ['1', 'bar', 'disco', 'ladder', 'vip']);
+  assert.ok(Math.abs(landed.get('1') / moved - 28 / 40) < 0.04, `1 came up ${landed.get('1')} of ${moved} times`);
+  assert.ok(Math.abs(landed.get('bar') / moved - 6 / 40) < 0.03, `Quầy Lửa came up ${landed.get('bar')} of ${moved} times`);
+});
+
+test('steer: with the whole board backed, the stop is the one that pays the player least, and they always lose Ember', () => {
+  for (let n = 0; n < 60; n++) {
+    const even = on(logic.FUNKY_SPOTS, 100);
+    const script = logic.steeredScript(seedOf(n), `all${n}`, logic.buildScript(seedOf(n), `all${n}`), even, {});
+    assert.equal(script.outcome, '1', 'the same stake everywhere: 1 pays least');
+    assert.equal(most(even, script), 200, 'and no stage light on it');
+    // A big stake on 1 makes another spot the cheapest (an unlit letter pays 2 600 here).
+    const heavy = { ...even, 1: 100_000 };
+    const away = logic.steeredScript(seedOf(n), `all${n}`, logic.buildScript(seedOf(n), `all${n}`), heavy, {});
+    assert.ok(away.outcome !== '1' && most(heavy, away) <= 2_600, `${away.outcome} pays ${most(heavy, away)}`);
+    // Any spread at all: never as much as they staked.
+    const uneven = Object.fromEntries(logic.FUNKY_SPOTS.map((spot, index) => [spot, 10 + ((n * 31 + index * 17) % 97) * 1000]));
+    const least = logic.steeredScript(seedOf(n), `all${n}`, logic.buildScript(seedOf(n), `all${n}`), uneven, {});
+    assert.ok(most(uneven, least) < logic.stakeTotal(uneven), `pays ${most(uneven, least)} of ${logic.stakeTotal(uneven)}`);
+  }
+});
+
+test('steer: nobody else can cash in on it: a steered round pays no more than was staked on it', () => {
+  for (let n = 0; n < 170; n++) {
+    // The steered player leaves one spot free and somebody else puts a fortune on it.
+    const open = logic.FUNKY_SPOTS[n % 17];
+    const targets = on(logic.FUNKY_SPOTS.filter(spot => spot !== open), 10);
+    const others = { [open]: 1_000_000 };
+    const drawn = logic.buildScript(seedOf(n), `duo${n}`);
+    const script = logic.steeredScript(seedOf(n), `duo${n}`, drawn, targets, others);
+    if (script === drawn && !targets[drawn.outcome]) continue; // an honest draw
+    assert.ok(most(targets, script) + most(others, script) <= 1_000_160, `round ${n}: ${script.outcome} pays ${most(targets, script) + most(others, script)}`);
+  }
+  // Someone with a small stake still wins on the free spots.
+  let wins = 0;
+  for (let n = 0; n < 400; n++) {
+    const script = logic.steeredScript(seedOf(n), `small${n}`, logic.buildScript(seedOf(n), `small${n}`, { outcome: 'letter' }), on(logic.LETTERS, 1_000), { 1: 100 });
+    if (most({ 1: 100 }, script) > 0) wins += 1;
+  }
+  assert.ok(wins > 220 && wins < 340, `a small stake on 1 won ${wins} of 400 (about 280 expected)`);
 });

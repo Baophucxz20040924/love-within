@@ -4,7 +4,8 @@ import type { FunkyScript } from '../services/funky/logic.js';
 /**
  * One Funky Ember round (plan/EMBER_FUNKY.md). The whole script (stage lights, wheel stop, bonus game) is drawn from
  * `serverSeed` when the round opens and kept unselected; the service shows each part only from its mark (`revealAt`,
- * `spinAt`, `bonusAt`, `pickEndsAt`, `resultAt`). Times are fixed at creation from the script's length.
+ * `spinAt`, `bonusAt`, `pickEndsAt`, `resultAt`). Times are fixed at creation from the script's length. An operator's
+ * steer (models/FunkySteer.ts) can replace the script once, after betting closes and before anything of it shows.
  */
 export type FunkyRoundPhase = 'betting' | 'settled';
 
@@ -22,6 +23,8 @@ export interface FunkyRoundDoc extends Document {
   resultAt: Date;
   endsAt: Date;
   settledAt: Date | null;
+  /** When the round was checked against the steered players (missing: nobody was steered). */
+  steeredAt?: Date | null;
   seedCommit: string;
   serverSeed: string;
   algorithm: string;
@@ -48,6 +51,7 @@ const schema = new Schema<FunkyRoundDoc>({
   resultAt: { type: Date, required: true },
   endsAt: { type: Date, required: true },
   settledAt: { type: Date, default: null },
+  steeredAt: { type: Date },
   seedCommit: { type: String, required: true },
   serverSeed: { type: String, required: true, select: false },
   algorithm: { type: String, required: true },

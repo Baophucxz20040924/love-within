@@ -7,7 +7,7 @@ import { ApiRequestError } from '../../lib/apiClient';
 import { cardsApi } from './api';
 import { FunkyAudio } from './funkyAudio';
 import {
-  BONUS_NAME, BONUS_SPOTS, COLOR_NAME, LETTERS, SPOT_COLOR, SPOTS, addStakes, compact, formatEmber, funkyFrame, isBonus, isLetter, ladderProgress, landedLight,
+  BONUS_NAME, BONUS_SPOTS, COLOR_NAME, LETTERS, SPOT_COLOR, SPOTS, addStakes, compact, formatEmber, funkyFrame, isBonus, isLetter, isSteered, ladderProgress, landedLight,
   placedStakes, revealLevel, signedEmber, since, spotLight, spotName, times, total, verifyRound, type FunkySnapshot,
 } from './funkyLogic';
 import { BarScene, DiscoScene, LadderScene, danceAt } from './FunkyBonus';
@@ -472,7 +472,7 @@ export function FunkyPage() {
         <li><strong>Leo Thang</strong><span>Chọn một trong ba thang màu. Bi rút từ túi 90 viên: bi màu đẩy thang đó lên 1 hoặc 2 bậc (5× tới 1000×), đủ {layout.blacksToEnd} bi đen là hết. Bạn nhận hệ số bậc thang mình chọn.</span></li>
         <li><strong>Vũ Trường và VIP</strong><span>Vũ công lửa đứng giữa sàn (37 ô, bản VIP 63 ô hệ số cao hơn). Bánh xe mũi tên chọn hướng, mỗi ô mới bước vào cộng hệ số, ô ×2 nhân đôi tổng; bước ra khỏi sàn là hết (tối đa {layout.maxSteps} bước). Ai cược ô này cũng nhận cùng tổng.</span></li>
       </ol>
-      <p className="dby-dialog__note">Không có trần trả. Mọi kết quả rút ngẫu nhiên trên máy chủ từ seed của vòng; hash của seed công bố trước khi mở cược, seed mở khi có kết quả.</p>
+      <p className="dby-dialog__note">Không có trần trả. Kết quả rút ngẫu nhiên trên máy chủ từ seed của vòng; hash của seed công bố trước khi mở cược, seed mở khi có kết quả. Nếu người vận hành đổi ô dừng của một vòng, phần kiểm chứng của vòng đó sẽ ghi rõ.</p>
       <p className="dby-dialog__note">Ember chỉ là tiền trong Ember Duel, không quy đổi thành tiền thật.</p>
     </Dialog>
     <FunkyFairness roundId={fairId} wheelSize={layout.wheel.length} wheel={layout.wheel} onClose={() => setFairId(null)} />
@@ -492,7 +492,7 @@ function FunkyFairness({ roundId, wheelSize, wheel, onClose }: { roundId: string
     void cardsApi.funkyRound(roundId).then(async ({ round: loaded }) => {
       if (cancelled) return;
       setRound(loaded);
-      if (!loaded.fairness.serverSeed || !loaded.spin || !loaded.lights) return;
+      if (!loaded.fairness.serverSeed || !loaded.spin || !loaded.lights || isSteered(loaded)) return;
       const result = await verifyRound(loaded, wheelSize);
       if (cancelled) return;
       if (!result) { setCheck('unsupported'); return; }
@@ -516,13 +516,14 @@ function FunkyFairness({ roundId, wheelSize, wheel, onClose }: { roundId: string
         <div className="is-block"><dt>Seed hash (công bố trước vòng)</dt><dd><code>{round.fairness.seedCommit}</code></dd></div>
         <div className="is-block"><dt>Server seed (mở khi có kết quả)</dt><dd>{round.fairness.serverSeed ? <code>{round.fairness.serverSeed}</code> : <span className="dby-muted">Sẽ công bố khi vòng có kết quả.</span>}</dd></div>
       </dl>
+      {isSteered(round) && <p className="dby-verify">Người vận hành đã đổi ô dừng của vòng này sau khi khóa cược, nên không tính lại được từ seed.</p>}
       {check === 'unsupported' && <p className="dby-verify">Trình duyệt này không tự tính lại được.</p>}
       {check && check !== 'unsupported' && <ul className="sb-fair__checks" role="status">
         {line(check.commitOk, 'Seed khớp hash đã công bố')}
         {line(check.stopOk, 'Tính lại ra đúng ô bánh xe dừng')}
         {line(check.lightsOk, 'Tính lại ra đúng các đèn sân khấu')}
       </ul>}
-      <p className="dby-dialog__note">Mỗi lần rút là HMAC-SHA256 với khóa là server seed và thông điệp “mã vòng:nhãn:lần”, lấy 32 bit đầu. Ô dừng dùng nhãn “segment”, đèn dùng “lights”, “light-segment” và “light-mult”; trò thưởng dùng “bar-…”, “ladder-ball”, “disco-…” hoặc “vip-…”.</p>
+      {!isSteered(round) && <p className="dby-dialog__note">Mỗi lần rút là HMAC-SHA256 với khóa là server seed và thông điệp “mã vòng:nhãn:lần”, lấy 32 bit đầu. Ô dừng dùng nhãn “segment”, đèn dùng “lights”, “light-segment” và “light-mult”; trò thưởng dùng “bar-…”, “ladder-ball”, “disco-…” hoặc “vip-…”.</p>}
     </>}
   </Dialog>;
 }
