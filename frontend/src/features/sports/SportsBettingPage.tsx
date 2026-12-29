@@ -12,7 +12,6 @@ import type { SportsBet, SportsLeague, SportsMatch, SportsOdd } from './types';
 import './sports.css';
 
 const fullDate = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
-const MAX_STAKE = 1_000_000;
 const score = (value: number | null) => value === null ? '—' : String(value);
 
 function operationId(): string {
@@ -84,7 +83,7 @@ export function SportsBettingPage() {
       return;
     }
     const amount = Number(amounts[match.id]);
-    if (!Number.isSafeInteger(amount) || amount < 1 || amount > Math.min(state.data.ember, MAX_STAKE)) return;
+    if (!Number.isSafeInteger(amount) || amount < 1 || amount > state.data.ember) return;
     submitting.current = true;
     setBusy(true);
     try {

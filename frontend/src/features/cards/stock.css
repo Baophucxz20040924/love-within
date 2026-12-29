@@ -11,8 +11,6 @@
   --sb-gold: #ffd95a;
   --sk-chart-h: clamp(210px, calc(100vh - 360px), 430px);
 }
-.stock-page .dby-chip[data-tier="6"] { --chip: #1f8fb3; }
-.stock-page .dby-chip[data-tier="7"] { --chip: #b3305f; }
 .stock-page [data-tone="up"] { --tone: var(--sk-up); }
 .stock-page [data-tone="down"] { --tone: var(--sk-down); }
 .stock-page [data-tone="flat"] { --tone: var(--sk-flat); }
@@ -131,7 +129,7 @@
 @keyframes sk-pop { from { opacity: 0; transform: translate(-50%, -30%) scale(.85); } to { opacity: 1; transform: translate(-50%, -30%) scale(1); } }
 .sk-close span { color: var(--dby-muted); font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .sk-close strong { color: var(--tone); font-size: 1.8rem; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.sk-close em { color: var(--tone); font-size: .9rem; font-style: normal; font-weight: 800; }
+.sk-close em { color: var(--tone); font-size: .9rem; font-style: normal; font-weight: 800; text-align: center; }
 
 .sk-view { position: absolute; bottom: 10px; left: 12px; z-index: 3; min-height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(5, 9, 20, .7); color: #dfe6fb; font: inherit; font-size: .72rem; font-weight: 800; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
 .sk-view:hover { background: rgba(30, 40, 70, .9); }
@@ -174,10 +172,9 @@
 .sk-spot__value[data-tone] { color: var(--tone); }
 .sk-spot__value small { color: var(--dby-muted); font-size: .64rem; font-weight: 700; }
 .sk-table .dby-controls { grid-template-columns: minmax(0, 1fr); }
-/* Eight chips and three buttons in the narrow order column. */
-.sk-table .dby-chips { justify-content: space-between; gap: 3px; padding: 6px 0 2px; }
-.sk-table .dby-chip { width: 38px; height: 38px; font-size: .62rem; }
-.sk-table .dby-chip span { width: 26px; height: 26px; }
+/* Nine chips and three buttons in the narrow order column. */
+.sk-table .dby-chips { justify-content: space-between; gap: 3px; }
+.sk-table .dby-chip { width: 38px; font-size: .62rem; }
 .sk-table .dby-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .sk-table .dby-btn { min-height: 38px; padding: 0 6px; font-size: .8rem; }
 
@@ -229,9 +226,8 @@
   .sk-spot__name { font-size: 1rem; }
   .sk-spot__rule { display: none; }
   .sk-spot__stake { min-height: 22px; margin-top: 2px; font-size: .82rem; }
-  .stock-page .dby-chips { justify-content: space-between; gap: 3px; padding: 4px 0 2px; }
-  .stock-page .dby-chip { width: 36px; height: 36px; font-size: .6rem; }
-  .stock-page .dby-chip span { width: 24px; height: 24px; }
+  .stock-page .dby-chips { padding-top: 6px; }
+  .stock-page .dby-chip { width: 36px; font-size: .6rem; }
   .stock-page .dby-chip[aria-checked="true"] { transform: translateY(-3px); }
   /* Read out, not shown: the spots and the ticker already say it. */
   .sk-table .dby-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

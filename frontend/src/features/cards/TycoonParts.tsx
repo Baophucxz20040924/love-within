@@ -1,5 +1,6 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { BONUSES, BONUS_ROLLS, NUMBERS, SEGMENT_COLOR, SEGMENT_NAME, SPOTS, SPOT_TONE, formatEmber, isBonus, isNumber, signedEmber, times } from './tycoonLogic';
+import { stakeLabel } from './derbyLogic';
 import type { ShowSegment } from './ShowWheel';
 import type { ChanceCard, TycoonMine, TycoonRoadRow, TycoonSegment, TycoonSpot } from './tycoonTypes';
 
@@ -100,7 +101,7 @@ export function TycoonSpotCell({ spot, placed, pending, chip, disabled, note, mu
     <span className="ty-spot__pays">{pays}</span>
     <span className={`ty-spot__stake${onStackDown ? ' dby-grab' : ''}${pending > 0 ? ' is-pending' : ''}`} data-empty={staked === 0 || undefined} onPointerDown={onStackDown}
       title={onStackDown ? 'Kéo sang ô khác để chuyển' : undefined}>
-      {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{formatEmber(staked)}</> : ' '}
+      {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{stakeLabel(staked)}</> : ' '}
     </span>
   </button>;
 }
@@ -182,7 +183,7 @@ export function TycoonMineList({ rows, loading }: { rows: readonly TycoonMine[];
       const spots = SPOTS.filter(spot => (row.stakes[spot] ?? 0) > 0);
       return <li key={row.roundId} className="dby-mine__row" data-tone={tone}>
         <div>
-          <strong>{spots.map(spot => `${SEGMENT_NAME[spot]} ${formatEmber(row.stakes[spot]!)}`).join(' · ')}</strong>
+          <strong>{spots.map(spot => `${SEGMENT_NAME[spot]} ${stakeLabel(row.stakes[spot]!)}`).join(' · ')}</strong>
           <span>{new Date(row.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}{row.outcome ? ` · ra ${SEGMENT_NAME[row.outcome]}` : ' · đang quay'}</span>
         </div>
         <b>{row.settled ? signedEmber(net) : 'Chờ'}</b>

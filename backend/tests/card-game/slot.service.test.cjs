@@ -13,7 +13,7 @@ const SERVER_SEED = 'a'.repeat(64);
 const code = c => e => { assert.equal(e.code, c, e.message); return true; };
 const plain = value => JSON.parse(JSON.stringify(value));
 
-function fixture({ enabled = true, mistEnabled = true, aviaEnabled = true, maxPayout = 0, maxWinMultiplier = 0, ember = 1000 } = {}) {
+function fixture({ enabled = true, mistEnabled = true, aviaEnabled = true, maxPayout = 0, maxWinMultiplier = 0, ember = 1000, betLevels = [10, 20, 50, 100, 200] } = {}) {
   const base = slotLoader();
   const realRng = base('services/slot/rng.ts');
   // Fixed seeds make every spin reproducible: with client seed "golden", nonces 0 and 1 lose and nonce 2 wins 652 on bet 10.
@@ -24,7 +24,7 @@ function fixture({ enabled = true, mistEnabled = true, aviaEnabled = true, maxPa
   CardGamePlayer.rows.push({ _id: user, revision: 0, ruleVersion: 1, onboardedAt: '2026-12-01T00:00:00.000Z', ember, collection: {}, packs: {}, decks: [], receipts: [] });
   const logs = [];
   const load = slotLoader({
-    'config/env.ts': { env: { slot: { enabled, betLevels: [10, 20, 50, 100, 200], maxPayout, maxWinMultiplier, mist: { enabled: mistEnabled, betLevels: [20, 40, 100, 200] }, avia: { enabled: aviaEnabled, betLevels: [10, 20, 50, 100] } } } },
+    'config/env.ts': { env: { slot: { enabled, betLevels, maxPayout, maxWinMultiplier, mist: { enabled: mistEnabled, betLevels: [20, 40, 100, 200] }, avia: { enabled: aviaEnabled, betLevels: [10, 20, 50, 100] } } } },
     'models/CardGamePlayer.ts': { CardGamePlayer },
     'models/SlotSeed.ts': { SlotSeed },
     'models/SlotSpin.ts': { SlotSpin },
@@ -114,6 +114,15 @@ test('a stale revision, a bet outside the levels or too little Ember change noth
   const ok = await service.spin(user, op(), 10);
   assert.equal(ok.ember, 5);
   await assert.rejects(service.spin(user, op(), 10), code('CARD_INSUFFICIENT_EMBER'));
+});
+
+test('a bet of billions is debited and paid to the last Ember', async () => {
+  const { service, op, player } = fixture({ betLevels: [10, 20_000_000_000], ember: 60_487_467_575 });
+  await service.state(user);
+  for (let i = 0; i < 2; i++) assert.equal((await service.spin(user, op(), 20_000_000_000)).spin.payout, 0);
+  const win = await service.spin(user, op(), 20_000_000_000);
+  assert.equal(win.spin.payout, 1_304_000_000_000, 'the 65.2x of the fixed seeds');
+  assert.equal(player().ember, 487_467_575 + 1_304_000_000_000);
 });
 
 test('two spins racing on the same revision: exactly one applies', async () => {

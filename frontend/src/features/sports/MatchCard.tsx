@@ -15,7 +15,6 @@ interface MatchCardProps {
   onConfirm: () => void;
 }
 
-const MAX_STAKE = 1_000_000;
 const primaryKeys = ["home", "draw", "away"];
 const hasPrice = (odd: SportsOdd) => Number.isFinite(odd.multiplier) && odd.multiplier >= 1.01;
 
@@ -57,11 +56,11 @@ export function MatchCard({
   const currentQuote = selected && match.odds.find(odd => odd.key === selected.key);
   const quoteChanged = selected !== null && (!currentQuote || !hasPrice(currentQuote) || currentQuote.multiplier !== selected.multiplier);
   const stake = /^\d+$/.test(amount) ? Number(amount) : 0;
-  const validStake = Number.isSafeInteger(stake) && stake >= 1 && stake <= MAX_STAKE;
-  const insufficient = validStake && stake > ember;
+  const validStake = Number.isSafeInteger(stake) && stake >= 1;
+  const insufficient = stake > ember;
   const amountError = amount === "" ? null
-    : !validStake ? `Nhập số nguyên từ 1 đến ${formatEmber(MAX_STAKE)} Ember.`
-    : insufficient ? `Bạn chỉ có ${formatEmber(ember)} Ember.` : null;
+    : insufficient ? `Bạn chỉ có ${formatEmber(ember)} Ember.`
+    : !validStake ? "Nhập số nguyên từ 1 Ember trở lên." : null;
   const payout = selected && hasPrice(selected) && validStake ? calculatePayout(stake, selected.multiplier) : null;
   const ready = !busy && !locked && !quoteChanged && validStake && !insufficient;
   const scoreHome = match.scoreHome ?? "—";
@@ -184,7 +183,7 @@ export function MatchCard({
               {locked ? "Trận này đã khóa cược." : "Hệ số đã thay đổi hoặc cửa cược đã đóng. Hãy chọn lại."}
             </p>
           )}
-          <div className="match-card__stake">
+          <div className="match-card__stake" data-long={amount.length > 10 || (payout ?? 0) >= 1e10 || undefined}>
             <div className="match-card__amount">
               <label htmlFor={`${id}-amount`}>Số Ember</label>
               <input

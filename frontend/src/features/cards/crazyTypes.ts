@@ -52,7 +52,6 @@ export interface CrazyTiming {
 export interface CrazyConfig {
   chips: number[];
   minBet: number;
-  maxRoundStake: number;
   bettingMs: number;
   pickMs: number;
   timing: CrazyTiming;

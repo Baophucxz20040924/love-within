@@ -298,7 +298,6 @@ export function CrazyPage() {
   const unseenPayout = resultShown ? 0 : myPaid;
   const shownEmber = data.ember - total(queued) - unseenPayout;
   const spendable = data.ember - total(queued);
-  const roomLeft = config.maxRoundStake - total(mine);
   const boostFor = (spot: CrazySpot) => (top && top.hit && top.spot === spot && slotState === 'landed' ? top.multiplier : null);
   const stopped = Boolean(round.spin && round.stopAt && frame.now >= Date.parse(round.stopAt));
   const bonusOn = Boolean(outcome && isBonus(outcome) && round.bonusAt && frame.now >= Date.parse(round.bonusAt));
@@ -313,7 +312,6 @@ export function CrazyPage() {
   function canAdd(add: CrazyStakes): string | null {
     if (!betting) return 'Đã khóa cược';
     if (total(add) > spendable) return 'Không đủ Ember';
-    if (total(add) > roomLeft) return `Tối đa ${formatEmber(config.maxRoundStake)}/vòng`;
     return null;
   }
   function stake(add: CrazyStakes) {
@@ -407,7 +405,7 @@ export function CrazyPage() {
                 dropOver={table.drag?.over === spot} onStackDown={betting && placed[spot] ? table.beginStack(spot, placed[spot]) : undefined} />;
             })}
           </div>
-          <div className="dby-controls">
+          <div className="dby-controls dby-controls--stack">
             <ChipRail chips={config.chips} value={chip} onChange={chooseChip} disabledAbove={Math.max(config.minBet, spendable)} onChipDown={betting ? table.beginChip : undefined} />
             <div className="dby-actions">
               <button type="button" className="dby-btn dby-btn--ghost" disabled={!table.canUndo} onClick={() => void table.undo()} title="Rút lại lần đặt hoặc lần chuyển chip gần nhất"><UndoIcon />Hoàn tác</button>
@@ -445,7 +443,7 @@ export function CrazyPage() {
 
     <Dialog open={helpOpen} title="Cách chơi Crazy Ember" onClose={() => setHelpOpen(false)}>
       <ol className="dby-steps">
-        <li><strong>Đặt cược</strong><span>Trong {Math.round(config.bettingMs / 1000)} giây, chọn chip rồi bấm vào các ô 1, 2, 5, 10 hoặc bốn ô trò thưởng. Đặt được nhiều ô cùng lúc.</span></li>
+        <li><strong>Đặt cược</strong><span>Trong {Math.round(config.bettingMs / 1000)} giây, chọn chip rồi bấm vào các ô 1, 2, 5, 10 hoặc bốn ô trò thưởng. Đặt được nhiều ô cùng lúc, không giới hạn mức cược.</span></li>
         <li><strong>Máy nhân thưởng</strong><span>Trước mỗi lượt quay, hai cuộn chọn một ô và một hệ số (2× đến 50×). Khi hai cuộn khớp, ô đó được nhân hệ số trong lượt này.</span></li>
         <li><strong>Bánh xe 54 ô</strong><span>Dừng ở ô số thì trả đúng số đó (1 ăn 5…). Dừng ở ô trò thưởng thì ai cược ô đó được vào chơi, người khác xem cùng.</span></li>
         <li><strong>Bốn trò thưởng</strong><span>Lật Xu Lửa: tung xu hai mặt. Săn Rương: tự chọn một trong 108 rương. Thác Than: viên than rơi qua bảng chốt, ô ×2 nhân đôi cả bảng. Lò Lửa Lớn: chọn một trong ba cờ, ô ×2/×3 nhân rồi quay lại.</span></li>

@@ -267,11 +267,11 @@ export function oddsMoves(previous: readonly SportsOdd[], current: readonly Spor
   return moves;
 }
 
-/** Stake shortcuts for the confirm form: fixed steps the player can afford, then everything they have. */
-export function stakePresets(ember: number, max: number): { label: string; value: number }[] {
-  const cap = Math.min(ember, max);
-  const presets = [10, 50, 100, 500, 1000].filter(value => value < cap).map(value => ({ label: String(value), value }));
-  if (cap >= 1) presets.push({ label: 'Tất cả', value: cap });
+/** Stake shortcuts for the confirm form: the six highest steps below the balance, then everything they have. */
+export function stakePresets(ember: number): { label: string; value: number }[] {
+  const presets = [10, 50, 100, 500, 1_000, 5_000, 25_000, 100_000, 500_000].filter(value => value < ember).slice(-6)
+    .map(value => ({ label: value.toLocaleString('vi-VN'), value }));
+  if (ember >= 1) presets.push({ label: 'Tất cả', value: ember });
   return presets;
 }
 

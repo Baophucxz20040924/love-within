@@ -292,6 +292,9 @@
   transform: translateX(-50%);
 }
 .sb-spot__stake .dby-coin { width: 10px; height: 10px; }
+/* The pairs are the narrowest spots: the number alone. */
+.sb-spot--combo .sb-spot__stake { padding: 1px 2px; font-size: .56rem; }
+.sb-spot--combo .sb-spot__stake .dby-coin { display: none; }
 .sb-spot__stake.is-pending { opacity: .65; }
 @keyframes sb-bolt { from { transform: translateY(-14px) scale(1.5); opacity: 0; } }
 .sb-spot[data-struck] {
@@ -303,14 +306,10 @@
 .sb-spot[data-outcome="win"] { box-shadow: inset 0 0 0 2.5px var(--dby-win), 0 0 24px -6px var(--dby-win); filter: none; animation: dby-glow 1s ease-in-out 2; --tone: var(--dby-win); }
 .sb-spot[data-outcome="lose"] { filter: grayscale(.55) brightness(.62); }
 .sb-table { position: relative; }
-/* Eight chips need the whole width: the buttons go on their own row. */
+/* Nine chips need the whole width: the buttons go on their own row. */
 .sb-table .dby-controls { grid-template-columns: minmax(0, 1fr); }
 .sb-table .dby-actions { justify-content: flex-end; }
 .sb-wins { margin: 0; color: var(--dby-win); font-size: .82rem; font-weight: 700; text-align: center; }
-
-/* More chip values than Derby's six. */
-.sicbo-page .dby-chip[data-tier="6"] { --chip: #1f8fb3; }
-.sicbo-page .dby-chip[data-tier="7"] { --chip: #b3305f; }
 
 /* ---- side: road, statistics ------------------------------------------------------------------------------------- */
 .sb-road { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 5px; max-height: 172px; margin: 0; padding: 0 2px 2px 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
@@ -377,9 +376,8 @@
   .sb-stage__status { min-height: 48px; }
   .sb-count strong { font-size: 1.4rem; }
   .sb-total strong { font-size: 1.3rem; }
-  .sicbo-page .dby-chips { justify-content: space-between; gap: 3px; padding: 4px 0 2px; }
-  .sicbo-page .dby-chip { width: 36px; height: 36px; font-size: .6rem; }
-  .sicbo-page .dby-chip span { width: 24px; height: 24px; }
+  .sicbo-page .dby-chips { justify-content: space-between; gap: 3px; padding-top: 6px; }
+  .sicbo-page .dby-chip { width: 36px; font-size: .6rem; }
   .sicbo-page .dby-chip[aria-checked="true"] { transform: translateY(-3px); }
 }
 
@@ -399,7 +397,8 @@
   .sb-spot--triple .sb-spot__dice .sb-glyph { width: 9px; height: 9px; }
   .sb-spot__any { font-size: .54rem; }
   .sb-spot__odds, .sb-spot__odds.is-struck { font-size: .56rem; }
-  .sb-spot__stake { padding: 0 4px 0 2px; font-size: .56rem; }
+  .sb-spot__stake { padding: 0 3px; font-size: .56rem; }
+  .sb-spot__stake .dby-coin { display: none; }
 }
 @media (min-width: 1024px) {
   .dby.sb { grid-template-columns: minmax(0, 1fr); }
@@ -422,6 +421,7 @@
   .sb-total { flex-wrap: wrap; gap: 2px 6px; padding: 5px 12px; border-radius: 16px; }
   .sb-total strong { font-size: 1.2rem; }
   .sb-total span, .sb-total em { font-size: .8rem; }
+  .sb-total em { white-space: normal; }
   .sb-strikes { gap: 4px; }
   .sb-strike { padding: 3px 8px 3px 6px; font-size: .66rem; }
   .sb-cover__hint { bottom: 9%; padding: 2px 8px; font-size: .58rem; }

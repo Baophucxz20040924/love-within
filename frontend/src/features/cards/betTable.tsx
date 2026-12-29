@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ApiRequestError } from '../../lib/apiClient';
-import { chipLabel } from './derbyLogic';
+import { chipLabel, shortEmber } from './derbyLogic';
 
 /**
  * The betting table's hands, shared by Derby Lửa, Crazy Ember, Sicbo Ember, Sàn Ember and Funky Ember:
@@ -43,9 +43,6 @@ const DRAG_START_PX = 8;
  */
 const CLICK_AFTER_DROP_MS = 400;
 const LANDED_MS = 450;
-
-const shortEmber = (value: number) => (value >= 1_000_000 ? `${(value / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}M`
-  : value >= 1_000 ? `${(value / 1_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}K` : String(value));
 
 const spotElement = (spot: string | null) => (spot ? document.querySelector<HTMLElement>(`[data-drop-spot="${CSS.escape(spot)}"]`) : null);
 /** Sets (or with `null` removes) one of the hook's own marks on a spot. */

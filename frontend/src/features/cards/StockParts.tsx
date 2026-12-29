@@ -1,5 +1,6 @@
 import { useId, type PointerEvent as ReactPointerEvent } from 'react';
 import { TIER_LABEL, changePct, formatEmber, formatPct, formatPrice, priceAt, signedEmber, toneOf } from './stockLogic';
+import { stakeLabel } from './derbyLogic';
 import type { StockMine, StockNews, StockSession, StockSide, StockTier } from './stockTypes';
 
 /** The chart's drawing box; the line keeps a strip on the right for the price tag. */
@@ -141,10 +142,10 @@ export function SideSpot({ side, placed, pending, chip, disabled, note, value, o
     <span className="sk-spot__rule">{side === 'up' ? 'Giá tăng bao nhiêu % lãi bấy nhiêu' : 'Giá giảm bao nhiêu % lãi bấy nhiêu'}</span>
     <span className={`sk-spot__stake${onStackDown ? ' dby-grab' : ''}`} data-empty={staked === 0 || undefined} onPointerDown={onStackDown}
       title={onStackDown ? 'Kéo sang ô kia để chuyển' : undefined}>
-      {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{formatEmber(staked)}{pending > 0 && <small> đang gửi</small>}</> : note ?? 'Chưa đặt'}
+      {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{stakeLabel(staked)}{pending > 0 && <small> đang gửi</small>}</> : note ?? 'Chưa đặt'}
     </span>
     {value !== null && staked > 0 && <span className="sk-spot__value" data-tone={valueTone ?? undefined}>
-      <small>{outcome ? 'Nhận' : 'Lúc này'}</small>{formatEmber(value)}
+      <small>{outcome ? 'Nhận' : 'Lúc này'}</small>{stakeLabel(value)}
     </span>}
   </button>;
 }
@@ -205,7 +206,7 @@ export function StockMineList({ rows, loading, open }: { rows: readonly StockMin
     {rows.map(row => {
       const net = row.payout - row.amount;
       const tone = !row.settled ? 'open' : net > 0 ? 'won' : net < 0 ? 'lost' : 'even';
-      const text = [row.stakes.up ? `Lên ${formatEmber(row.stakes.up)}` : null, row.stakes.down ? `Xuống ${formatEmber(row.stakes.down)}` : null].filter(Boolean).join(' · ');
+      const text = [row.stakes.up ? `Lên ${stakeLabel(row.stakes.up)}` : null, row.stakes.down ? `Xuống ${stakeLabel(row.stakes.down)}` : null].filter(Boolean).join(' · ');
       return <li key={row.roundId} className="dby-mine__row" data-tone={tone}>
         <div>
           <strong>{text}</strong>

@@ -10,8 +10,9 @@ import { SlotReels, type ReelsHandle } from './SlotReels';
 import { SlotMultiplierBar, type MultiplierBarHandle } from './SlotMultiplierBar';
 import { SlotAudio } from './slotAudio';
 import { KNOWN_MATH_HASHES, replaySpin, sameScript, sha256Hex, stakeFor, type SlotSpinMode } from './slotEngine';
-import { AutoForm, Fairness, HistoryList, SlotDialog, autoCountLabel, calmDevice, readStorage as read, reducedMotionQuery, writeStorage as write, type HistoryRow } from './slotShared';
+import { AutoForm, BetControl, Fairness, HistoryList, SlotDialog, autoCountLabel, calmDevice, paintAmount, readStorage as read, reducedMotionQuery, writeStorage as write, type HistoryRow } from './slotShared';
 import { PlaybackCancelled, formatEmber, playSpin, type Overlay } from './slotPlayback';
+import { stakeLabel } from './derbyLogic';
 import { SYMBOL_NAMES, symbolHref, symbolKey } from './slotSymbols';
 import type { SlotMath, SlotSpinResult, SlotSpinView, SlotState } from './slotTypes';
 import './cards.css';
@@ -113,7 +114,7 @@ export function SlotPage() {
   const setWin = useCallback((value: number) => {
     const node = winRef.current;
     if (!node) return;
-    node.textContent = formatEmber(value);
+    paintAmount(node, value);
     node.parentElement?.classList.toggle('is-win', value > 0);
   }, []);
   const setFreeCounter = useCallback((text: string) => {
@@ -381,11 +382,7 @@ export function SlotPage() {
         </section>
 
         <section className="slot-controls" aria-label="Điều khiển">
-          <div className="slot-bet" role="group" aria-label="Mức cược">
-            <button type="button" className="slot-bet__btn" aria-label="Giảm mức cược" disabled={busy || betIndex <= 0} onClick={() => setBetIndex(index => Math.max(0, index - 1))}>−</button>
-            <div className="slot-bet__value"><span>Cược</span><strong className="slot-tabular">{formatEmber(bet)}</strong><span>Ember</span></div>
-            <button type="button" className="slot-bet__btn" aria-label="Tăng mức cược" disabled={busy || betIndex >= data.config.betLevels.length - 1} onClick={() => setBetIndex(index => Math.min(data.config.betLevels.length - 1, index + 1))}>+</button>
-          </div>
+          <BetControl levels={data.config.betLevels} bet={bet} ember={data.ember} cost={level => level} disabled={busy} onPick={setBetIndex} />
           <button type="button" className={`slot-spin${busy ? ' is-busy' : ''}${auto ? ' is-auto' : ''}`} disabled={!auto && !canSpin} onClick={onSpinButton} aria-label={auto ? `Dừng tự động quay, còn ${autoCountLabel(auto.remaining)} lượt` : 'Quay'}>
             <span className="slot-spin__ring" aria-hidden="true" />
             {auto ? <><span className="slot-spin__count">{autoCountLabel(auto.remaining)}</span><span className="slot-spin__label">Dừng</span></> : <span className="slot-spin__label">Quay</span>}
@@ -395,7 +392,7 @@ export function SlotPage() {
             <button type="button" className={`slot-round${auto ? ' is-on' : ''}`} disabled={busy && !auto} aria-label={auto ? `Dừng tự động, còn ${autoCountLabel(auto.remaining)} lượt` : 'Tự động quay'} onClick={() => (auto ? stopAuto() : setDialog('auto'))}><Icon name="refresh" size={18} /><small>{auto ? autoCountLabel(auto.remaining) : 'Tự động'}</small></button>
           </div>
           {data.math.buy && <button type="button" className="mist-buy slot-buy" disabled={!canBuy} onClick={() => setDialog('buy')} aria-label={`Mua vòng miễn phí, giá ${formatEmber(buyCost)} Ember`}>
-            <strong>Mua vòng</strong><small className="slot-tabular">{formatEmber(buyCost)} Ember</small>
+            <strong>Mua vòng</strong><small className="slot-tabular">{stakeLabel(buyCost)} Ember</small>
           </button>}
           {data.ember < bet && !busy && <p className="slot-hint" role="status">Không đủ Ember cho mức cược này (còn {formatEmber(data.ember)}).</p>}
         </section>
@@ -511,7 +508,7 @@ function SymbolArt({ id, size = 40 }: { id: number; size?: number }) {
 }
 
 function Paytable({ math, bet }: { math: SlotMath; bet: number }) {
-  const pay = (tenths: number) => formatEmber((tenths * bet) / 10);
+  const pay = (tenths: number) => stakeLabel((tenths * bet) / 10);
   return <div className="slot-paytable">
     <p className="slot-dialog__note">Trả thưởng cho <strong>mỗi cách</strong> ở mức cược {formatEmber(bet)} Ember. Một cách là một chuỗi biểu tượng giống nhau trên các cột liền kề tính từ cột 1; số cách bằng tích số ô khớp ở từng cột, tối đa {math.ways.toLocaleString('vi-VN')}.</p>
     <table className="slot-paytable__table">
@@ -534,7 +531,7 @@ function PaytableCompact({ math, bet, onOpen }: { math: SlotMath; bet: number; o
   return <section className="slot-side__card">
     <header><h3>Bảng trả thưởng</h3><button type="button" className="slot-link" onClick={onOpen}>Xem đủ</button></header>
     <ul className="slot-paytable-compact">
-      {math.paytable.map((row, id) => <li key={id}><SymbolArt id={id} size={28} /><span className="slot-tabular">{formatEmber((row[0] * bet) / 10)} · {formatEmber((row[3] * bet) / 10)}</span></li>)}
+      {math.paytable.map((row, id) => <li key={id}><SymbolArt id={id} size={28} /><span className="slot-tabular">{stakeLabel((row[0] * bet) / 10)} · {stakeLabel((row[3] * bet) / 10)}</span></li>)}
     </ul>
     <small>3 cột · 6 cột, mỗi cách, cược {formatEmber(bet)}</small>
   </section>;

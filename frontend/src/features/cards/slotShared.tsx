@@ -4,12 +4,13 @@ import { Icon } from '../../components/Icon';
 import { useToast } from '../../components/Toast';
 import { ApiRequestError } from '../../lib/apiClient';
 import { cardsApi } from './api';
+import { stakeLabel } from './derbyLogic';
 import { sha256Hex } from './slotEngine';
 import type { SlotFairness, SlotSeedView } from './slotTypes';
 
 /**
- * Pieces both Ember Slot games share: the modal dialog, the spin history list, the autoplay form and the fairness
- * panel. Each game passes what differs (its history rows, its verifier for a spin).
+ * Pieces the Ember Slot games share: the modal dialog, the bet control, the spin history list, the autoplay form and
+ * the fairness panel. Each game passes what differs (its history rows, its verifier for a spin).
  */
 
 export const AUTO_COUNTS = [10, 25, 50, 100, 200, Infinity] as const;
@@ -18,6 +19,12 @@ export const AUTO_WIN_STOPS = [0, 10, 25, 50] as const;
 export const AUTO_LOSS_STOPS = [0, 10, 50, 200] as const;
 export const autoCountLabel = (count: number) => (Number.isFinite(count) ? String(count) : '∞');
 export const formatEmber = (value: number): string => value.toLocaleString('vi-VN');
+/** Writes an amount with its length (`--chars`), so a long one can shrink to fit where it stands. */
+export function paintAmount(node: HTMLElement, value: number) {
+  const text = formatEmber(value);
+  node.textContent = text;
+  node.style.setProperty('--chars', String(text.length));
+}
 export const timeLabel = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 export const shortHash = (hash: string) => `${hash.slice(0, 8)}…${hash.slice(-6)}`;
 
@@ -68,6 +75,42 @@ export function SlotDialog({ open, title, onClose, children, wide = false }: { o
   </dialog>;
 }
 
+/**
+ * The bet of a slot: − and + walk the levels, a tap on the amount lists every level the balance covers. There is no
+ * highest bet, so + stops where the balance does, and − comes back in one step from a level it no longer covers.
+ */
+export function BetControl({ levels, bet, ember, cost, disabled, onPick, note }: {
+  levels: readonly number[];
+  bet: number;
+  ember: number;
+  /** Ember one go takes at a level: the level itself, more with Ante or Hạ Cánh An Toàn. */
+  cost: (level: number) => number;
+  disabled: boolean;
+  onPick: (index: number) => void;
+  note?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const index = Math.max(0, levels.indexOf(bet));
+  const covered = levels.filter(level => cost(level) <= ember);
+  const highest = covered.length - 1;
+  const takes = cost(bet);
+  return <>
+    <div className="slot-bet" role="group" aria-label="Mức cược">
+      <button type="button" className="slot-bet__btn" aria-label="Giảm mức cược" disabled={disabled || index <= 0} onClick={() => onPick(Math.max(0, Math.min(index - 1, highest)))}>−</button>
+      <button type="button" className="slot-bet__value" aria-label={`Chọn mức cược, đang là ${formatEmber(bet)} Ember`} aria-haspopup="dialog" disabled={disabled} onClick={() => setOpen(true)}>
+        <span>Cược</span><strong className="slot-tabular">{stakeLabel(bet)}</strong><span>{takes === bet ? 'Ember' : `trừ ${stakeLabel(takes)}`}</span>
+      </button>
+      <button type="button" className="slot-bet__btn" aria-label="Tăng mức cược" disabled={disabled || index >= highest} onClick={() => onPick(index + 1)}>+</button>
+    </div>
+    <SlotDialog open={open} title="Chọn mức cược" onClose={() => setOpen(false)}>
+      {covered.length > 0
+        ? <div className="slot-choice slot-choice--bets">{covered.map((level, at) => <button key={level} type="button" className={level === bet ? 'is-on' : ''} aria-pressed={level === bet} aria-label={`${formatEmber(level)} Ember`} onClick={() => { onPick(at); setOpen(false); }}>{stakeLabel(level)}</button>)}</div>
+        : <p className="slot-empty">Số dư chưa đủ cho mức cược thấp nhất ({formatEmber(cost(levels[0]))} Ember).</p>}
+      <p className="slot-dialog__note">Không giới hạn mức cược, chỉ cần đủ số dư (còn {formatEmber(ember)} Ember). {note ?? ''}</p>
+    </SlotDialog>
+  </>;
+}
+
 export function HistoryList({ spins, loading, busy, onReplay, compact = false, buyLabel = 'Mua' }: { spins: HistoryRow[]; loading: boolean; busy: boolean; onReplay: (spin: HistoryRow) => void; compact?: boolean; buyLabel?: string }) {
   const rows = compact ? spins.slice(0, 8) : spins;
   return <section className={`slot-history${compact ? ' slot-side__card' : ''}`}>
@@ -81,8 +124,8 @@ export function HistoryList({ spins, loading, busy, onReplay, compact = false, b
         return <li key={spin.id}>
           <button type="button" disabled={busy} onClick={() => onReplay(spin)} aria-label={`Xem lại lượt lúc ${timeLabel(spin.createdAt)}, trừ ${stake}, nhận ${spin.payout}`}>
             <span className="slot-history__time">{timeLabel(spin.createdAt)}</span>
-            <span className="slot-history__bet slot-tabular">{formatEmber(stake)}</span>
-            <span className={`slot-history__payout slot-tabular${win ? ' is-win' : ''}`}>{win ? `+${formatEmber(spin.payout)}` : '0'}</span>
+            <span className="slot-history__bet slot-tabular">{stakeLabel(stake)}</span>
+            <span className={`slot-history__payout slot-tabular${win ? ' is-win' : ''}`}>{win ? `+${stakeLabel(spin.payout)}` : '0'}</span>
             <span className="slot-history__tags">
               {spin.mode === 'ante' && <em className="slot-tag slot-tag--ante">Ante</em>}
               {spin.mode === 'buy' && <em className="slot-tag slot-tag--buy">{buyLabel}</em>}

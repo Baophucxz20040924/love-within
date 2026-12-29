@@ -295,6 +295,11 @@ img {
   max-width: 100%;
 }
 
+/* Game rooms: a balance of billions takes its own row on a phone, the title never breaks inside a word for it. */
+:is(.app-shell--cards, .app-shell--sports, .app-shell--esport, .app-shell--valorant) .page-header__titles { min-width: min-content; }
+:is(.app-shell--cards, .app-shell--sports, .app-shell--esport, .app-shell--valorant) .page-header__title { overflow-wrap: break-word; }
+:is(.app-shell--cards, .app-shell--sports, .app-shell--esport, .app-shell--valorant) .page-header__actions { margin-left: auto; }
+
 .page-header__actions:empty { display: none; }
 .page-header__actions > .icon-btn {
   background: var(--surface);

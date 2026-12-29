@@ -5,8 +5,6 @@
  * purple-black dance floor, neon letters, fire and gold.
  */
 .funky-page { --fk-gold: #ffd27a; --fk-neon: #ff4fd8; --fk-cyan: #3ee0ff; }
-.funky-page .dby-chip[data-tier="6"] { --chip: #1f8fb3; }
-.funky-page .dby-chip[data-tier="7"] { --chip: #b3305f; }
 
 /* ---- stage ------------------------------------------------------------------------------------------------------ */
 .fk-stage {
@@ -255,10 +253,9 @@
 .fk-spot__stake .dby-coin { width: 11px; height: 11px; }
 .fk-spot__light { position: absolute; top: 3px; right: 3px; padding: 0 5px; border-radius: 999px; background: var(--fk-gold); color: #3a1300; font-size: .58rem; font-weight: 900; animation: fk-drop .4s var(--dby-ease) both; }
 .fk-table .dby-controls { grid-template-columns: minmax(0, 1fr); }
-/* Eight chips in the order column. */
-.fk-table .dby-chips { justify-content: space-between; gap: 3px; padding: 6px 0 2px; }
-.fk-table .dby-chip { width: 40px; height: 40px; font-size: .62rem; }
-.fk-table .dby-chip span { width: 27px; height: 27px; }
+/* Nine chips in the order column. */
+.fk-table .dby-chips { justify-content: space-between; gap: 3px; }
+.fk-table .dby-chip { width: 40px; font-size: .62rem; }
 /* Two shortcut buttons over three table buttons, on every width (the shared phone rule would squeeze all five in a row). */
 .funky-page .dby-actions.fk-actions { display: grid; grid-auto-flow: row; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .funky-page .dby-actions.fk-actions .dby-btn { grid-column: span 2; min-height: 38px; padding: 0 6px; font-size: .78rem; white-space: nowrap; }
@@ -325,13 +322,12 @@
   .fk-table { gap: 8px; padding: 10px; }
   .fk-board, .fk-board__letters, .fk-board__bonus { gap: 4px; }
   .fk-spot { min-height: 50px; padding: 5px 2px 4px; border-radius: 12px; }
-  .fk-spot--one { min-height: 40px; }
+  .fk-spot--one { min-height: 40px; padding: 5px 12px 4px; }
   .fk-spot__face { min-height: 20px; font-size: 1.15rem; }
   .fk-spot__name { font-size: .54rem; }
   .fk-spot__stake { min-height: 15px; font-size: .6rem; }
-  .funky-page .dby-chips { justify-content: space-between; gap: 3px; padding: 4px 0 2px; }
-  .funky-page .dby-chip { width: 36px; height: 36px; font-size: .6rem; }
-  .funky-page .dby-chip span { width: 24px; height: 24px; }
+  .funky-page .dby-chips { padding-top: 6px; }
+  .funky-page .dby-chip { width: 36px; font-size: .6rem; }
   .funky-page .dby-chip[aria-checked="true"] { transform: translateY(-3px); }
   /* Read out, not shown: the lit spots and the banner over the wheel already say it. */
   .fk-table .dby-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

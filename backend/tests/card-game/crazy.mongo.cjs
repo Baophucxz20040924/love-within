@@ -22,7 +22,7 @@ const stub = (file, exports) => {
   require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
 };
 // The wheel stops on these kinds in turn: a number for the watch, then each pick game, then a number.
-const crazy = { enabled: true, bettingMs: 2000, pickMs: 3000, minBet: 10, maxRoundStake: 1000, chips: [10, 50, 100], forceOutcomes: ['5', 'chests', 'crazy', 'coin'] };
+const crazy = { enabled: true, bettingMs: 2000, pickMs: 3000, minBet: 10, chips: [10, 50, 100], forceOutcomes: ['5', 'chests', 'crazy', 'coin'] };
 const env = new Proxy({ crazy }, { get: (target, key) => (key in target ? target[key] : {}) });
 stub('config/env.js', { env, isProd: false });
 stub('utils/logger.js', { logger: { info() {}, error() {}, debug() {}, warn() {} } });
@@ -36,6 +36,8 @@ const { CardGamePlayer } = require(path.join(root, 'models/CardGamePlayer.js'));
 
 const alice = new mongoose.Types.ObjectId();
 const bob = new mongoose.Types.ObjectId();
+const carol = new mongoose.Types.ObjectId();
+const CAROL_EMBER = 46_487_467_575;
 const code = c => e => { assert.equal(e.code, c, e.message); return true; };
 const player = id => CardGamePlayer.findById(id).lean();
 const op = async id => ({ operationId: randomUUID(), expectedRevision: (await player(id)).revision });
@@ -47,9 +49,9 @@ async function main() {
   assert.equal(mongoose.connection.name, dbName);
   await mongoose.connection.dropDatabase();
   await Promise.all([CrazyRound.init(), CrazyBet.init(), CrazyPick.init(), CardGamePlayer.init()]);
-  for (const id of [alice, bob]) {
+  for (const id of [alice, bob, carol]) {
     await CardGamePlayer.collection.insertOne({
-      _id: id, revision: 0, ruleVersion: 1, onboardedAt: new Date().toISOString(), ember: 5000, packsSinceLegendary: 0,
+      _id: id, revision: 0, ruleVersion: 1, onboardedAt: new Date().toISOString(), ember: id === carol ? CAROL_EMBER : 5000, packsSinceLegendary: 0,
       stats: { wins: 0, losses: 0, draws: 0 }, daily: {}, collection: {}, packs: {}, decks: [], receipts: [],
     });
   }
@@ -74,13 +76,12 @@ async function main() {
   // ---- fabricated time from here on ------------------------------------------------------------------------------
   const t0 = new Date(Date.now() + 60 * 60_000);
   let round;
-  await step('slips on several spots debit at once, within the round limit', async () => {
+  await step('slips on several spots debit at once', async () => {
     ({ round } = await service.state(alice, t0));
     const first = await service.placeBet(alice, await op(alice), round.id, { chests: 100, 5: 50 }, at(t0, 100));
     assert.equal(first.bet.status, 'open');
     assert.equal(first.ember, 4850);
     await service.placeBet(bob, await op(bob), round.id, { 1: 100 }, at(t0, 200));
-    await assert.rejects(service.placeBet(alice, await op(alice), round.id, { 2: 900 }, at(t0, 300)), code('CRAZY_ROUND_LIMIT'));
     await assert.rejects(service.placeBet(alice, await op(alice), round.id, { coin: 5 }, at(t0, 300)), code('UNPROCESSABLE'));
     await assert.rejects(service.placeBet(alice, await op(alice), round.id, { 10: 10 }, at(t0, 2000)), code('CRAZY_BET_LOCKED'));
     assert.equal((await service.state(alice, at(t0, 400))).crowd.players, 2);
@@ -184,6 +185,23 @@ async function main() {
     await service.state(alice, doc.resultAt);
     const stakes = { 1: 0, 2: 20, 5: 50, 10: 0, coin: 0, chests: 0, pachinko: 0, crazy: 0 };
     assert.equal((await player(alice)).ember, start - 70 + logic.payoutFor(stakes, doc.script, { chest: 0, flap: 'gold' }));
+  });
+
+  await step('no bet limit: billions are taken and paid in full, and only the balance stops a slip', async () => {
+    const last = await CrazyRound.findOne().sort({ openAt: -1 }).select(CRAZY_SECRET_FIELDS).lean();
+    const { round: next } = await service.state(carol, at(last.endsAt, 1));
+    const opened = new Date(next.openAt);
+    const left = CAROL_EMBER - 46_000_000_000 - 487_000_001;
+    assert.equal((await service.placeBet(carol, await op(carol), next.id, { chests: 46_000_000_000, 1: 487_000_001 }, at(opened, 100))).ember, left);
+    await assert.rejects(service.placeBet(carol, await op(carol), next.id, { 1: left + 1 }, at(opened, 200)), code('CARD_INSUFFICIENT_EMBER'));
+    // Two amounts that are whole numbers each but not together.
+    await assert.rejects(service.placeBet(carol, await op(carol), next.id, { 1: Number.MAX_SAFE_INTEGER, 2: 10 }, at(opened, 300)), code('UNPROCESSABLE'));
+    const doc = await stored(next.id);
+    assert.equal(doc.outcome, 'chests');
+    await service.pick(carol, next.id, 'chest', 7, at(doc.bonusAt, 200));
+    await service.state(carol, doc.resultAt);
+    const boost = doc.script.top.hit && doc.script.top.spot === 'chests' ? doc.script.top.multiplier : 1;
+    assert.equal((await player(carol)).ember, left + 46_000_000_000 * (doc.script.chests.grid[7] * boost + 1));
   });
 
   console.log(`PASS ${results.length} Crazy Ember scenarios on MongoDB`);

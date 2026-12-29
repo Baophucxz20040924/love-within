@@ -6,8 +6,6 @@ import { hasPrice } from './ValorantParts';
 import { SlipHistory } from './ValorantTickets';
 import { bettableOdds, marketName, matchPhase, outcomeLabel, stakePresets } from './valorantPresentation';
 
-export const MAX_STAKE = 1_000_000;
-
 interface ValorantBetSlipProps {
   match: SportsMatch | null;
   odd: SportsOdd | null;
@@ -76,11 +74,11 @@ export function ValorantBetSlip({ match, odd, stake, ember, busy, onStake, onCle
   const closed = !current;
   const changed = !closed && current.multiplier !== selected.odd.multiplier;
   const amount = /^\d+$/.test(stake) ? Number(stake) : 0;
-  const validStake = Number.isSafeInteger(amount) && amount >= 1 && amount <= MAX_STAKE;
-  const insufficient = validStake && amount > ember;
+  const validStake = Number.isSafeInteger(amount) && amount >= 1;
+  const insufficient = amount > ember;
   const stakeError = stake === '' ? null
-    : !validStake ? `Nhập số nguyên từ 1 đến ${formatEmber(MAX_STAKE)} Ember.`
-    : insufficient ? `Bạn chỉ có ${formatEmber(ember)} Ember.` : null;
+    : insufficient ? `Bạn chỉ có ${formatEmber(ember)} Ember.`
+    : !validStake ? 'Nhập số nguyên từ 1 Ember trở lên.' : null;
   const payout = hasPrice(selected.odd) && validStake ? calculatePayout(amount, selected.odd.multiplier) : null;
   const ready = !busy && !closed && !changed && validStake && !insufficient;
 
@@ -117,7 +115,7 @@ export function ValorantBetSlip({ match, odd, stake, ember, busy, onStake, onCle
         onChange={event => onStake(event.currentTarget.value)} />
       {stakeError && <p className="vlr-note vlr-note--warn" id={`${id}-error`}>{stakeError}</p>}
       <div className="vlr-presets" role="group" aria-label="Chọn nhanh mức cược">
-        {stakePresets(ember, MAX_STAKE).map(preset => <button type="button" key={preset.label} disabled={busy || closed} aria-pressed={amount === preset.value}
+        {stakePresets(ember).map(preset => <button type="button" key={preset.label} disabled={busy || closed} aria-pressed={amount === preset.value}
           onClick={() => onStake(String(preset.value))}>{preset.label}</button>)}
       </div>
       <dl className="vlr-slip__sum">

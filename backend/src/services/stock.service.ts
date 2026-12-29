@@ -58,8 +58,6 @@ const disabled = () => new AppError(503, 'STOCK_DISABLED', 'Sàn Ember đang t�
 const locked = () => new AppError(409, 'STOCK_BET_LOCKED', 'Phiên này đã khóa lệnh.');
 const PENDING_DEBIT_TIMEOUT_MS = 60_000;
 const MAX_SLIPS_PER_ROUND = 200;
-/** Not a betting limit: keeps every stake and payout (2× at most) a safe integer. */
-const MAX_SLIP_AMOUNT = 1_000_000_000_000;
 const WATCH_MAX_WAIT_MS = 25_000;
 /** During the session a watch answers about twice a second with the points so far. */
 const WATCH_TICK_MS = 500;
@@ -337,7 +335,7 @@ function cleanStakes(input: Record<string, unknown>): StockStakes {
   const stakes = stakesOf(input);
   const total = stakeTotal(stakes);
   if (total < minBet) throw Errors.unprocessable(`Mỗi lệnh từ ${minBet} Ember.`);
-  if (total > MAX_SLIP_AMOUNT) throw Errors.unprocessable('Số Ember quá lớn.');
+  if (!Number.isSafeInteger(total)) throw Errors.unprocessable('Số Ember quá lớn.');
   return stakes;
 }
 

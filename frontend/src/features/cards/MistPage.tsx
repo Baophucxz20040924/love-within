@@ -13,7 +13,8 @@ import { PlaybackCancelled, formatEmber, playMist, type MistOverlay } from './mi
 import { MIST_SYMBOL_NAMES, mistSymbolHref, mistSymbolKey, orbHref, orbTier } from './mistSymbols';
 import type { MistMath, MistMode, MistSpinResult, MistState } from './mistTypes';
 import { sha256Hex } from './slotEngine';
-import { AutoForm, Fairness, HistoryList, SlotDialog, autoCountLabel, calmDevice, readStorage as read, reducedMotionQuery, writeStorage as write, type HistoryRow } from './slotShared';
+import { stakeLabel } from './derbyLogic';
+import { AutoForm, BetControl, Fairness, HistoryList, SlotDialog, autoCountLabel, calmDevice, paintAmount, readStorage as read, reducedMotionQuery, writeStorage as write, type HistoryRow } from './slotShared';
 import './cards.css';
 import './slot.css';
 import './mist.css';
@@ -113,7 +114,7 @@ export function MistPage() {
   const setWin = useCallback((value: number) => {
     const node = winRef.current;
     if (!node) return;
-    node.textContent = formatEmber(value);
+    paintAmount(node, value);
     plaqueRef.current?.classList.toggle('is-win', value > 0);
   }, []);
   const setFreeCounter = useCallback((text: string) => {
@@ -372,6 +373,7 @@ export function MistPage() {
   }
   if (!data) return <Page title="Sương Đen" back="/friends/cards/slot" bell={false} width="wide" className="slot-page mist-page"><Skeleton height={320} count={2} /></Page>;
 
+  const anteNote = ante ? 'Ante đang bật: mỗi lượt trừ ×1,25 mức cược.' : undefined;
   const canSpin = !busy && data.ember >= stake;
   const canBuy = !busy && !ante && !auto && data.ember >= buyCost;
 
@@ -392,14 +394,10 @@ export function MistPage() {
         </div>
 
         <section className="slot-controls mist-controls" aria-label="Điều khiển">
-          <div className="slot-bet" role="group" aria-label="Mức cược">
-            <button type="button" className="slot-bet__btn" aria-label="Giảm mức cược" disabled={busy || betIndex <= 0} onClick={() => setBetIndex(index => Math.max(0, index - 1))}>−</button>
-            <div className="slot-bet__value"><span>Cược</span><strong className="slot-tabular">{formatEmber(bet)}</strong><span>{ante ? `trừ ${formatEmber(stake)}` : 'Ember'}</span></div>
-            <button type="button" className="slot-bet__btn" aria-label="Tăng mức cược" disabled={busy || betIndex >= levels.length - 1} onClick={() => setBetIndex(index => Math.min(levels.length - 1, index + 1))}>+</button>
-          </div>
+          <BetControl levels={levels} bet={bet} ember={data.ember} cost={level => stakeFor(data.math, level, ante ? 'ante' : 'base')} disabled={busy} onPick={setBetIndex} note={anteNote} />
           <button type="button" className={`slot-spin mist-spin${busy ? ' is-busy' : ''}${auto ? ' is-auto' : ''}`} disabled={!auto && !canSpin} onClick={onSpinButton} aria-label={auto ? `Dừng tự động quay, còn ${autoCountLabel(auto.remaining)} lượt` : `Quay, trừ ${formatEmber(stake)} Ember`}>
             <span className="slot-spin__ring" aria-hidden="true" />
-            {auto ? <><span className="slot-spin__count">{autoCountLabel(auto.remaining)}</span><span className="slot-spin__label">Dừng</span></> : <><span className="slot-spin__label">Quay</span>{ante && <span className="slot-spin__count mist-spin__stake">{formatEmber(stake)}</span>}</>}
+            {auto ? <><span className="slot-spin__count">{autoCountLabel(auto.remaining)}</span><span className="slot-spin__label">Dừng</span></> : <><span className="slot-spin__label">Quay</span>{ante && <span className="slot-spin__count mist-spin__stake">{stakeLabel(stake)}</span>}</>}
           </button>
           <div className="slot-toggles">
             <button type="button" className={`slot-round${fast ? ' is-on' : ''}`} aria-pressed={fast} aria-label="Quay nhanh" onClick={() => setFast(value => !value)}><Icon name="zap" size={18} /><small>Nhanh</small></button>
@@ -411,7 +409,7 @@ export function MistPage() {
               <span><strong>Ante</strong><small>Cược ×1,25 · dễ vào vòng miễn phí hơn</small></span>
             </label>
             <button type="button" className="mist-buy" disabled={!canBuy} onClick={() => setDialog('buy')} aria-label={`Mua vòng miễn phí, giá ${formatEmber(buyCost)} Ember`}>
-              <strong>Mua vòng</strong><small className="slot-tabular">{formatEmber(buyCost)} Ember</small>
+              <strong>Mua vòng</strong><small className="slot-tabular">{stakeLabel(buyCost)} Ember</small>
             </button>
           </div>
           {data.ember < stake && !busy && <p className="slot-hint" role="status">Không đủ Ember cho mức cược này (cần {formatEmber(stake)}, còn {formatEmber(data.ember)}).</p>}
@@ -457,7 +455,7 @@ export function MistPage() {
     </SlotDialog>
 
     <SlotDialog open={dialog === 'auto'} title="Tự động quay" onClose={() => setDialog(null)}>
-      <AutoForm bet={bet} stake={stake} onStart={startAuto} note={ante ? 'Ante đang bật: mỗi lượt trừ ×1,25 mức cược.' : undefined} />
+      <AutoForm bet={bet} stake={stake} onStart={startAuto} note={anteNote} />
     </SlotDialog>
 
     <SlotDialog open={dialog === 'buy'} title="Mua vòng miễn phí" onClose={() => setDialog(null)}>
@@ -533,7 +531,7 @@ function OrbArt({ value, size = 40 }: { value: number; size?: number }) {
 }
 
 function MistPaytable({ math, bet }: { math: MistMath; bet: number }) {
-  const pay = (percent: number) => formatEmber((percent * bet) / 100);
+  const pay = (percent: number) => stakeLabel((percent * bet) / 100);
   const names = (id: number) => math.symbols[id]?.name ?? MIST_SYMBOL_NAMES[mistSymbolKey(id)];
   return <div className="slot-paytable">
     <p className="slot-dialog__note">Trả thưởng ở mức cược {formatEmber(bet)} Ember. Biểu tượng <strong>trả ở bất kỳ vị trí nào</strong>: chỉ cần đủ số lượng trên cả lưới 6×5, không cần nằm trên dòng.</p>
@@ -558,7 +556,7 @@ function MistPaytableCompact({ math, bet, onOpen }: { math: MistMath; bet: numbe
   return <section className="slot-side__card">
     <header><h3>Bảng trả thưởng</h3><button type="button" className="slot-link" onClick={onOpen}>Xem đủ</button></header>
     <ul className="slot-paytable-compact">
-      {math.paytable.map((row, id) => <li key={id}><MistArt id={id} size={28} /><span className="slot-tabular">{formatEmber((row[0] * bet) / 100)} · {formatEmber((row[2] * bet) / 100)}</span></li>)}
+      {math.paytable.map((row, id) => <li key={id}><MistArt id={id} size={28} /><span className="slot-tabular">{stakeLabel((row[0] * bet) / 100)} · {stakeLabel((row[2] * bet) / 100)}</span></li>)}
     </ul>
     <small>{math.tiers[0]}+ · {math.tiers[2]}+ biểu tượng, cược {formatEmber(bet)}</small>
   </section>;

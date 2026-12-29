@@ -62,6 +62,21 @@ function asIntList(value: string, name: string, min: number, max: number, step =
   return numbers;
 }
 
+/** Chips on the betting tables, unless a table's own `*_CHIPS` says otherwise. */
+const TABLE_CHIPS = '10,50,100,500,1000,5000,25000,100000,500000';
+
+/**
+ * Ember Slot bets have no maximum: above the configured levels the 1-2-5 series goes on for as long as whole numbers
+ * stay exact (5 million billion), so the player's balance is the only limit.
+ */
+function withHigherLevels(levels: readonly number[], step: number): readonly number[] {
+  const all = [...levels];
+  for (let decade = 10; decade < 1e16; decade *= 10) {
+    for (const level of [decade, 2 * decade, 5 * decade]) if (level > all[all.length - 1] && level % step === 0) all.push(level);
+  }
+  return all;
+}
+
 export const env = {
   nodeEnv: asEnum(optional('NODE_ENV', 'development'), 'NODE_ENV', ['development', 'test', 'production']),
   port: asInt(optional('PORT', '4000'), 'PORT', 1, 65535),
@@ -171,21 +186,23 @@ export const env = {
     valorantLeagues: asNameList(optional('SPORTS_VALORANT_LEAGUES', 'VCT,VCL,Esports World Cup,China National Tournament,Asia Pacific Predator League,Project Blender,Gwangju Esports Series'), 'SPORTS_VALORANT_LEAGUES'),
   },
 
-  /** Ember Duel crash rounds. Ember remains an internal game currency and is never linked to the couple wallet. */
+  /**
+   * Ember Duel crash rounds. Ember remains an internal game currency and is never linked to the couple wallet. Bets
+   * from `minBet` up with no maximum (the balance is the only limit), and no payout cap.
+   */
   aviator: {
     enabled: asBool(optional('AVIATOR_ENABLED', 'true'), 'AVIATOR_ENABLED'),
     waitingMs: asInt(optional('AVIATOR_WAITING_MS', '10000'), 'AVIATOR_WAITING_MS', 1000, 60000),
     cooldownMs: asInt(optional('AVIATOR_COOLDOWN_MS', '3000'), 'AVIATOR_COOLDOWN_MS', 1000, 60000),
     houseEdgeBps: asInt(optional('AVIATOR_HOUSE_EDGE_BPS', '100'), 'AVIATOR_HOUSE_EDGE_BPS', 0, 5000),
     minBet: asInt(optional('AVIATOR_MIN_BET', '1'), 'AVIATOR_MIN_BET', 1, 1_000_000),
-    maxBet: asInt(optional('AVIATOR_MAX_BET', '100000'), 'AVIATOR_MAX_BET', 1, 1_000_000),
-    maxPayout: asInt(optional('AVIATOR_MAX_PAYOUT', '10000000'), 'AVIATOR_MAX_PAYOUT', 1, 2_147_483_647),
     maxMultiplierCents: asInt(optional('AVIATOR_MAX_MULTIPLIER_CENTS', '10000000'), 'AVIATOR_MAX_MULTIPLIER_CENTS', 100, 2_147_483_647),
   },
 
   /**
    * Derby Lửa (plan/EMBER_DERBY.md): one card each for Nhà and Khách, shared rounds. Betting, a short lock, then the
-   * reveal; the next round may open `showMs` after the reveal. Stakes are per round and player, summed over sides.
+   * reveal; the next round may open `showMs` after the reveal. Bets from `minBet` up with no maximum (the balance is
+   * the only limit).
    */
   derby: {
     enabled: asBool(optional('DERBY_ENABLED', 'true'), 'DERBY_ENABLED'),
@@ -193,12 +210,12 @@ export const env = {
     lockMs: asInt(optional('DERBY_LOCK_MS', '1000'), 'DERBY_LOCK_MS', 0, 10000),
     showMs: asInt(optional('DERBY_SHOW_MS', '7000'), 'DERBY_SHOW_MS', 4000, 30000),
     minBet: asInt(optional('DERBY_MIN_BET', '10'), 'DERBY_MIN_BET', 1, 1_000_000),
-    maxRoundStake: asInt(optional('DERBY_MAX_ROUND_STAKE', '100000'), 'DERBY_MAX_ROUND_STAKE', 1, 10_000_000),
-    chips: asIntList(optional('DERBY_CHIPS', '10,50,100,500,1000,5000'), 'DERBY_CHIPS', 1, 10_000_000),
+    chips: asIntList(optional('DERBY_CHIPS', TABLE_CHIPS), 'DERBY_CHIPS', 1, 1_000_000_000),
   },
 
   /**
-   * Crazy Ember (plan/EMBER_WHEEL.md): the 54-segment wheel with four bonus games, shared rounds. No payout cap.
+   * Crazy Ember (plan/EMBER_WHEEL.md): the 54-segment wheel with four bonus games, shared rounds. Bets from `minBet`
+   * up with no maximum (the balance is the only limit), and no payout cap.
    * `forceOutcomes` (test runs only, ignored elsewhere) makes successive rounds stop on the listed kinds of segment.
    */
   crazy: {
@@ -206,8 +223,7 @@ export const env = {
     bettingMs: asInt(optional('CRAZY_BETTING_MS', '15000'), 'CRAZY_BETTING_MS', 3000, 60000),
     pickMs: asInt(optional('CRAZY_PICK_MS', '10000'), 'CRAZY_PICK_MS', 3000, 30000),
     minBet: asInt(optional('CRAZY_MIN_BET', '10'), 'CRAZY_MIN_BET', 1, 1_000_000),
-    maxRoundStake: asInt(optional('CRAZY_MAX_ROUND_STAKE', '100000'), 'CRAZY_MAX_ROUND_STAKE', 1, 10_000_000),
-    chips: asIntList(optional('CRAZY_CHIPS', '10,50,100,500,1000,5000'), 'CRAZY_CHIPS', 1, 10_000_000),
+    chips: asIntList(optional('CRAZY_CHIPS', TABLE_CHIPS), 'CRAZY_CHIPS', 1, 1_000_000_000),
     forceOutcomes: (optional('NODE_ENV', 'development') === 'test' ? optional('CRAZY_TEST_FORCE', '') : '')
       .split(',').map(item => item.trim()).filter(item => ['1', '2', '5', '10', 'coin', 'chests', 'pachinko', 'crazy'].includes(item)),
   },
@@ -228,7 +244,7 @@ export const env = {
     turnMs: asInt(optional('BLACKJACK_TURN_MS', '12000'), 'BLACKJACK_TURN_MS', 3000, 60000),
     showMs: asInt(optional('BLACKJACK_SHOW_MS', '4000'), 'BLACKJACK_SHOW_MS', 1000, 30000),
     minBet: asInt(optional('BLACKJACK_MIN_BET', '10'), 'BLACKJACK_MIN_BET', 2, 1_000_000),
-    chips: asIntList(optional('BLACKJACK_CHIPS', '10,50,100,500,1000,5000,25000,100000'), 'BLACKJACK_CHIPS', 1, 1_000_000_000),
+    chips: asIntList(optional('BLACKJACK_CHIPS', TABLE_CHIPS), 'BLACKJACK_CHIPS', 1, 1_000_000_000),
     tableSeats: asInt(optional('BLACKJACK_TABLE_SEATS', '6'), 'BLACKJACK_TABLE_SEATS', 2, 7),
     seatsPerPlayer: asInt(optional('BLACKJACK_SEATS_PER_PLAYER', '3'), 'BLACKJACK_SEATS_PER_PLAYER', 1, 7),
     awayMs: asInt(optional('BLACKJACK_AWAY_MS', '30000'), 'BLACKJACK_AWAY_MS', 10000, 3_600_000),
@@ -252,7 +268,7 @@ export const env = {
     /** After the shaking, how long players may lift the bowl themselves before it opens by itself. */
     peekMs: asInt(optional('SICBO_PEEK_MS', '15000'), 'SICBO_PEEK_MS', 3000, 60000),
     minBet: asInt(optional('SICBO_MIN_BET', '10'), 'SICBO_MIN_BET', 1, 1_000_000),
-    chips: asIntList(optional('SICBO_CHIPS', '10,50,100,500,1000,5000,25000,100000'), 'SICBO_CHIPS', 1, 1_000_000_000),
+    chips: asIntList(optional('SICBO_CHIPS', TABLE_CHIPS), 'SICBO_CHIPS', 1, 1_000_000_000),
     force: (optional('NODE_ENV', 'development') === 'test' ? optional('SICBO_TEST_FORCE', '') : '')
       .split('|').map(item => item.trim()).filter(Boolean),
   },
@@ -269,7 +285,7 @@ export const env = {
     /** The trading session: its 200 price points are spread evenly over it. */
     sessionMs: asInt(optional('STOCK_SESSION_MS', '20000'), 'STOCK_SESSION_MS', 2000, 120000),
     minBet: asInt(optional('STOCK_MIN_BET', '10'), 'STOCK_MIN_BET', 1, 1_000_000),
-    chips: asIntList(optional('STOCK_CHIPS', '10,50,100,500,1000,5000,25000,100000'), 'STOCK_CHIPS', 1, 1_000_000_000),
+    chips: asIntList(optional('STOCK_CHIPS', TABLE_CHIPS), 'STOCK_CHIPS', 1, 1_000_000_000),
     force: (optional('NODE_ENV', 'development') === 'test' ? optional('STOCK_TEST_FORCE', '') : '')
       .split('|').map(item => item.trim()).filter(Boolean),
   },
@@ -287,7 +303,7 @@ export const env = {
     /** Quầy Lửa and Leo Thang: how long players have to choose a glass or a ladder. */
     pickMs: asInt(optional('FUNKY_PICK_MS', '10000'), 'FUNKY_PICK_MS', 3000, 30000),
     minBet: asInt(optional('FUNKY_MIN_BET', '10'), 'FUNKY_MIN_BET', 1, 1_000_000),
-    chips: asIntList(optional('FUNKY_CHIPS', '10,50,100,500,1000,5000,25000,100000'), 'FUNKY_CHIPS', 1, 1_000_000_000),
+    chips: asIntList(optional('FUNKY_CHIPS', TABLE_CHIPS), 'FUNKY_CHIPS', 1, 1_000_000_000),
     force: (optional('NODE_ENV', 'development') === 'test' ? optional('FUNKY_TEST_FORCE', '') : '')
       .split('|').map(item => item.trim()).filter(Boolean),
   },
@@ -303,7 +319,7 @@ export const env = {
     enabled: asBool(optional('ICEFISH_ENABLED', 'true'), 'ICEFISH_ENABLED'),
     bettingMs: asInt(optional('ICEFISH_BETTING_MS', '12000'), 'ICEFISH_BETTING_MS', 3000, 60000),
     minBet: asInt(optional('ICEFISH_MIN_BET', '10'), 'ICEFISH_MIN_BET', 1, 1_000_000),
-    chips: asIntList(optional('ICEFISH_CHIPS', '10,50,100,500,1000,5000,25000,100000'), 'ICEFISH_CHIPS', 1, 1_000_000_000),
+    chips: asIntList(optional('ICEFISH_CHIPS', TABLE_CHIPS), 'ICEFISH_CHIPS', 1, 1_000_000_000),
     force: (optional('NODE_ENV', 'development') === 'test' ? optional('ICEFISH_TEST_FORCE', '') : '')
       .split('|').map(item => item.trim()).filter(Boolean),
   },
@@ -319,7 +335,7 @@ export const env = {
     enabled: asBool(optional('TYCOON_ENABLED', 'true'), 'TYCOON_ENABLED'),
     bettingMs: asInt(optional('TYCOON_BETTING_MS', '15000'), 'TYCOON_BETTING_MS', 3000, 60000),
     minBet: asInt(optional('TYCOON_MIN_BET', '10'), 'TYCOON_MIN_BET', 1, 1_000_000),
-    chips: asIntList(optional('TYCOON_CHIPS', '10,50,100,500,1000,5000,25000,100000'), 'TYCOON_CHIPS', 1, 1_000_000_000),
+    chips: asIntList(optional('TYCOON_CHIPS', TABLE_CHIPS), 'TYCOON_CHIPS', 1, 1_000_000_000),
     force: (optional('NODE_ENV', 'development') === 'test' ? optional('TYCOON_TEST_FORCE', '') : '')
       .split('|').map(item => item.trim()).filter(Boolean),
   },
@@ -328,17 +344,18 @@ export const env = {
     enabled: asBool(optional('BACCARAT_ENABLED', 'true'), 'BACCARAT_ENABLED'),
     bettingMs: asInt(optional('BACCARAT_BETTING_MS', '15000'), 'BACCARAT_BETTING_MS', 3000, 60000),
     minBet: asInt(optional('BACCARAT_MIN_BET', '10'), 'BACCARAT_MIN_BET', 1, 1000000),
-    chips: asIntList(optional('BACCARAT_CHIPS', '10,50,100,500,1000,5000'), 'BACCARAT_CHIPS', 1, 1000000000),
+    chips: asIntList(optional('BACCARAT_CHIPS', TABLE_CHIPS), 'BACCARAT_CHIPS', 1, 1000000000),
   },
 
   /**
    * Ember Slot (plan/EMBER_SLOT.md). Bet levels are multiples of 10 so every payout of the 0.1x paytable is an
-   * integer. The current math tables have no win cap. `maxPayout` (Ember) and `maxWinMultiplier` (× bet) are
+   * integer; the lists below are the first levels, `withHigherLevels` goes on from there. The current math tables have
+   * no win cap. `maxPayout` (Ember) and `maxWinMultiplier` (× bet) are
    * optional operator stops on one spin's credit; 0, the default, means off.
    */
   slot: {
     enabled: asBool(optional('SLOT_ENABLED', 'true'), 'SLOT_ENABLED'),
-    betLevels: asIntList(optional('SLOT_BET_LEVELS', '10,20,50,100,200,500,1000,2000'), 'SLOT_BET_LEVELS', 10, 1_000_000, 10),
+    betLevels: withHigherLevels(asIntList(optional('SLOT_BET_LEVELS', '10,20,50,100,200,500,1000,2000'), 'SLOT_BET_LEVELS', 10, 1_000_000, 10), 10),
     maxPayout: asInt(optional('SLOT_MAX_PAYOUT', '0'), 'SLOT_MAX_PAYOUT', 0, Number.MAX_SAFE_INTEGER),
     maxWinMultiplier: asInt(optional('SLOT_MAX_WIN_MULTIPLIER', '0'), 'SLOT_MAX_WIN_MULTIPLIER', 0, 10_000_000),
     /**
@@ -347,12 +364,12 @@ export const env = {
      */
     mist: {
       enabled: asBool(optional('SLOT_MIST_ENABLED', 'true'), 'SLOT_MIST_ENABLED'),
-      betLevels: asIntList(optional('SLOT_MIST_BET_LEVELS', '20,40,100,200,500,1000,2000'), 'SLOT_MIST_BET_LEVELS', 20, 1_000_000, 20),
+      betLevels: withHigherLevels(asIntList(optional('SLOT_MIST_BET_LEVELS', '20,40,100,200,500,1000,2000'), 'SLOT_MIST_BET_LEVELS', 20, 1_000_000, 20), 20),
     },
     /** Aviator Ember 2 (plan/EMBER_AVIA.md), listed in the Casino lobby. SLOT_ENABLED=false also stops it. */
     avia: {
       enabled: asBool(optional('SLOT_AVIA_ENABLED', 'true'), 'SLOT_AVIA_ENABLED'),
-      betLevels: asIntList(optional('SLOT_AVIA_BET_LEVELS', '10,20,50,100,200,500,1000,2000'), 'SLOT_AVIA_BET_LEVELS', 10, 1_000_000, 10),
+      betLevels: withHigherLevels(asIntList(optional('SLOT_AVIA_BET_LEVELS', '10,20,50,100,200,500,1000,2000'), 'SLOT_AVIA_BET_LEVELS', 10, 1_000_000, 10), 10),
     },
   },
 } as const;

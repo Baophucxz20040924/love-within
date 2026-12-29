@@ -197,6 +197,8 @@
 .vlr-tabs button span { min-width: 20px; padding: 0 7px; border-radius: var(--vlr-pill); background: rgba(236, 232, 225, .08); color: var(--vlr-ink); font-size: .72rem; font-weight: 650; line-height: 20px; text-align: center; }
 .vlr-tabs button[aria-pressed="true"] { background: var(--vlr-raised); color: var(--vlr-ink); box-shadow: 0 6px 16px -10px rgba(0, 0, 0, .9), inset 0 0 0 1px var(--vlr-line); }
 .vlr-tabs button[aria-pressed="true"] span { background: var(--vlr-red-btn); color: #fff; }
+/* The three tabs need 346px as they are: on a small phone they pushed the page past its right edge. */
+@media (max-width: 400px) { .vlr-tabs { gap: 2px; } .vlr-tabs button { gap: 5px; padding: 0 5px; font-size: .8rem; } .vlr-tabs button span { min-width: 18px; padding: 0 5px; } }
 .vlr-tabs__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--vlr-red); animation: vlr-pulse 1.6s ease-in-out infinite; }
 
 /* League chips and search */
@@ -542,7 +544,7 @@ button.vlr-cell:active:not(:disabled) { transform: translateY(0) scale(.98); }
 .vlr-mini { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: var(--vlr-r-sm); background: rgba(11, 19, 27, .35); box-shadow: inset 3px 0 0 var(--tone); }
 .vlr-mini__main { display: grid; gap: 2px; min-width: 0; }
 .vlr-mini__main strong { overflow: hidden; font-size: .84rem; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
-.vlr-mini__main span { overflow: hidden; color: var(--vlr-muted); font-size: .74rem; white-space: nowrap; text-overflow: ellipsis; }
+.vlr-mini__main span { color: var(--vlr-muted); font-size: .74rem; }
 .vlr-mini__result { display: grid; flex: none; justify-items: end; gap: 2px; }
 .vlr-mini__badge { padding: 1px 9px; border-radius: var(--vlr-pill); background: var(--tone-soft); color: var(--tone); font-size: .7rem; font-weight: 700; white-space: nowrap; }
 .vlr-mini__result small { color: var(--tone); font-family: var(--vlr-display); font-size: .92rem; font-variant-numeric: tabular-nums; }

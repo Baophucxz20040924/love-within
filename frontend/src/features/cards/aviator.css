@@ -233,7 +233,7 @@ button.avx-pill:hover { filter: brightness(1.25); }
   background: linear-gradient(90deg, #ff6a1f, #ffc24a);
   transform-origin: left center;
 }
-.avx-stage__hint { color: var(--avx-gold); font-size: .78rem; font-weight: 700; }
+.avx-stage__hint { padding: 0 12px; color: var(--avx-gold); font-size: .78rem; font-weight: 700; text-align: center; }
 
 .avx-stage__preparing { display: grid; justify-items: center; gap: 12px; }
 .avx-stage__spinner {
@@ -362,11 +362,15 @@ button.avx-pill:hover { filter: brightness(1.25); }
   left: 50%;
   z-index: 5;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 4px 10px;
+  width: max-content;
+  max-width: calc(100% - 16px);
   padding: 7px 8px 7px 16px;
   border: 1px solid rgba(47, 210, 122, .55);
-  border-radius: 999px;
+  border-radius: 24px;
   background: linear-gradient(135deg, rgba(18, 74, 46, .95), rgba(12, 46, 32, .95));
   box-shadow: 0 10px 30px rgba(0, 0, 0, .35), 0 0 24px rgba(47, 210, 122, .25);
   color: #c9f7dc;
@@ -416,6 +420,9 @@ button.avx-pill:hover { filter: brightness(1.25); }
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas: 'amount main' 'autocash autocash';
   gap: 12px;
+  /* The width left for the typed amount and for the one on the button, for their font size. */
+  --amount-room: calc(50cqi - 92px);
+  --main-room: calc(50cqi - 30px);
 }
 .avx-bet__amount { grid-area: amount; display: grid; gap: 7px; min-width: 0; }
 .avx-bet__auto {
@@ -481,11 +488,14 @@ button.avx-pill:hover { filter: brightness(1.25); }
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
+/* A long amount shrinks to stay in sight whole (--digits: its length). */
+.avx-bet__amount input { font-size: clamp(.5rem, calc(var(--amount-room) / var(--digits, 1) * 1.4), 1.08rem); }
 .avx-stepper input:disabled { color: var(--avx-muted); }
 .avx-stepper--auto input { text-align: right; }
 .avx-stepper__suffix { margin-right: 6px; color: var(--avx-muted); font-weight: 800; }
 
-.avx-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+/* The last column is wider for "Tất cả". */
+.avx-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.35fr); gap: 5px; }
 .avx-chips button {
   min-height: 30px;
   padding: 0 4px;
@@ -497,6 +507,7 @@ button.avx-pill:hover { filter: brightness(1.25); }
   font-size: .76rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
 }
 .avx-chips button:hover:not(:disabled),
@@ -542,10 +553,11 @@ button.avx-pill:hover { filter: brightness(1.25); }
   animation: avx-glow 1.1s ease-in-out infinite alternate;
 }
 .avx-main--cashout .avx-main__detail { font-size: 1.12rem; font-weight: 800; }
+.avx-main__amount { font-size: min(1em, calc(var(--main-room) / var(--chars, 1) * 1.6)); }
 .avx-main--placed { border: 1px solid var(--avx-line-strong); background: rgba(148, 170, 214, .08); color: #c4cee6; }
 
 @container (min-width: 620px) {
-  .avx-bet__grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1.1fr); grid-template-areas: 'amount autocash main'; }
+  .avx-bet__grid { --amount-room: calc(33cqi - 104px); --main-room: calc(34cqi - 34px); grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1.1fr); grid-template-areas: 'amount autocash main'; }
   .avx-bet__auto { align-content: flex-start; padding-top: 0; padding-left: 14px; border-top: 0; border-left: 1px dashed var(--avx-line); }
   .avx-bet__auto-head { flex-direction: row-reverse; justify-content: space-between; }
   .avx-bet__auto .avx-stepper,
@@ -599,9 +611,9 @@ button.avx-pill:hover { filter: brightness(1.25); }
   border-radius: 14px;
   background: rgba(7, 12, 24, .6);
 }
-.avx-summary div { display: grid; gap: 2px; }
+.avx-summary div { container-type: inline-size; display: grid; gap: 2px; }
 .avx-summary span { color: var(--avx-muted); font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
-.avx-summary strong { color: var(--avx-text); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.avx-summary strong { color: var(--avx-text); font-size: min(1.05rem, 10.5cqi); font-variant-numeric: tabular-nums; }
 .avx-summary small { grid-column: 1 / -1; color: var(--avx-muted); font-size: .68rem; }
 .avx-summary .is-win { color: #8ff0b8; }
 .avx-summary .is-loss { color: #ffaab3; }
@@ -744,10 +756,12 @@ button.avx-pill:hover { filter: brightness(1.25); }
 @media (max-width: 420px) {
   .avx-balance > span { display: none; }
   .avx-bet { padding: 11px 11px 12px; }
-  .avx-bet__grid { gap: 10px; }
+  .avx-bet__grid { --amount-room: calc(50cqi - 84px); gap: 10px; }
   .avx-main__title { font-size: 1.12rem; }
   .avx-stepper button { width: 30px; height: 30px; }
-  .avx-win { gap: 7px; padding-left: 12px; font-size: .7rem; }
+  .avx-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .avx-chips button:last-child { grid-column: span 2; }
+  .avx-win { gap: 4px 7px; padding-left: 12px; font-size: .7rem; }
 }
 
 @keyframes avx-drift { to { background-position: -260px 0; } }

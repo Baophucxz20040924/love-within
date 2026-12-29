@@ -32,7 +32,7 @@ export const multiplierTone = (value: number): MultiplierTone => value >= 10 ? '
 export const curveAt = (seconds: number) => Math.exp(GROWTH_RATE * Math.max(0, seconds));
 export const secondsToReach = (multiplier: number) => Math.log(Math.max(1, multiplier)) / GROWTH_RATE;
 
-/** Same rounding as payoutFor() on the server; the cap is only known to the server. */
+/** Same rounding as payoutFor() on the server. */
 export function estimatePayout(amount: number, multiplier: number): number {
   return Math.floor((amount * Math.round(multiplier * 100) + 50) / 100);
 }

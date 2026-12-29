@@ -295,13 +295,11 @@ export function DerbyPage() {
   const unseenPayout = round.result && !resultShown ? myPaid : 0;
   const shownEmber = data.ember - total(queued) - unseenPayout;
   const spendable = data.ember - total(queued);
-  const roomLeft = config.maxRoundStake - total(mine);
 
   function canAdd(add: DerbyStakes): string | null {
     if (!betting) return 'Đã khóa cược';
     if ((mine.home > 0 && add.away > 0) || (mine.away > 0 && add.home > 0)) return add.home > 0 ? 'Bạn đã chọn Khách' : 'Bạn đã chọn Nhà';
     if (total(add) > spendable) return 'Không đủ Ember';
-    if (total(add) > roomLeft) return `Tối đa ${formatEmber(config.maxRoundStake)}/vòng`;
     return null;
   }
 
@@ -387,7 +385,7 @@ export function DerbyPage() {
                 dropOver={table.drag?.over === side} onStackDown={betting && placed[side] ? table.beginStack(side, placed[side]) : undefined} />;
             })}
           </div>
-          <div className="dby-controls">
+          <div className="dby-controls dby-controls--stack">
             <ChipRail chips={config.chips} value={chip} onChange={chooseChip} disabledAbove={Math.max(config.minBet, spendable)} onChipDown={betting ? table.beginChip : undefined} />
             <div className="dby-actions">
               <button type="button" className="dby-btn dby-btn--ghost" disabled={!table.canUndo} onClick={() => void table.undo()} title="Rút lại lần đặt hoặc lần chuyển chip gần nhất"><UndoIcon />Hoàn tác</button>
@@ -427,7 +425,7 @@ export function DerbyPage() {
 
     <Dialog open={helpOpen} title="Cách chơi Derby Lửa" onClose={() => setHelpOpen(false)}>
       <ol className="dby-steps">
-        <li><strong>Đặt cược</strong><span>Chọn chip rồi bấm vào Nhà, Hòa hoặc Khách trong {Math.round(config.bettingMs / 1000)} giây mở cược. Bấm nhiều lần để tăng cược. Mỗi vòng chỉ chọn một trong hai bên Nhà hoặc Khách, Hòa thì đặt kèm được.</span></li>
+        <li><strong>Đặt cược</strong><span>Chọn chip rồi bấm vào Nhà, Hòa hoặc Khách trong {Math.round(config.bettingMs / 1000)} giây mở cược. Bấm nhiều lần để tăng cược, không giới hạn mức cược. Mỗi vòng chỉ chọn một trong hai bên Nhà hoặc Khách, Hòa thì đặt kèm được.</span></li>
         <li><strong>Lật bài</strong><span>Mỗi bên nhận một lá. Lá cao hơn thắng, 2 thấp nhất và A cao nhất, không tính chất. Hai lá bằng điểm là Hòa.</span></li>
         <li><strong>Trả thưởng</strong><span>Nhà, Khách trả 1 ăn 1. Hòa trả 1 ăn 11. Khi ra Hòa, cược Nhà hoặc Khách được hoàn một nửa.</span></li>
       </ol>

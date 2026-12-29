@@ -160,6 +160,10 @@
   .cz-spots { gap: 6px; }
   .cz-spot { min-height: 100px; padding: 10px 2px 8px; }
   .cz-spot__face { font-size: 1.6rem; }
+  .cz-spot__stake:not([data-empty]) { padding: 2px 5px; font-size: .72rem; }
+  /* The number alone; fainter while it is being sent (the small print). */
+  .cz-spot__stake :is(small, .dby-coin) { display: none; }
+  .cz-spot__stake:has(small) { opacity: .7; }
 }
 
 /* ---- the road ---------------------------------------------------------------------------------------------------- */

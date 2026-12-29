@@ -1,5 +1,6 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { FISH, LEAVES, SEGMENT_FILL, SPOTS, SPOT_COLOR, SPOT_NAME, formatEmber, isFish, isLeaf, signedEmber, times } from './icefishLogic';
+import { stakeLabel } from './derbyLogic';
 import type { ShowSegment } from './ShowWheel';
 import type { FishBoost, IcefishFish, IcefishLeaf, IcefishMine, IcefishRoadRow, IcefishSpot, LeafBoost } from './icefishTypes';
 
@@ -81,7 +82,7 @@ export function IcefishSpotCell({ spot, placed, pending, chip, disabled, note, b
     <span className="if-spot__pays">{pays}</span>
     <span className={`if-spot__stake${onStackDown ? ' dby-grab' : ''}${pending > 0 ? ' is-pending' : ''}`} data-empty={staked === 0 || undefined} onPointerDown={onStackDown}
       title={onStackDown ? 'Kéo sang ô khác để chuyển' : undefined}>
-      {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{formatEmber(staked)}</> : ' '}
+      {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{stakeLabel(staked)}</> : ' '}
     </span>
   </button>;
 }
@@ -155,7 +156,7 @@ export function IcefishMineList({ rows, loading }: { rows: readonly IcefishMine[
       const spots = SPOTS.filter(spot => (row.stakes[spot] ?? 0) > 0);
       return <li key={row.roundId} className="dby-mine__row" data-tone={tone}>
         <div>
-          <strong>{spots.map(spot => `${SPOT_NAME[spot]} ${formatEmber(row.stakes[spot]!)}`).join(' · ')}</strong>
+          <strong>{spots.map(spot => `${SPOT_NAME[spot]} ${stakeLabel(row.stakes[spot]!)}`).join(' · ')}</strong>
           <span>{new Date(row.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}{row.outcome ? ` · ra ${SPOT_NAME[row.outcome]}` : ' · đang quay'}</span>
         </div>
         <b>{row.settled ? signedEmber(net) : 'Chờ'}</b>

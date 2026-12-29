@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from '../../components/Icon';
 import {
-  RANK_LABELS, SIDE_LABEL, TEAMS, WINNER_LABEL, chipLabel, formatEmber, longestStreak, signedEmber, verifyDeal,
+  RANK_LABELS, SIDE_LABEL, TEAMS, WINNER_LABEL, chipLabel, formatEmber, longestStreak, signedEmber, stakeLabel, verifyDeal,
 } from './derbyLogic';
 import type { DerbyMine, DerbyResult, DerbyRound, DerbySide, DerbyStakes, DerbyWinner } from './derbyTypes';
 
@@ -59,7 +59,7 @@ export function BetSpot({ side, ratio, placed, pending, chip, disabled, note, ou
     <span className="dby-spot__ratio">{ratio}</span>
     <span className={`dby-spot__stake${onStackDown ? ' dby-grab' : ''}`} data-empty={staked === 0 || undefined} onPointerDown={onStackDown}
       title={onStackDown ? 'Kéo sang ô khác để chuyển' : undefined}>
-      {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{formatEmber(staked)}{pending > 0 && <small> đang gửi</small>}</> : note ?? ' '}
+      {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{stakeLabel(staked)}{pending > 0 && <small> đang gửi</small>}</> : note ?? ' '}
     </span>
   </button>;
 }
@@ -103,7 +103,7 @@ export function ResultRoad({ rounds, onPick }: { rounds: readonly DerbyRound[]; 
   </div>;
 }
 
-const stakeText = (stakes: DerbyStakes) => (['home', 'draw', 'away'] as const).filter(side => stakes[side] > 0).map(side => `${SIDE_LABEL[side]} ${formatEmber(stakes[side])}`).join(' · ');
+const stakeText = (stakes: DerbyStakes) => (['home', 'draw', 'away'] as const).filter(side => stakes[side] > 0).map(side => `${SIDE_LABEL[side]} ${stakeLabel(stakes[side])}`).join(' · ');
 
 /** The player's own recent rounds: what was on each side, the cards, and what it paid. */
 export function MyRounds({ rows, loading }: { rows: readonly DerbyMine[]; loading: boolean }) {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { SPOT_COLOR, SPOT_NAME, SPOT_SHORT, formatEmber, isBonus, segmentDeg, signedEmber, spinAngle, times } from './crazyLogic';
+import { stakeLabel } from './derbyLogic';
 import type { BonusSpot, CrazyMine, CrazyRoadRow, CrazySpot, TopSlot } from './crazyTypes';
 
 /** Drawn icons for the four bonus games (our own shapes). */
@@ -162,7 +163,7 @@ export function SpotButton({ spot, placed, pending, chip, disabled, note, boost,
     <span className="cz-spot__name">{bonus ? SPOT_NAME[spot] : `1 ăn ${spot}`}</span>
     <span className={`cz-spot__stake${onStackDown ? ' dby-grab' : ''}`} data-empty={staked === 0 || undefined} onPointerDown={onStackDown}
       title={onStackDown ? 'Kéo sang ô khác để chuyển' : undefined}>
-      {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{formatEmber(staked)}{pending > 0 && <small> đang gửi</small>}</> : note ?? ' '}
+      {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{stakeLabel(staked)}{pending > 0 && <small> đang gửi</small>}</> : note ?? ' '}
     </span>
   </button>;
 }
@@ -194,7 +195,7 @@ export function CrazyMineList({ rows, loading }: { rows: readonly CrazyMine[]; l
     {rows.map(row => {
       const net = row.payout - row.amount;
       const tone = !row.settled ? 'open' : net > 0 ? 'won' : net < 0 ? 'lost' : 'even';
-      const spots = (Object.keys(row.stakes) as CrazySpot[]).filter(spot => row.stakes[spot] > 0).map(spot => `${SPOT_SHORT[spot]} ${formatEmber(row.stakes[spot])}`).join(' · ');
+      const spots = (Object.keys(row.stakes) as CrazySpot[]).filter(spot => row.stakes[spot] > 0).map(spot => `${SPOT_SHORT[spot]} ${stakeLabel(row.stakes[spot])}`).join(' · ');
       return <li key={row.roundId} className="dby-mine__row" data-tone={tone}>
         <div>
           <strong>{spots}</strong>

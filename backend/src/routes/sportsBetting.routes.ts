@@ -19,8 +19,9 @@ const me = (req: Request) => req.friendsMember!._id;
 
 sportsBettingRouter.get('/matches', expensiveReadLimiter, validate({ query: leagueQuery }), asyncHandler(async (req, res) => ok(res, await sportsBettingService.listMatches(me(req), new Date(), req.query.league as 'all' | 'epl' | 'laliga' | 'valorant'))));
 sportsBettingRouter.get('/state', expensiveReadLimiter, validate({ query: leagueQuery }), asyncHandler(async (req, res) => ok(res, await sportsBettingService.view(me(req), new Date(), req.query.league as 'all' | 'epl' | 'laliga' | 'valorant'))));
+// No maximum bet: the player's balance is the only limit (the service checks it).
 sportsBettingRouter.post('/bets', cardWriteLimiter, validate({ body: operation.extend({
-  matchId, pickKey, amount: z.number().int().min(1).max(1_000_000), expectedMultiplier: z.number().min(1.01),
+  matchId, pickKey, amount: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER), expectedMultiplier: z.number().min(1.01),
 }) }), asyncHandler(async (req, res) => {
   const { matchId, pickKey, amount, expectedMultiplier } = req.body;
   ok(res, await sportsBettingService.placeBet(me(req), req.body, matchId, pickKey, amount, expectedMultiplier));

@@ -279,7 +279,7 @@ body:has(.baccarat-page) {
 .bc-spot small { color: var(--bc-muted); font-size: .64rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .bc-spot small.has-stake { color: #fff1ba; }
 
-.bc-actions { display: grid; gap: 11px; padding-top: 13px; }
+.bc-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; padding-top: 13px; }
 .bc-bet-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .bc-bet-controls button {
   display: inline-flex;
@@ -318,7 +318,8 @@ body:has(.baccarat-page) {
 }
 .bc-round-payout strong { color: var(--bc-gold); }
 .bc-round-payout[data-win] span:last-child { color: #85eeb1; }
-.baccarat-page .dby-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+/* Room for the chosen chip's outline, 4px out, and its 5px lift. */
+.baccarat-page .dby-chips { gap: clamp(3px, 1vw, 7px); margin: 0 -4px; padding: 9px 4px 5px; }
 .baccarat-page .dby-chip {
   --chip: #c18745;
   display: grid;
@@ -336,10 +337,15 @@ body:has(.baccarat-page) {
   cursor: pointer;
   touch-action: none;
 }
+.baccarat-page .dby-chip span { font-size: min(1em, 34cqi); }
 .baccarat-page .dby-chip[data-tier="1"] { --chip: #4375a1; }
 .baccarat-page .dby-chip[data-tier="2"] { --chip: #ae4657; }
 .baccarat-page .dby-chip[data-tier="3"] { --chip: #8463be; }
 .baccarat-page .dby-chip[data-tier="4"] { --chip: #44816a; }
+.baccarat-page .dby-chip[data-tier="5"] { --chip: #a9a29c; }
+.baccarat-page .dby-chip[data-tier="6"] { --chip: #2b93a8; }
+.baccarat-page .dby-chip[data-tier="7"] { --chip: #c9578f; }
+.baccarat-page .dby-chip[data-tier="8"] { --chip: #f2c14e; }
 .baccarat-page .dby-chip[aria-checked="true"] { outline: 2px solid var(--bc-gold); outline-offset: 2px; }
 .baccarat-page .dby-chip:disabled { opacity: .48; cursor: default; }
 
@@ -406,7 +412,8 @@ body:has(.baccarat-page) {
 @keyframes bc-strike { from { opacity: 0; transform: translateY(5px) scale(.92); } to { opacity: 1; transform: none; } }
 @media (min-width: 840px) {
   .bc-shell { grid-template-columns: minmax(0, 1fr) 258px; }
-  .bc-actions { display: flex; justify-content: space-between; align-items: end; }
+  .bc-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; }
+  .bc-actions > div { flex: 1 1 420px; min-width: 0; }
   .bc-balance { border-top: 0; gap: 16px; }
 }
 @media (max-width: 380px) {

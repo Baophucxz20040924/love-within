@@ -54,8 +54,6 @@ const locked = () => new AppError(409, 'SICBO_BET_LOCKED', 'Vòng này đã khó
 const PENDING_DEBIT_TIMEOUT_MS = 60_000;
 /** Chips on many spots merge on the client while a slip is in flight, so a busy round still sends well under this. */
 const MAX_SLIPS_PER_ROUND = 200;
-/** Not a betting limit: keeps every stake and payout (×2000 at most) a safe integer. */
-const MAX_SLIP_AMOUNT = 1_000_000_000_000;
 const WATCH_MAX_WAIT_MS = 25_000;
 const HISTORY_ROUNDS = 100;
 const MY_ROUNDS = 30;
@@ -320,7 +318,7 @@ function cleanStakes(input: Record<string, unknown>): SicboStakes {
   const stakes = stakesOf(input);
   const total = stakeTotal(stakes);
   if (total < minBet) throw Errors.unprocessable(`Mỗi ô cược từ ${minBet} Ember.`);
-  if (total > MAX_SLIP_AMOUNT) throw Errors.unprocessable('Số Ember quá lớn.');
+  if (!Number.isSafeInteger(total)) throw Errors.unprocessable('Số Ember quá lớn.');
   return stakes;
 }
 

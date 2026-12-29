@@ -1,5 +1,6 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { BONUS_NAME, BONUS_SPOTS, LETTER_ROWS, SPOT_COLOR, WHEEL_LABEL, formatEmber, isBonus, isLetter, signedEmber, spotName, times } from './funkyLogic';
+import { stakeLabel } from './derbyLogic';
 import type { WheelSegment } from './CrazyParts';
 import type { FunkyBonus, FunkyMine, FunkyRoadRow, FunkySpot, Light } from './funkyTypes';
 
@@ -63,7 +64,7 @@ export function FunkySpotCell({ spot, placed, pending, chip, disabled, note, lig
     <span className="fk-spot__name">{isBonus(spot) ? BONUS_NAME[spot] : pays}</span>
     <span className={`fk-spot__stake${onStackDown ? ' dby-grab' : ''}${pending > 0 ? ' is-pending' : ''}`} data-empty={staked === 0 || undefined} onPointerDown={onStackDown}
       title={onStackDown ? 'Kéo sang ô khác để chuyển' : undefined}>
-      {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{formatEmber(staked)}</> : ' '}
+      {staked > 0 ? <><i className="dby-coin" aria-hidden="true" />{stakeLabel(staked)}</> : ' '}
     </span>
   </button>;
 }
@@ -108,7 +109,7 @@ export function FunkyMineList({ rows, loading }: { rows: readonly FunkyMine[]; l
       const net = row.payout - row.amount;
       const tone = !row.settled ? 'open' : net > 0 ? 'won' : net < 0 ? 'lost' : 'even';
       const spots = (Object.keys(row.stakes) as FunkySpot[]).filter(spot => (row.stakes[spot] ?? 0) > 0);
-      const text = spots.slice(0, 4).map(spot => `${isBonus(spot) ? BONUS_NAME[spot] : spot} ${formatEmber(row.stakes[spot]!)}`).join(' · ') + (spots.length > 4 ? ` · +${spots.length - 4} ô` : '');
+      const text = spots.slice(0, 4).map(spot => `${isBonus(spot) ? BONUS_NAME[spot] : spot} ${stakeLabel(row.stakes[spot]!)}`).join(' · ') + (spots.length > 4 ? ` · +${spots.length - 4} ô` : '');
       return <li key={row.roundId} className="dby-mine__row" data-tone={tone}>
         <div>
           <strong>{text}</strong>

@@ -4,7 +4,6 @@
  * road and stats come from gameshow.css.
  */
 .icefish-page { --if-gold: #ffd27a; --if-ice: #cfefff; }
-.icefish-page .dby-chip[data-tier="6"] { --chip: #1f8fb3; }
 .icefish-page .dby-chip[data-tier="7"] { --chip: #7a3fd1; }
 
 /* ---- stage ------------------------------------------------------------------------------------------------------ */

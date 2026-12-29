@@ -13,7 +13,6 @@ import { BACCARAT_ALGORITHM, buildScript, dealMarks, handTotal, payoutFor, revea
 
 const SIDES: BaccaratSide[] = ['player', 'banker', 'tie', 'playerPair', 'bankerPair'];
 const PENDING_TIMEOUT_MS = 60_000;
-const MAX_SLIP_AMOUNT = 1_000_000_000_000;
 const watches = new HeldRequests(4, 2_000, () => new AppError(429, 'BACCARAT_WATCH_LIMIT', 'Bạn đang mở quá nhiều màn hình Baccarat Ember.'));
 const disabled = () => new AppError(503, 'BACCARAT_DISABLED', 'Baccarat Ember đang tạm dừng.');
 const locked = () => new AppError(409, 'BACCARAT_BET_LOCKED', 'Vòng này đã khóa cược.');
@@ -47,7 +46,7 @@ function cleanStakes(raw: unknown): BaccaratStakes {
   }
   const amount = stakeTotal(stakes);
   if (amount < minBet) throw Errors.unprocessable(`Mỗi ô cược từ ${minBet} Ember.`);
-  if (amount > MAX_SLIP_AMOUNT) throw Errors.unprocessable('Số Ember cược quá lớn.');
+  if (!Number.isSafeInteger(amount)) throw Errors.unprocessable('Số Ember cược quá lớn.');
   return stakes;
 }
 

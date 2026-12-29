@@ -60,7 +60,7 @@ interface WinnerView { me: boolean; player: PublicProfile | null; net: number }
 const disabled = () => new AppError(503, 'CRAZY_DISABLED', 'Crazy Ember đang tạm dừng.');
 const locked = () => new AppError(409, 'CRAZY_BET_LOCKED', 'Vòng này đã khóa cược.');
 const PENDING_DEBIT_TIMEOUT_MS = 60_000;
-const MAX_SLIPS_PER_ROUND = 60;
+const MAX_SLIPS_PER_ROUND = 200;
 const WATCH_MAX_WAIT_MS = 25_000;
 const HISTORY_ROUNDS = 60;
 const MY_ROUNDS = 30;
@@ -130,10 +130,10 @@ function betView(bet: CrazyBetDoc): BetView {
 }
 
 function configView() {
-  const { minBet, maxRoundStake, bettingMs, pickMs } = env.crazy;
+  const { minBet, bettingMs, pickMs } = env.crazy;
   return {
-    chips: env.crazy.chips.filter(chip => chip >= minBet && chip <= maxRoundStake),
-    minBet, maxRoundStake, bettingMs, pickMs, timing: TIMING,
+    chips: env.crazy.chips.filter(chip => chip >= minBet),
+    minBet, bettingMs, pickMs, timing: TIMING,
     layout: {
       wheel: WHEEL, bigWheel: BIG_WHEEL, flappers: FLAPPERS, flapOffset: FLAP_OFFSET, topMultipliers: TOP_MULTIPLIERS,
       chests: CHEST_COUNT, pachinkoSlots: PACHINKO_SLOTS, pachinkoRows: PACHINKO_ROWS,
@@ -359,14 +359,14 @@ function highlight(script: CrazyScript): number | null {
 
 function cleanStakes(input: Partial<Record<CrazySpot, number>>): CrazyStakes {
   const stakes = stakesOf(input);
-  const { minBet, maxRoundStake } = env.crazy;
+  const { minBet } = env.crazy;
   for (const spot of CRAZY_SPOTS) {
     const value = stakes[spot];
     if (!Number.isSafeInteger(value) || value < 0 || (value > 0 && value < minBet)) throw Errors.unprocessable(`Mỗi ô cược từ ${minBet} Ember.`);
   }
   const total = stakeTotal(stakes);
   if (total < minBet) throw Errors.unprocessable(`Mỗi ô cược từ ${minBet} Ember.`);
-  if (total > maxRoundStake) throw new AppError(422, 'CRAZY_ROUND_LIMIT', `Mỗi vòng cược tối đa ${maxRoundStake.toLocaleString('vi-VN')} Ember.`);
+  if (!Number.isSafeInteger(total)) throw Errors.unprocessable('Số Ember quá lớn.');
   return stakes;
 }
 
@@ -465,11 +465,8 @@ export const crazyService = {
       ensureOnboarded(await playerState(userId));
       const round = await ensureRound(now);
       if (String(round._id) !== roundId || now >= round.lockAt) throw locked();
-      const earlier = await CrazyBet.find({ userId, roundId, status: { $in: ['pending', 'open'] } }).select('amount').lean<{ amount: number }[]>().exec();
-      if (earlier.length >= MAX_SLIPS_PER_ROUND) throw new AppError(422, 'CRAZY_ROUND_LIMIT', 'Vòng này bạn đã đặt quá nhiều lần.');
-      if (earlier.reduce((total, slip) => total + slip.amount, 0) + amount > env.crazy.maxRoundStake) {
-        throw new AppError(422, 'CRAZY_ROUND_LIMIT', `Mỗi vòng cược tối đa ${env.crazy.maxRoundStake.toLocaleString('vi-VN')} Ember.`);
-      }
+      const earlier = await CrazyBet.countDocuments({ userId, roundId, status: { $in: ['pending', 'open'] } }).exec();
+      if (earlier >= MAX_SLIPS_PER_ROUND) throw new AppError(422, 'CRAZY_ROUND_LIMIT', 'Vòng này bạn đã đặt quá nhiều lần.');
       try {
         bet = await CrazyBet.create({ operationId: op.operationId, fingerprint, expectedRevision: op.expectedRevision, userId, roundId, stakes, amount, status: 'pending', payout: 0 });
       } catch (error) {

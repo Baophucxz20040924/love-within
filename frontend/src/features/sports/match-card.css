@@ -360,6 +360,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Billions: on a phone the amount and what it would win each take the whole width. */
+@media (max-width: 480px) {
+  .match-card__stake[data-long] { grid-template-columns: minmax(0, 1fr); }
+  .match-card__stake[data-long] .match-card__payout { padding-left: 0; border-left: 0; }
+}
+
 .match-card__payout small {
   color: var(--sp-muted, #b0c6ba);
   font-size: .7rem;

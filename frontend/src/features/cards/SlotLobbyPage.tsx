@@ -56,7 +56,7 @@ function LobbyCard({ game }: { game: SlotLobbyGame }) {
       <h2>{game.name}</h2>
       <p>{game.tagline}</p>
       <p className="slot-lobby__meta">
-        Cược {formatEmber(game.betLevels[0])}–{formatEmber(game.betLevels[game.betLevels.length - 1])} Ember
+        Cược từ {formatEmber(game.betLevels[0])} Ember, không giới hạn
         {game.modes.includes('ante') && ' · Ante'}
         {game.modes.includes('buy') && ' · Mua vòng'}
         {game.card.volatility === 'very high' ? ' · biến động rất cao' : ' · biến động cao'}

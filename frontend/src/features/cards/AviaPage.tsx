@@ -12,7 +12,8 @@ import { AviaPlaybackCancelled, AviaStage, type AviaStageHandle } from './AviaSt
 import type { Held, TimelineCue } from './aviaTimeline';
 import type { AviaFlight, AviaMath, AviaMode, AviaState } from './aviaTypes';
 import { sha256Hex } from './slotEngine';
-import { AutoForm, Fairness, HistoryList, SlotDialog, autoCountLabel, calmDevice, formatEmber, readStorage as read, reducedMotionQuery, writeStorage as write, type HistoryRow } from './slotShared';
+import { stakeLabel } from './derbyLogic';
+import { AutoForm, BetControl, Fairness, HistoryList, SlotDialog, autoCountLabel, calmDevice, formatEmber, paintAmount, readStorage as read, reducedMotionQuery, writeStorage as write, type HistoryRow } from './slotShared';
 import './cards.css';
 import './slot.css';
 import './avia.css';
@@ -122,7 +123,7 @@ export function AviaPage() {
 
   const setBalance = useCallback((value: number) => { if (balanceRef.current) balanceRef.current.textContent = formatEmber(value); }, []);
   const setStatus = useCallback((text: string) => { if (statusRef.current) statusRef.current.textContent = text; }, []);
-  const setWin = useCallback((value: number) => { if (winRef.current) winRef.current.textContent = formatEmber(value); }, []);
+  const setWin = useCallback((value: number) => { if (winRef.current) paintAmount(winRef.current, value); }, []);
 
   function stopAuto(message?: string) {
     if (!autoRef.current) return;
@@ -363,6 +364,7 @@ export function AviaPage() {
   }
   if (!data) return <Page title={TITLE} back={BACK} bell={false} width="wide" className="slot-page avia-page"><Skeleton height={320} count={2} /></Page>;
 
+  const safeNote = safe ? `Hạ Cánh An Toàn đang bật: mỗi chuyến trừ ${data.math.modes.buy.stakeMultiplier}× mức cược.` : undefined;
   const canFly = !busy && data.ember >= stake;
   const safeCost = stakeFor(data.math, bet, 'buy');
 
@@ -391,14 +393,10 @@ export function AviaPage() {
         </div>
 
         <section className="slot-controls avia-controls" aria-label="Điều khiển">
-          <div className="slot-bet" role="group" aria-label="Mức cược">
-            <button type="button" className="slot-bet__btn" aria-label="Giảm mức cược" disabled={busy || !!auto || betIndex <= 0} onClick={() => setBetIndex(index => Math.max(0, index - 1))}>−</button>
-            <div className="slot-bet__value"><span>Cược</span><strong className="slot-tabular">{formatEmber(bet)}</strong><span>{safe ? `trừ ${formatEmber(stake)}` : 'Ember'}</span></div>
-            <button type="button" className="slot-bet__btn" aria-label="Tăng mức cược" disabled={busy || !!auto || betIndex >= levels.length - 1} onClick={() => setBetIndex(index => Math.min(levels.length - 1, index + 1))}>+</button>
-          </div>
+          <BetControl levels={levels} bet={bet} ember={data.ember} cost={level => stakeFor(data.math, level, mode)} disabled={busy || !!auto} onPick={setBetIndex} note={safeNote} />
           <button type="button" className={`slot-spin avia-fly${busy ? ' is-busy' : ''}${auto ? ' is-auto' : ''}`} disabled={!auto && !canFly} onClick={onFlyButton} aria-label={auto ? `Dừng tự động bay, còn ${autoCountLabel(auto.remaining)} chuyến` : `Bay, trừ ${formatEmber(stake)} Ember`}>
             <span className="slot-spin__ring" aria-hidden="true" />
-            {auto ? <><span className="slot-spin__count">{autoCountLabel(auto.remaining)}</span><span className="slot-spin__label">Dừng</span></> : <><span className="slot-spin__label">Bay</span>{safe && <span className="slot-spin__count avia-fly__stake">{formatEmber(stake)}</span>}</>}
+            {auto ? <><span className="slot-spin__count">{autoCountLabel(auto.remaining)}</span><span className="slot-spin__label">Dừng</span></> : <><span className="slot-spin__label">Bay</span>{safe && <span className="slot-spin__count avia-fly__stake">{stakeLabel(stake)}</span>}</>}
           </button>
           <div className="slot-toggles">
             <button type="button" className={`slot-round${auto ? ' is-on' : ''}`} disabled={busy && !auto} aria-label={auto ? `Dừng tự động, còn ${autoCountLabel(auto.remaining)} chuyến` : 'Tự động bay'} onClick={() => (auto ? stopAuto() : setDialog('auto'))}><Icon name="refresh" size={18} /><small>{auto ? autoCountLabel(auto.remaining) : 'Tự động'}</small></button>
@@ -444,7 +442,7 @@ export function AviaPage() {
     </SlotDialog>
 
     <SlotDialog open={dialog === 'auto'} title="Tự động bay" onClose={() => setDialog(null)}>
-      <AutoForm bet={bet} stake={stake} onStart={startAuto} note={safe ? `Hạ Cánh An Toàn đang bật: mỗi chuyến trừ ${data.math.modes.buy.stakeMultiplier}× mức cược.` : undefined} />
+      <AutoForm bet={bet} stake={stake} onStart={startAuto} note={safeNote} />
     </SlotDialog>
   </Page>;
 }

@@ -20,7 +20,7 @@ const stub = (file, exports) => {
   const resolved = require.resolve(path.join(root, file));
   require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
 };
-const derby = { enabled: true, bettingMs: 2000, lockMs: 500, showMs: 4000, minBet: 10, maxRoundStake: 1000, chips: [10, 50, 100, 500, 1000, 5000] };
+const derby = { enabled: true, bettingMs: 2000, lockMs: 500, showMs: 4000, minBet: 10, chips: [10, 50, 100, 500, 1000, 5000] };
 // Only Derby settings are read on these paths; anything else a module touches at load gets an empty object.
 const env = new Proxy({ derby }, { get: (target, key) => (key in target ? target[key] : {}) });
 stub('config/env.js', { env, isProd: false });
@@ -34,6 +34,8 @@ const { CardGamePlayer } = require(path.join(root, 'models/CardGamePlayer.js'));
 
 const alice = new mongoose.Types.ObjectId();
 const bob = new mongoose.Types.ObjectId();
+const carol = new mongoose.Types.ObjectId();
+const CAROL_EMBER = 46_487_467_575;
 const code = c => e => { assert.equal(e.code, c, e.message); return true; };
 const player = id => CardGamePlayer.findById(id).lean();
 const op = async (id, extra) => ({ operationId: randomUUID(), expectedRevision: (await player(id)).revision, ...extra });
@@ -44,9 +46,9 @@ async function main() {
   assert.equal(mongoose.connection.name, dbName);
   await mongoose.connection.dropDatabase();
   await Promise.all([DerbyRound.init(), DerbyBet.init(), CardGamePlayer.init()]);
-  for (const id of [alice, bob]) {
+  for (const id of [alice, bob, carol]) {
     await CardGamePlayer.collection.insertOne({
-      _id: id, revision: 0, ruleVersion: 1, onboardedAt: new Date().toISOString(), ember: 1000, packsSinceLegendary: 0,
+      _id: id, revision: 0, ruleVersion: 1, onboardedAt: new Date().toISOString(), ember: id === carol ? CAROL_EMBER : 1000, packsSinceLegendary: 0,
       stats: { wins: 0, losses: 0, draws: 0 }, daily: {}, collection: {}, packs: {}, decks: [], receipts: [],
     });
   }
@@ -117,7 +119,6 @@ async function main() {
     await assert.rejects(service.placeBet(alice, await op(alice), round.id, { away: 50 }, at(t0, 300)), code('DERBY_BOTH_SIDES'));
     await assert.rejects(service.placeBet(alice, await op(alice), round.id, { home: 50, away: 50 }, at(t0, 300)), code('DERBY_BOTH_SIDES'));
     await assert.rejects(service.placeBet(alice, await op(alice), round.id, { home: 5 }, at(t0, 300)), code('UNPROCESSABLE'));
-    await assert.rejects(service.placeBet(alice, await op(alice), round.id, { home: 1000 }, at(t0, 300)), code('DERBY_ROUND_LIMIT'));
     const state = await service.state(alice, at(t0, 400));
     assert.equal(state.bets.length, 2);
     assert.equal(state.crowd.players, 1);
@@ -220,6 +221,21 @@ async function main() {
     const stored = await DerbyRound.findById(next.id).select(DERBY_SECRET_FIELDS).lean();
     await service.state(alice, new Date(stored.revealAt.getTime() + 10));
     assert.equal((await player(alice)).ember, start - 90 + logic.payoutFor({ home: 0, draw: 30, away: 60 }, stored.winner));
+  });
+
+  await step('no bet limit: billions are taken and paid in full, and only the balance stops a slip', async () => {
+    const last = await DerbyRound.findOne().sort({ endsAt: -1 }).lean();
+    const { round: next } = await service.state(carol, at(last.endsAt, 1));
+    const opened = new Date(next.openAt);
+    const stakes = { home: 46_000_000_000, draw: 487_000_001, away: 0 };
+    const left = CAROL_EMBER - stakes.home - stakes.draw;
+    assert.equal((await service.placeBet(carol, await op(carol), next.id, stakes, at(opened, 100))).ember, left);
+    await assert.rejects(service.placeBet(carol, await op(carol), next.id, { draw: left + 1 }, at(opened, 200)), code('CARD_INSUFFICIENT_EMBER'));
+    // Two amounts that are whole numbers each but not together.
+    await assert.rejects(service.placeBet(carol, await op(carol), next.id, { home: Number.MAX_SAFE_INTEGER, draw: 10 }, at(opened, 300)), code('UNPROCESSABLE'));
+    const stored = await DerbyRound.findById(next.id).select(DERBY_SECRET_FIELDS).lean();
+    await service.state(carol, at(stored.revealAt, 10));
+    assert.equal((await player(carol)).ember, left + logic.payoutFor(stakes, stored.winner));
   });
 
   console.log(`PASS ${results.length} Derby Lửa scenarios on MongoDB`);

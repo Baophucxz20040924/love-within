@@ -375,10 +375,9 @@
   .bj-spot__name { font-size: .44rem; }
   .bj-spot--main .bj-spot__name { font-size: .52rem; }
   .bj-sit { min-height: 24px; padding: 0 10px; font-size: .66rem; }
-  /* Eight chips in one row, no sideways scrolling. */
-  .bj-page .dby-chips { justify-content: space-between; gap: 3px; padding: 4px 0 2px; overflow: visible; }
-  .bj-page .dby-chip { width: 37px; height: 37px; font-size: .62rem; }
-  .bj-page .dby-chip span { width: 25px; height: 25px; }
+  /* Nine chips in one row, no sideways scrolling. */
+  .bj-page .dby-chips { justify-content: space-between; gap: 3px; margin: 0; padding: 4px 0 2px; overflow: visible; }
+  .bj-page .dby-chip { width: 37px; font-size: .62rem; }
   .bj-page .dby-chip[aria-checked="true"] { transform: translateY(-3px); }
   .bj-controls { padding: 10px; }
   .bj-controls .dby-actions { justify-content: stretch; }

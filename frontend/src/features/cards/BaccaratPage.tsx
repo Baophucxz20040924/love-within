@@ -5,6 +5,7 @@ import { Page } from '../../components/StatusViews';
 import { Icon } from '../../components/Icon';
 import { Dialog, ChipRail } from './DerbyParts';
 import { DragGhost, useBetTable } from './betTable';
+import { stakeLabel } from './derbyLogic';
 import { cardsApi, cardsKey } from './api';
 import { ApiRequestError } from '../../lib/apiClient';
 import { useAuth } from '../auth/AuthContext';
@@ -421,7 +422,7 @@ export function BaccaratPage() {
               onPointerDown={placed[spot] && !pendingStakes[spot] ? table.beginStack(spot, placed[spot]!) : undefined}
               onClick={() => { if (table.clickAllowed(spot)) place({ [spot]: chip }); }}>
               <span className="bc-spot__label">{info.label}</span><b>{info.payout}</b>
-              <small className={stake > 0 ? 'has-stake' : undefined}>{stake > 0 ? `${money(stake)} Ember` : '—'}</small>
+              <small className={stake > 0 ? 'has-stake' : undefined}>{stake > 0 ? `${stakeLabel(stake)} Ember` : '—'}</small>
             </button>;
           })}</div>
           <div className="bc-actions">

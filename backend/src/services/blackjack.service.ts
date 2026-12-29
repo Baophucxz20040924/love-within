@@ -46,7 +46,7 @@ const PENDING_DEBIT_TIMEOUT_MS = 60_000;
 const WATCH_MAX_WAIT_MS = 20_000;
 /** A player's "seen" time is written at most this often. */
 const SEEN_EVERY_MS = 3_000;
-const MAX_SLIPS_PER_ROUND = 60;
+const MAX_SLIPS_PER_ROUND = 200;
 /** Bets stop this long before the betting clock runs out, so none is still on its way when the cards go out. */
 const LAST_CALL_MS = 300;
 const HISTORY_ROUNDS = 20;

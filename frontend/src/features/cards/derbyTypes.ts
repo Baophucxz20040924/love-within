@@ -42,7 +42,6 @@ export interface DerbyWinner {
 export interface DerbyConfig {
   chips: number[];
   minBet: number;
-  maxRoundStake: number;
   bettingMs: number;
   lockMs: number;
   showMs: number;

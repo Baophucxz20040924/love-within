@@ -342,6 +342,7 @@
   margin: 0 auto;
   width: fit-content;
   min-width: min(100%, 260px);
+  max-width: 100%;
   border: 3px solid transparent;
   border-radius: 14px;
   background: linear-gradient(180deg, #2a1a0c, #140c06) padding-box, var(--sl-bronze-grad) border-box;
@@ -349,7 +350,8 @@
   text-align: center;
 }
 .slot-plaque__label { grid-area: label; color: #c9a16a; font-size: .74rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; }
-.slot-plaque__amount { grid-area: amount; color: #ffe3a1; font-size: 1.55rem; font-weight: 900; line-height: 1.1; text-shadow: 0 0 12px rgba(255, 154, 42, .35); transition: color .2s; }
+/* 160px: the page's edges, the plaque's own and the label beside the number. */
+.slot-plaque__amount { grid-area: amount; color: #ffe3a1; font-size: min(1.55rem, calc((100vw - 160px) / var(--chars, 1) * 1.5)); font-weight: 900; line-height: 1.1; text-shadow: 0 0 12px rgba(255, 154, 42, .35); transition: color .2s; }
 .slot-plaque.is-win .slot-plaque__amount { color: #fff6d2; text-shadow: 0 0 18px rgba(255, 194, 74, .9), 0 2px 0 rgba(120, 50, 10, .6); }
 .slot-plaque__sub { grid-area: sub; margin: 0; min-height: 1.1em; color: #ffd98a; font-size: .78rem; font-weight: 700; }
 
@@ -381,7 +383,11 @@
   cursor: pointer;
 }
 .slot-bet__btn:disabled { opacity: .35; cursor: default; }
-.slot-bet__value { display: grid; justify-items: center; min-width: 64px; line-height: 1.05; }
+.slot-bet__value { display: grid; justify-items: center; min-width: 64px; min-height: 40px; padding: 0; border: 0; border-radius: 10px; background: none; font: inherit; line-height: 1.05; cursor: pointer; }
+.slot-bet__value:hover:not(:disabled) { background: rgba(255, 255, 255, .06); }
+.slot-bet__value:disabled { cursor: default; }
+/* The amount opens the list of levels. */
+.slot-bet__value span:first-child::after { content: ' ▾'; }
 .slot-bet__value span { color: #c9a16a; font-size: .62rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .slot-bet__value strong { color: #fff4d6; font-size: 1.3rem; font-weight: 900; }
 .slot-bet__value span:last-child { letter-spacing: 0; text-transform: none; font-weight: 600; }
@@ -538,7 +544,9 @@
 .slot-auto fieldset { margin: 0; padding: 0; border: 0; }
 .slot-auto legend { margin-bottom: 6px; color: var(--sl-muted); font-size: .78rem; }
 .slot-choice { display: flex; flex-wrap: wrap; gap: 6px; }
-.slot-choice button { min-width: 56px; min-height: 40px; padding: 0 12px; border: 2px solid transparent; border-radius: 10px; background: rgba(5, 7, 15, .6) padding-box, linear-gradient(160deg, #8a6a3a, #3a2410) border-box; color: var(--sl-text); font: inherit; font-weight: 800; cursor: pointer; }
+.slot-choice button { min-width: 56px; min-height: 40px; padding: 0 12px; border: 2px solid transparent; border-radius: 10px; background: linear-gradient(#0e1325, #0e1325) padding-box, linear-gradient(160deg, #8a6a3a, #3a2410) border-box; color: var(--sl-text); font: inherit; font-weight: 800; cursor: pointer; }
+.slot-choice--bets { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+.slot-choice--bets button { min-width: 0; padding: 0 2px; font-size: .84rem; font-variant-numeric: tabular-nums; }
 .slot-choice button.is-on { background: linear-gradient(180deg, #ffe9a8, #ffc24a) padding-box, linear-gradient(160deg, #fff6d2, #c47a12) border-box; color: #2b1407; }
 
 .slot-fair { display: grid; gap: 12px; }
@@ -574,7 +582,7 @@
 }
 @media (min-width: 980px) {
   .slot { grid-template-columns: minmax(0, 1fr) 300px; }
-  .slot-side { display: grid; gap: 12px; align-content: start; position: sticky; top: 76px; }
+  .slot-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; position: sticky; top: 76px; }
 }
 @media (max-width: 380px) {
   .slot-controls { padding: 10px; gap: 8px; }

@@ -87,8 +87,9 @@ cardGameRouter.get('/cards/:cardId/upgrade-quote', expensiveReadLimiter, validat
 
 cardGameRouter.post('/onboard', cardWriteLimiter, validate({ body: base }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.onboard(me(req), req.body))));
+// No game has a maximum bet: the player's balance is the only limit. This one is where whole numbers stop being exact.
+const stake = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 // Derby Lửa (plan/EMBER_DERBY.md): shared one-card rounds.
-const derbyStake = z.number().int().min(0).max(env.derby.maxRoundStake);
 cardGameRouter.get('/derby/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await derbyService.state(me(req)))));
 cardGameRouter.get('/derby/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await derbyService.history(me(req)))));
 // Held open until the round's cards are revealed (at most 25 s), so the reveal reaches every screen when it happens.
@@ -101,7 +102,7 @@ cardGameRouter.get('/derby/rounds/:roundId/reveal', derbyRevealLimiter, validate
 // Taking a slip back and moving Ember between spots while betting is open (Derby Lửa, Crazy Ember, Sicbo Ember).
 const withdrawParams = { params: z.object({ betId: mongoId }), body: z.object({}).strict() };
 const moveBody = <T extends z.ZodTypeAny>(spot: T) => z.union([
-  z.object({ operationId: z.uuid(), roundId: aviatorRoundId, from: spot, to: spot, amount: z.number().int().min(1).max(1_000_000_000_000) }).strict(),
+  z.object({ operationId: z.uuid(), roundId: aviatorRoundId, from: spot, to: spot, amount: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }).strict(),
   z.object({ operationId: z.uuid(), roundId: aviatorRoundId, revert: z.uuid() }).strict(),
 ]);
 const moveChange = (body: { from?: string; to?: string; amount?: number; revert?: string }) =>
@@ -110,11 +111,10 @@ cardGameRouter.post('/derby/bets/:betId/withdraw', derbyBetLimiter, validate(wit
   asyncHandler(async (req, res) => ok(res, await derbyService.withdraw(me(req), req.params.betId as string))));
 cardGameRouter.post('/derby/moves', derbyBetLimiter, validate({ body: moveBody(z.enum(['home', 'draw', 'away'])) }),
   asyncHandler(async (req, res) => ok(res, await derbyService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
-cardGameRouter.post('/derby/bets', derbyBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: z.object({ home: derbyStake, draw: derbyStake, away: derbyStake }).partial() }) }),
+cardGameRouter.post('/derby/bets', derbyBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: z.object({ home: stake, draw: stake, away: stake }).partial() }) }),
   asyncHandler(async (req, res) => ok(res, await derbyService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
 // Crazy Ember (plan/EMBER_WHEEL.md): the wheel with four bonus games.
-const crazyStake = z.number().int().min(0).max(env.crazy.maxRoundStake);
-const crazyStakes = z.object({ 1: crazyStake, 2: crazyStake, 5: crazyStake, 10: crazyStake, coin: crazyStake, chests: crazyStake, pachinko: crazyStake, crazy: crazyStake }).partial();
+const crazyStakes = z.object({ 1: stake, 2: stake, 5: stake, 10: stake, coin: stake, chests: stake, pachinko: stake, crazy: stake }).partial();
 cardGameRouter.get('/crazy/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await crazyService.state(me(req)))));
 cardGameRouter.get('/crazy/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await crazyService.history(me(req)))));
 cardGameRouter.get('/crazy/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
@@ -134,9 +134,8 @@ cardGameRouter.post('/crazy/moves', crazyBetLimiter, validate({ body: moveBody(z
   asyncHandler(async (req, res) => ok(res, await crazyService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
 cardGameRouter.post('/crazy/bets', crazyBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: crazyStakes }) }),
   asyncHandler(async (req, res) => ok(res, await crazyService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
-// Sicbo Ember (plan/EMBER_SICBO.md): three dice, 52 spots, lightning. No bet maximum; the cap below only keeps sums safe.
-const sicboStake = z.number().int().min(0).max(1_000_000_000_000);
-const sicboStakes = z.object(Object.fromEntries(SICBO_SPOTS.map(spot => [spot, sicboStake]))).partial().strict();
+// Sicbo Ember (plan/EMBER_SICBO.md): three dice, 52 spots, lightning.
+const sicboStakes = z.object(Object.fromEntries(SICBO_SPOTS.map(spot => [spot, stake]))).partial().strict();
 cardGameRouter.get('/sicbo/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await sicboService.state(me(req)))));
 cardGameRouter.get('/sicbo/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await sicboService.history(me(req)))));
 cardGameRouter.get('/sicbo/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
@@ -154,9 +153,7 @@ cardGameRouter.post('/sicbo/moves', sicboBetLimiter, validate({ body: moveBody(z
   asyncHandler(async (req, res) => ok(res, await sicboService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
 cardGameRouter.post('/sicbo/bets', sicboBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: sicboStakes }) }),
   asyncHandler(async (req, res) => ok(res, await sicboService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
-// Sàn Ember (plan/EMBER_STOCK.md): Lên or Xuống on a pretend stock. No bet maximum; the cap below only keeps sums safe.
-const baccaratStake = z.number().int().min(0).max(1_000_000_000_000);
-const baccaratStakes = z.object({ player: baccaratStake, banker: baccaratStake, tie: baccaratStake, playerPair: baccaratStake, bankerPair: baccaratStake }).partial().strict();
+const baccaratStakes = z.object({ player: stake, banker: stake, tie: stake, playerPair: stake, bankerPair: stake }).partial().strict();
 cardGameRouter.post('/baccarat/moves', baccaratBetLimiter, validate({ body: moveBody(z.enum(baccaratStakes.keyof().options)) }),
   asyncHandler(async (req, res) => ok(res, await baccaratService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
 cardGameRouter.post('/baccarat/bets/:betId/withdraw', baccaratBetLimiter, validate(withdrawParams),
@@ -166,7 +163,7 @@ cardGameRouter.get('/baccarat/history', expensiveReadLimiter, asyncHandler(async
 cardGameRouter.get('/baccarat/rounds/:roundId', expensiveReadLimiter, validate({params:z.object({roundId:aviatorRoundId})}), asyncHandler(async(req,res)=>ok(res,await baccaratService.round(req.params.roundId as string))));
 cardGameRouter.get('/baccarat/rounds/:roundId/watch', baccaratWatchLimiter, validate({params:z.object({roundId:aviatorRoundId})}), asyncHandler(async(req,res)=>{res.setHeader('Cache-Control','no-store'); const result=await baccaratService.watch(me(req),req.params.roundId as string,abortOnClose(res)); if(!res.destroyed&&!res.writableEnded)ok(res,result);}));
 cardGameRouter.post('/baccarat/bets', baccaratBetLimiter, validate({body:base.extend({roundId:aviatorRoundId,stakes:baccaratStakes})}), asyncHandler(async(req,res)=>ok(res,await baccaratService.placeBet(me(req),req.body,req.body.roundId,req.body.stakes))));
-const stockStake = z.number().int().min(0).max(1_000_000_000_000);
+// Sàn Ember (plan/EMBER_STOCK.md): Lên or Xuống on a pretend stock.
 cardGameRouter.get('/stock/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await stockService.state(me(req)))));
 cardGameRouter.get('/stock/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await stockService.history(me(req)))));
 cardGameRouter.get('/stock/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
@@ -182,12 +179,10 @@ cardGameRouter.post('/stock/bets/:betId/withdraw', stockBetLimiter, validate(wit
   asyncHandler(async (req, res) => ok(res, await stockService.withdraw(me(req), req.params.betId as string))));
 cardGameRouter.post('/stock/moves', stockBetLimiter, validate({ body: moveBody(z.enum(['up', 'down'])) }),
   asyncHandler(async (req, res) => ok(res, await stockService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
-cardGameRouter.post('/stock/bets', stockBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: z.object({ up: stockStake, down: stockStake }).partial().strict() }) }),
+cardGameRouter.post('/stock/bets', stockBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: z.object({ up: stake, down: stake }).partial().strict() }) }),
   asyncHandler(async (req, res) => ok(res, await stockService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
-// Funky Ember (plan/EMBER_FUNKY.md): the disco wheel with letters, stage lights and four bonus games. No bet maximum;
-// the cap below only keeps payouts safe integers.
-const funkyStake = z.number().int().min(0).max(1_000_000_000);
-const funkyStakes = z.object(Object.fromEntries(FUNKY_SPOTS.map(spot => [spot, funkyStake]))).partial().strict();
+// Funky Ember (plan/EMBER_FUNKY.md): the disco wheel with letters, stage lights and four bonus games.
+const funkyStakes = z.object(Object.fromEntries(FUNKY_SPOTS.map(spot => [spot, stake]))).partial().strict();
 cardGameRouter.get('/funky/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await funkyService.state(me(req)))));
 cardGameRouter.get('/funky/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await funkyService.history(me(req)))));
 cardGameRouter.get('/funky/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
@@ -207,10 +202,8 @@ cardGameRouter.post('/funky/moves', funkyBetLimiter, validate({ body: moveBody(z
   asyncHandler(async (req, res) => ok(res, await funkyService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
 cardGameRouter.post('/funky/bets', funkyBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: funkyStakes }) }),
   asyncHandler(async (req, res) => ok(res, await funkyService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
-// Câu Cá Băng (plan/EMBER_ICEFISH.md): the speed wheel of leaves and fish, boosts and the fishing game. No bet
-// maximum; the cap below only keeps payouts safe integers.
-const icefishStake = z.number().int().min(0).max(1_000_000_000);
-const icefishStakes = z.object(Object.fromEntries(ICEFISH_SPOTS.map(spot => [spot, icefishStake]))).partial().strict();
+// Câu Cá Băng (plan/EMBER_ICEFISH.md): the speed wheel of leaves and fish, boosts and the fishing game.
+const icefishStakes = z.object(Object.fromEntries(ICEFISH_SPOTS.map(spot => [spot, stake]))).partial().strict();
 cardGameRouter.get('/icefish/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await icefishService.state(me(req)))));
 cardGameRouter.get('/icefish/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await icefishService.history(me(req)))));
 cardGameRouter.get('/icefish/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
@@ -228,10 +221,8 @@ cardGameRouter.post('/icefish/moves', icefishBetLimiter, validate({ body: moveBo
   asyncHandler(async (req, res) => ok(res, await icefishService.move(me(req), req.body, req.body.roundId, moveChange(req.body)))));
 cardGameRouter.post('/icefish/bets', icefishBetLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, stakes: icefishStakes }) }),
   asyncHandler(async (req, res) => ok(res, await icefishService.placeBet(me(req), req.body, req.body.roundId, req.body.stakes))));
-// Tỷ Phú Ember (plan/EMBER_TYCOON.md): the wheel of numbers, Cơ Hội and the board games. No bet maximum; the cap
-// below only keeps payouts safe integers.
-const tycoonStake = z.number().int().min(0).max(1_000_000_000);
-const tycoonStakes = z.object(Object.fromEntries(TYCOON_SPOTS.map(spot => [spot, tycoonStake]))).partial().strict();
+// Tỷ Phú Ember (plan/EMBER_TYCOON.md): the wheel of numbers, Cơ Hội and the board games.
+const tycoonStakes = z.object(Object.fromEntries(TYCOON_SPOTS.map(spot => [spot, stake]))).partial().strict();
 cardGameRouter.get('/tycoon/state', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await tycoonService.state(me(req)))));
 cardGameRouter.get('/tycoon/history', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await tycoonService.history(me(req)))));
 cardGameRouter.get('/tycoon/rounds/:roundId', expensiveReadLimiter, validate({ params: z.object({ roundId: aviatorRoundId }) }),
@@ -282,7 +273,7 @@ cardGameRouter.post('/blackjack/tables/:tableId/ready', blackjackPlayLimiter, va
 cardGameRouter.post('/blackjack/tables/:tableId/actions', blackjackPlayLimiter, validate({ params: tableParams, body: base.extend({
   roundId: mongoId, roundRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), hand: z.number().int().min(0).max(30), action: z.enum(ACTION_TYPES as [string, ...string[]]),
 }) }), asyncHandler(async (req, res) => ok(res, await blackjackService.move(me(req), req.body, tableId(req), req.body))));
-cardGameRouter.post('/aviator/bets', cardWriteLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, amount: z.number().int().min(env.aviator.minBet).max(env.aviator.maxBet), autoCashoutMultiplier: aviatorMultiplier.nullable().optional() }) }),
+cardGameRouter.post('/aviator/bets', cardWriteLimiter, validate({ body: base.extend({ roundId: aviatorRoundId, amount: z.number().int().min(env.aviator.minBet).max(Number.MAX_SAFE_INTEGER), autoCashoutMultiplier: aviatorMultiplier.nullable().optional() }) }),
   asyncHandler(async (req, res) => ok(res, await aviatorService.placeBet(me(req), req.body, req.body.roundId, req.body.amount, req.body.autoCashoutMultiplier))));
 cardGameRouter.post('/aviator/bets/:betId/cashout', cardActionLimiter, validate({ params: z.object({ betId: aviatorBetId }), body: base.extend({ roundId: aviatorRoundId }) }),
   asyncHandler(async (req, res) => ok(res, await aviatorService.cashout(me(req), req.body, req.params.betId as string, req.body.roundId))));
@@ -300,7 +291,7 @@ cardGameRouter.get('/slot/history', expensiveReadLimiter, validate({ query: z.ob
   asyncHandler(async (req, res) => ok(res, await slotService.history(me(req), Number(req.query.limit), req.query.game as string | undefined))));
 cardGameRouter.get('/slot/spins/:spinId', expensiveReadLimiter, validate({ params: z.object({ spinId: mongoId }) }),
   asyncHandler(async (req, res) => ok(res, await slotService.spinById(me(req), req.params.spinId as string))));
-cardGameRouter.post('/slot/spins', slotSpinLimiter, validate({ body: base.extend({ bet: z.number().int().min(10).max(1_000_000), game: slotGame, mode: z.enum(['base', 'ante', 'buy']).optional() }) }),
+cardGameRouter.post('/slot/spins', slotSpinLimiter, validate({ body: base.extend({ bet: z.number().int().min(10).max(Number.MAX_SAFE_INTEGER), game: slotGame, mode: z.enum(['base', 'ante', 'buy']).optional() }) }),
   asyncHandler(async (req, res) => ok(res, await slotService.spin(me(req), req.body, req.body.bet, req.body.game, req.body.mode))));
 cardGameRouter.post('/slot/seed/rotate', cardWriteLimiter, validate({ body: z.object({ clientSeed: z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/).nullable().optional() }) }),
   asyncHandler(async (req, res) => ok(res, await slotService.rotateSeed(me(req), req.body.clientSeed))));

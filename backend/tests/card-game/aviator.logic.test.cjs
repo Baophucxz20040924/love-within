@@ -45,9 +45,10 @@ test('Aviator multiplier grows from 1.00x and never crosses the crash point', ()
   assert.equal(logic.multiplierAt(new Date(start.getTime() + 60_000), start, 250), 250);
 });
 
-test('Aviator payout uses integer Ember rounding and the configured cap', () => {
+test('Aviator payout uses integer Ember rounding and has no cap', () => {
   const logic = load();
-  assert.equal(logic.payoutFor(100, 159, 10_000), 159);
-  assert.equal(logic.payoutFor(3, 167, 10_000), 5);
-  assert.equal(logic.payoutFor(100, 20_000, 1_500), 1_500);
+  assert.equal(logic.payoutFor(100, 159), 159);
+  assert.equal(logic.payoutFor(3, 167), 5);
+  assert.equal(logic.payoutFor(100, 20_000), 20_000);
+  assert.equal(logic.payoutFor(46_487_467_575, 100_000), 46_487_467_575_000, 'billions at 1 000x are paid in full');
 });

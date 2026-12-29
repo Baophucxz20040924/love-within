@@ -294,7 +294,7 @@ export const slotService = {
     const game = gameFor(gameId);
     const mode = modeFor(game, modeId);
     const levels = game.betLevels();
-    if (!Number.isSafeInteger(bet) || !levels.includes(bet)) throw new AppError(422, 'SLOT_BET_INVALID', `Mức cược phải là một trong: ${levels.join(', ')} Ember.`);
+    if (!Number.isSafeInteger(bet) || !levels.includes(bet)) throw new AppError(422, 'SLOT_BET_INVALID', 'Mức cược này không có trong bảng mức cược.');
     const stake = game.stakeFor(bet, mode);
     const fingerprint = fingerprintOf(op, bet, game.id, mode);
 
@@ -317,7 +317,8 @@ export const slotService = {
       // Optional operator stops (env, 0 = off) on top of the table's own rules.
       const hardCap = tightest(env.slot.maxPayout, env.slot.maxWinMultiplier > 0 ? bet * env.slot.maxWinMultiplier : 0);
       const payout = hardCap > 0 ? Math.min(result.totalWin, hardCap) : result.totalWin;
-      if (!Number.isSafeInteger(payout)) throw Errors.internal('Kết quả lượt quay không hợp lệ.');
+      // Bets have no maximum, so a huge win may pass the range where whole numbers are exact; it is still a whole number.
+      if (!Number.isInteger(payout) || payout < 0) throw Errors.internal('Kết quả lượt quay không hợp lệ.');
       try {
         spin = await SlotSpin.create({
           userId, operationId: op.operationId, fingerprint, expectedRevision: op.expectedRevision, seedId: seed._id, nonce: pointer.nonce,

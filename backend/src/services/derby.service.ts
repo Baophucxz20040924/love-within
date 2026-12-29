@@ -59,7 +59,7 @@ const locked = () => new AppError(409, 'DERBY_BET_LOCKED', 'Vòng này đã khó
 const bothSides = () => new AppError(422, 'DERBY_BOTH_SIDES', 'Mỗi vòng chỉ cược một trong hai bên Nhà hoặc Khách.');
 const PENDING_DEBIT_TIMEOUT_MS = 60_000;
 /** Slips one player may send in a round; chips usually merge into a few. */
-const MAX_SLIPS_PER_ROUND = 60;
+const MAX_SLIPS_PER_ROUND = 200;
 const REVEAL_MAX_WAIT_MS = 25_000;
 const HISTORY_ROUNDS = 60;
 const MY_ROUNDS = 30;
@@ -105,10 +105,10 @@ function betView(bet: DerbyBetDoc): BetView {
 }
 
 function configView() {
-  const { minBet, maxRoundStake, bettingMs, lockMs, showMs } = env.derby;
+  const { minBet, bettingMs, lockMs, showMs } = env.derby;
   return {
-    chips: env.derby.chips.filter(chip => chip >= minBet && chip <= maxRoundStake),
-    minBet, maxRoundStake, bettingMs, lockMs, showMs,
+    chips: env.derby.chips.filter(chip => chip >= minBet),
+    minBet, bettingMs, lockMs, showMs,
     /** Paid per staked Ember, stake included. On a Hòa, Nhà and Khách stakes get half back. */
     returns: { side: SIDE_RETURN, draw: DRAW_RETURN },
   };
@@ -303,14 +303,14 @@ async function crowdView(viewer: Types.ObjectId, round: DerbyRoundDoc, now: Date
 
 function cleanStakes(input: Partial<Record<DerbySide, number>>): DerbyStakes {
   const stakes: DerbyStakes = { home: input.home ?? 0, draw: input.draw ?? 0, away: input.away ?? 0 };
-  const { minBet, maxRoundStake } = env.derby;
+  const { minBet } = env.derby;
   for (const side of DERBY_SIDES) {
     const value = stakes[side];
     if (!Number.isSafeInteger(value) || value < 0 || (value > 0 && value < minBet)) throw Errors.unprocessable(`Mỗi cửa cược từ ${minBet} Ember.`);
   }
   const total = stakeTotal(stakes);
   if (total < minBet) throw Errors.unprocessable(`Mỗi cửa cược từ ${minBet} Ember.`);
-  if (total > maxRoundStake) throw new AppError(422, 'DERBY_ROUND_LIMIT', `Mỗi vòng cược tối đa ${maxRoundStake.toLocaleString('vi-VN')} Ember.`);
+  if (!Number.isSafeInteger(total)) throw Errors.unprocessable('Số Ember quá lớn.');
   if (stakes.home > 0 && stakes.away > 0) throw bothSides();
   return stakes;
 }
@@ -388,12 +388,9 @@ export const derbyService = {
       ensureOnboarded(await playerState(userId));
       const round = await ensureRound(now);
       if (String(round._id) !== roundId || now >= round.lockAt) throw locked();
-      const earlier = await DerbyBet.find({ userId, roundId, status: { $in: ['pending', 'open'] } }).select('stakes amount').lean<{ stakes: DerbyStakes; amount: number }[]>().exec();
+      const earlier = await DerbyBet.find({ userId, roundId, status: { $in: ['pending', 'open'] } }).select('stakes').lean<{ stakes: DerbyStakes }[]>().exec();
       if ((stakes.home > 0 && earlier.some(slip => slip.stakes.away > 0)) || (stakes.away > 0 && earlier.some(slip => slip.stakes.home > 0))) throw bothSides();
       if (earlier.length >= MAX_SLIPS_PER_ROUND) throw new AppError(422, 'DERBY_ROUND_LIMIT', 'Vòng này bạn đã đặt quá nhiều lần.');
-      if (earlier.reduce((total, slip) => total + slip.amount, 0) + amount > env.derby.maxRoundStake) {
-        throw new AppError(422, 'DERBY_ROUND_LIMIT', `Mỗi vòng cược tối đa ${env.derby.maxRoundStake.toLocaleString('vi-VN')} Ember.`);
-      }
       try {
         bet = await DerbyBet.create({ operationId: op.operationId, fingerprint, expectedRevision: op.expectedRevision, userId, roundId, stakes, amount, status: 'pending', payout: 0 });
       } catch (error) {

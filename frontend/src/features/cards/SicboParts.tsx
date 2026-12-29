@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as R
 import {
   PAIRS, TOTALS, baseOdds, diceTotal, formatEmber, isTriple, kindOf, signedEmber, spotFaces, spotName, verdict,
 } from './sicboLogic';
+import { shortEmber, stakeLabel } from './derbyLogic';
 import type { Dice, SicboMine, SicboRoadRow, SicboSpot, Strike } from './sicboTypes';
 
 /** Where the pips sit on a 100×100 face. Asian dice: the 1 and the 4 are red. */
@@ -156,9 +157,6 @@ export function DiceCover({ state, secondsLeft, onOpen, onGrab, onNudge }: DiceC
   </button>;
 }
 
-const shortEmber = (value: number) => (value >= 1_000_000 ? `${(value / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}M`
-  : value >= 1_000 ? `${(value / 1_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}K` : String(value));
-
 /** What a struck spot pays, as shown on its badge (a single shows two dice / three dice). */
 export const strikeLabel = (strike: Strike) => (strike.odds3 ? `${strike.odds}/${strike.odds3}` : String(strike.odds));
 
@@ -286,7 +284,7 @@ export function SicboMineList({ rows, loading }: { rows: readonly SicboMine[]; l
       const net = row.payout - row.amount;
       const tone = !row.settled ? 'open' : net > 0 ? 'won' : net < 0 ? 'lost' : 'even';
       const spots = Object.keys(row.stakes).filter(spot => (row.stakes[spot] ?? 0) > 0);
-      const text = spots.slice(0, 3).map(spot => `${spotName(spot)} ${formatEmber(row.stakes[spot]!)}`).join(' · ') + (spots.length > 3 ? ` · +${spots.length - 3} ô` : '');
+      const text = spots.slice(0, 3).map(spot => `${spotName(spot)} ${stakeLabel(row.stakes[spot]!)}`).join(' · ') + (spots.length > 3 ? ` · +${spots.length - 3} ô` : '');
       return <li key={row.roundId} className="dby-mine__row" data-tone={tone}>
         <div>
           <strong>{text}</strong>

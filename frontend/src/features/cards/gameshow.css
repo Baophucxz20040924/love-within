@@ -192,9 +192,8 @@
 
 /* ---- the table: totals and buttons ----------------------------------------------------------------------------------- */
 .gs-table .dby-controls { grid-template-columns: minmax(0, 1fr); }
-.gs-table .dby-chips { justify-content: space-between; gap: 3px; padding: 6px 0 2px; }
-.gs-table .dby-chip { width: 40px; height: 40px; font-size: .62rem; }
-.gs-table .dby-chip span { width: 27px; height: 27px; }
+.gs-table .dby-chips { justify-content: space-between; gap: 3px; }
+.gs-table .dby-chip { width: 40px; font-size: .62rem; }
 .gs-totals {
   display: flex;
   justify-content: space-between;
@@ -275,9 +274,9 @@
   .gs-win { min-width: 170px; padding: 8px 18px 10px; }
   .gs-win strong { font-size: 1.55rem; }
   .gs-table { gap: 8px; padding: 10px; }
-  .gs-table .dby-chips { gap: 3px; padding: 4px 0 2px; }
-  .gs-table .dby-chip { width: 36px; height: 36px; font-size: .6rem; }
-  .gs-table .dby-chip span { width: 24px; height: 24px; }
+  .gs-table .dby-chips { padding-top: 6px; }
+  .gs-table .dby-chip { width: 36px; font-size: .6rem; }
+  .gs-table .dby-chip[aria-checked="true"] { transform: translateY(-3px); }
   /* Read out, not shown: the banners on the stage already say it. */
   .gs-table .dby-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .derby-page .dby-actions.gs-actions .dby-btn { min-height: 34px; font-size: .74rem; }

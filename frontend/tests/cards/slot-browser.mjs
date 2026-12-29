@@ -237,14 +237,19 @@ try {
     assert.equal(stateFast.seed.nonce, 4);
     assert.equal(await balance(page), stateFast.ember);
 
-    // Bet stepper reaches the lowest and highest level.
+    // No maximum bet: − reaches the lowest level, + the highest one the balance covers; the amount opens the list.
+    const betValue = async () => (await page.locator('.slot-bet__value strong').textContent()).replace(/\D/g, '');
+    const covered = stateFast.config.betLevels.filter(level => level <= stateFast.ember);
     await page.getByRole('button', { name: 'Giảm mức cược' }).click();
-    assert.equal((await page.locator('.slot-bet__value strong').textContent()).replace(/\D/g, ''), '10');
-    for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Tăng mức cược' }).click();
-    assert.equal(await page.getByRole('button', { name: 'Tăng mức cược' }).isDisabled(), true, 'the top level disables +');
-    assert.equal((await page.locator('.slot-bet__value strong').textContent()).replace(/\D/g, ''), '2000');
-    for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Giảm mức cược' }).click();
-    assert.equal((await page.locator('.slot-bet__value strong').textContent()).replace(/\D/g, ''), '20');
+    assert.equal(await betValue(), '10');
+    for (let i = 1; i < covered.length; i++) await page.getByRole('button', { name: 'Tăng mức cược' }).click();
+    assert.equal(await page.getByRole('button', { name: 'Tăng mức cược' }).isDisabled(), true, '+ stops where the balance does');
+    assert.equal(await betValue(), String(covered.at(-1)));
+    await page.getByRole('button', { name: /^Chọn mức cược/ }).click();
+    const levels = page.getByRole('dialog', { name: 'Chọn mức cược' });
+    assert.equal(await levels.getByRole('button', { name: /Ember$/ }).count(), covered.length, 'the list holds every level the balance covers');
+    await levels.getByRole('button', { name: '20 Ember', exact: true }).click();
+    assert.equal(await betValue(), '20');
 
     // Menu → paytable, rules.
     await page.getByRole('button', { name: 'Menu' }).click();

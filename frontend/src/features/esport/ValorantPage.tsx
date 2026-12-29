@@ -8,7 +8,7 @@ import { ApiRequestError } from '../../lib/apiClient';
 import { sportsApi, sportsKey } from '../sports/api';
 import { formatEmber, formatKickoff, formatOdds, matchesSearch, newOperationId } from '../sports/presentation';
 import type { SportsMatch, SportsOdd } from '../sports/types';
-import { MAX_STAKE, ValorantBetSlip } from './ValorantBetSlip';
+import { ValorantBetSlip } from './ValorantBetSlip';
 import { ValorantMatchDetail } from './ValorantMatchDetail';
 import { ValorantMatchRow } from './ValorantMatchRow';
 import { BetHistory, DEFAULT_HISTORY_DAYS } from './ValorantTickets';
@@ -138,7 +138,7 @@ export function ValorantPage() {
       return;
     }
     const amount = Number(stake);
-    if (!Number.isSafeInteger(amount) || amount < 1 || amount > Math.min(state.data.ember, MAX_STAKE)) return;
+    if (!Number.isSafeInteger(amount) || amount < 1 || amount > state.data.ember) return;
     submitting.current = true;
     setBusy(true);
     try {

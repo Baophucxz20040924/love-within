@@ -273,6 +273,8 @@
   .ty-spot--bonus { min-height: 60px; padding: 8px 10px 6px; }
   .ty-spot__coin { width: 36px; height: 36px; font-size: 1.05rem; }
   .ty-spot__pays { font-size: .58rem; }
+  .ty-spot__stake { padding: 0 6px; }
+  .ty-spot__stake .dby-coin { display: none; }
   .ty-card { width: 132px; }
   .ty-card__back span { font-size: 3.4rem; }
   .ty-card__front strong { font-size: 2.3rem; }

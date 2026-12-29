@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../../components/Icon';
 import { SegmentedControl } from '../../components/SegmentedControl';
@@ -13,15 +13,19 @@ import {
   estimatePayout, flightFrame, formatEmber, formatMultiplier, isActiveBet, multiplierTone, seedMatchesCommit,
   type AviatorSnapshot, type FlightPhase,
 } from './aviatorFlight';
+import { shortEmber } from './derbyLogic';
 import type { AviatorBet, AviatorCashout, AviatorRound, AviatorState } from './aviatorTypes';
 import { AviatorAudio } from './aviatorAudio';
+import { chipLabel } from './derbyLogic';
 // The dark Ember Duel shell lives in cards.css; import it so a direct visit or refresh matches the hub.
 import './cards.css';
 import './aviator.css';
 
 const aviatorKey = ['friends', 'cards', 'aviator'] as const;
 const historyKey = [...aviatorKey, 'history'] as const;
-const quickAmounts = [10, 25, 50, 100];
+const quickAmounts = [10, 50, 100, 1_000, 10_000, 100_000, 500_000];
+/** Digits of the largest whole number the browser and the server count exactly. */
+const AMOUNT_DIGITS = 16;
 const MIN_AUTO_CASHOUT = 1.01;
 
 type HistoryRound = AviatorRound & { bets: AviatorBet[] };
@@ -53,7 +57,8 @@ function keepLanding(current: AviatorSnapshot | undefined, next: AviatorSnapshot
 
 const shortId = (id: string) => `#${id.slice(-6)}`;
 const timeLabel = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const amountStep = (value: number) => value < 10 ? 1 : value < 100 ? 5 : value < 1_000 ? 10 : 100;
+/** One tap on − or +: 1 below 10, 5 below 100, then 10 from 100, 100 from 1.000, 1.000 from 10.000 and so on. */
+const amountStep = (value: number) => value < 10 ? 1 : value < 100 ? 5 : 10 ** (String(Math.floor(value)).length - 2);
 const autoStep = (value: number) => value < 10 ? 0.1 : 1;
 const reducedMotionQuery = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -447,7 +452,7 @@ export function AviatorPage() {
 
     <Dialog open={helpOpen} title="Cách chơi Ember Aviator" onClose={() => setHelpOpen(false)}>
       <ol className="avx-steps">
-        <li><strong>Đặt cược</strong><span>Chọn số Ember rồi bấm Đặt cược trong lúc đếm ngược. Nếu máy bay đang bay, cược sẽ tự vào vòng kế tiếp.</span></li>
+        <li><strong>Đặt cược</strong><span>Chọn số Ember (không giới hạn, chỉ cần đủ số dư) rồi bấm Đặt cược trong lúc đếm ngược. Nếu máy bay đang bay, cược sẽ tự vào vòng kế tiếp.</span></li>
         <li><strong>Theo dõi</strong><span>Khi máy bay cất cánh, hệ số tăng dần từ 1.00x. Mọi người chơi cùng một vòng.</span></li>
         <li><strong>Cash out</strong><span>Bấm Cash out trước khi máy bay rơi để nhận số Ember đã cược nhân hệ số. Bật Auto cash out để hệ thống tự chốt tại mốc bạn chọn.</span></li>
       </ol>
@@ -485,13 +490,14 @@ function BetPanel(props: BetPanelProps) {
   const autoId = useId();
   const stake = Number(amount) || 0;
   const locked = Boolean(activeBet || queued);
+  const allIn = stake > 0 && stake === ember;
   const shortNow = short && !locked;
   const setStake = (value: number) => onAmount(String(Math.max(1, Math.min(Math.max(1, ember), Math.round(value)))));
   const setAuto = (value: number) => onAutoValue(Math.max(MIN_AUTO_CASHOUT, Math.round(value * 100) / 100).toFixed(2));
 
   let tone: 'bet' | 'cancel' | 'cashout' | 'placed' = 'bet';
   let title = 'Đặt cược';
-  let detail: ReactNode = `${formatEmber(stake)} Ember`;
+  let detail: ReactNode = <ButtonAmount value={stake} />;
   let disabled = busy || (!locked && (short || stake < 1 || !autoValid));
   if (queued) {
     tone = 'cancel';
@@ -507,7 +513,7 @@ function BetPanel(props: BetPanelProps) {
     disabled = true;
     if (phase === 'crashed' || phase === 'preparing') {
       title = 'Đang chốt kết quả…';
-      detail = `${formatEmber(activeBet.amount)} Ember`;
+      detail = <ButtonAmount value={activeBet.amount} />;
     } else {
       title = activeBet.status === 'pending' ? 'Đang xác nhận…' : 'Đã đặt';
       detail = phase === 'running' ? 'Đang cất cánh…' : 'Chờ cất cánh';
@@ -540,11 +546,13 @@ function BetPanel(props: BetPanelProps) {
         <div className={`avx-stepper${shortNow ? ' is-invalid' : ''}`}>
           <button type="button" aria-label="Giảm mức cược" disabled={locked || stake <= 1} onClick={() => setStake(stake - amountStep(Math.max(1, stake - 1)))}>−</button>
           <input id={amountId} inputMode="numeric" autoComplete="off" value={amount} disabled={locked} aria-invalid={shortNow || undefined}
-            onChange={event => onAmount(event.currentTarget.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 7))} />
+            style={{ '--digits': Math.max(1, amount.length) } as CSSProperties}
+            onChange={event => onAmount(event.currentTarget.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, AMOUNT_DIGITS))} />
           <button type="button" aria-label="Tăng mức cược" disabled={locked || stake >= ember} onClick={() => setStake(stake + amountStep(stake))}>+</button>
         </div>
         <div className="avx-chips" role="group" aria-label="Mức cược nhanh">
-          {quickAmounts.map(value => <button type="button" key={value} className={stake === value ? 'is-selected' : ''} aria-pressed={stake === value} disabled={locked} onClick={() => onAmount(String(value))}>{value}</button>)}
+          {quickAmounts.map(value => <button type="button" key={value} className={stake === value ? 'is-selected' : ''} aria-pressed={stake === value} disabled={locked || value > ember} onClick={() => onAmount(String(value))}>{chipLabel(value)}</button>)}
+          <button type="button" className={allIn ? 'is-selected' : ''} aria-pressed={allIn} disabled={locked || ember < 1} onClick={() => onAmount(String(ember))}>Tất cả</button>
         </div>
         {shortNow && <span className="avx-bet__hint" role="alert">Không đủ Ember (còn {formatEmber(ember)}).</span>}
       </div>
@@ -574,6 +582,13 @@ function BetPanel(props: BetPanelProps) {
   </section>;
 }
 
+const amountLength = (text: string) => ({ '--chars': text.length }) as CSSProperties;
+/** An amount on the main button, sized to it by its length. */
+function ButtonAmount({ value }: { value: number }) {
+  const text = formatEmber(value);
+  return <><span className="avx-main__amount" style={amountLength(text)}>{text}</span> Ember</>;
+}
+
 /** Live payout on the Cash out button, redrawn every frame without re-rendering the panel. */
 function LivePayout({ amount, round, clockOffset }: { amount: number; round: AviatorRound; clockOffset: number }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -585,12 +600,16 @@ function LivePayout({ amount, round, clockOffset }: { amount: number; round: Avi
       raf = requestAnimationFrame(paint);
       const current = live.current;
       const frame = flightFrame(current.round, current.clockOffset);
-      if (ref.current) ref.current.textContent = formatEmber(estimatePayout(current.amount, frame.multiplier));
+      if (!ref.current) return;
+      const text = formatEmber(estimatePayout(current.amount, frame.multiplier));
+      ref.current.textContent = text;
+      ref.current.style.setProperty('--chars', String(text.length));
     };
     paint();
     return () => cancelAnimationFrame(raf);
   }, []);
-  return <span ref={ref} className="avx-tabular">{formatEmber(amount)}</span>;
+  const text = formatEmber(amount);
+  return <span ref={ref} className="avx-main__amount" style={amountLength(text)}>{text}</span>;
 }
 
 /** Who has parachuted out of the shared round so far, highest multiplier first. */
@@ -625,6 +644,9 @@ function LiveCrowd({ id, labelledBy, phase, players, cashouts }: { id: string; l
   </div>;
 }
 
+/** The table's columns hold about five figures: 9.999, then 15,9K or 46,5B. */
+const tableAmount = (value: number) => (value < 10_000 ? formatEmber(value) : shortEmber(value));
+
 function MyBets({ id, labelledBy, rounds, current, currentBets, loading }: { id: string; labelledBy: string; rounds: HistoryRound[]; current: AviatorRound; currentBets: AviatorBet[]; loading: boolean }) {
   const settled = rounds.flatMap(item => item.bets.filter(bet => bet.status === 'cashed_out' || bet.status === 'lost').map(bet => ({ bet, round: item })));
   const live = currentBets.filter(bet => !rounds.some(item => item.id === bet.roundId) && bet.status !== 'cancelled').map(bet => ({ bet, round: current }));
@@ -648,9 +670,9 @@ function MyBets({ id, labelledBy, rounds, current, currentBets, loading }: { id:
         const pending = isActiveBet(bet);
         return <div key={bet.id} role="row" className={`avx-table__row${won ? ' is-win' : ''}${pending ? ' is-live' : ''}`}>
           <span role="cell">{shortId(round.id)}<small>{timeLabel(round.startAt)}</small></span>
-          <span role="cell" className="avx-tabular">{formatEmber(bet.amount)}</span>
+          <span role="cell" className="avx-tabular" title={`${formatEmber(bet.amount)} Ember`}>{tableAmount(bet.amount)}</span>
           <span role="cell">{won ? <span className={`avx-pill avx-pill--sm avx-pill--${multiplierTone(bet.cashoutMultiplier ?? 1)}`}>{formatMultiplier(bet.cashoutMultiplier ?? 1)}</span> : pending ? <span className="avx-tag">{round.phase === 'running' ? 'Đang bay' : 'Đã đặt'}</span> : '—'}</span>
-          <span role="cell" className="avx-tabular">{won ? `+${formatEmber(bet.payout)}` : pending ? '…' : <span className="avx-muted">0</span>}</span>
+          <span role="cell" className="avx-tabular" title={won ? `+${formatEmber(bet.payout)} Ember` : undefined}>{won ? `+${tableAmount(bet.payout)}` : pending ? '…' : <span className="avx-muted">0</span>}</span>
         </div>;
       })}
     </div>

@@ -221,7 +221,7 @@ async function markOpen(bet: AviatorBetDoc): Promise<AviatorBetDoc> {
 
 async function settleRound(round: AviatorRoundDoc): Promise<void> {
   const auto = await AviatorBet.find({ roundId: String(round._id), status: 'open', autoCashoutCents: { $ne: null, $lte: round.crashCents } }).exec();
-  for (const bet of auto) await recordDecision(bet, 'cashed_out', payoutFor(bet.amount, bet.autoCashoutCents!, env.aviator.maxPayout), bet.autoCashoutCents!);
+  for (const bet of auto) await recordDecision(bet, 'cashed_out', payoutFor(bet.amount, bet.autoCashoutCents!), bet.autoCashoutCents!);
   const open = await AviatorBet.find({ roundId: String(round._id), status: 'open' }).exec();
   for (const bet of open) await recordDecision(bet, 'lost', 0, round.crashCents);
   const pending = await AviatorBet.find({ roundId: String(round._id), status: 'pending' }).exec();
@@ -251,7 +251,7 @@ async function retireLegacyRound(round: AviatorRoundDoc, now: Date): Promise<voi
 async function autoCashout(round: AviatorRoundDoc, now: Date): Promise<void> {
   const currentCents = multiplierAt(now, round.startAt, round.crashCents);
   const bets = await AviatorBet.find({ roundId: String(round._id), status: 'open', autoCashoutCents: { $ne: null, $lte: currentCents } }).exec();
-  for (const bet of bets) await recordDecision(bet, 'cashed_out', payoutFor(bet.amount, bet.autoCashoutCents!, env.aviator.maxPayout), bet.autoCashoutCents!);
+  for (const bet of bets) await recordDecision(bet, 'cashed_out', payoutFor(bet.amount, bet.autoCashoutCents!), bet.autoCashoutCents!);
 }
 
 async function advanceRound(round: AviatorRoundDoc, now: Date): Promise<AviatorRoundDoc> {
@@ -394,7 +394,7 @@ export const aviatorService = {
   async placeBet(userId: Types.ObjectId, op: AviatorOperation, roundId: string, amount: number, autoCashoutMultiplier?: number | null) {
     assertEnabled();
     const autoCashoutCents = autoCashoutMultiplier == null ? null : Math.round(autoCashoutMultiplier * 100);
-    if (!Number.isSafeInteger(amount) || amount < env.aviator.minBet || amount > env.aviator.maxBet) throw Errors.unprocessable(`Mức cược phải từ ${env.aviator.minBet} đến ${env.aviator.maxBet} Ember.`);
+    if (!Number.isSafeInteger(amount) || amount < env.aviator.minBet) throw Errors.unprocessable(`Mức cược phải từ ${env.aviator.minBet} Ember.`);
     if (autoCashoutCents !== null && (!Number.isSafeInteger(autoCashoutCents) || autoCashoutCents < 101 || autoCashoutCents > env.aviator.maxMultiplierCents)) throw Errors.unprocessable('Mốc auto cash out không hợp lệ.');
     const fingerprint = createHash('sha256').update(JSON.stringify([op.expectedRevision, roundId, amount, autoCashoutCents])).digest('hex');
     let bet: AviatorBetDoc | null = await AviatorBet.findOne({ operationId: op.operationId }).exec();
@@ -462,7 +462,7 @@ export const aviatorService = {
       }
     }
     const multiplierCents = multiplierAt(now, round.startAt, round.crashCents);
-    const payout = payoutFor(bet.amount, multiplierCents, env.aviator.maxPayout);
+    const payout = payoutFor(bet.amount, multiplierCents);
     const settled = await recordDecision(bet, 'cashed_out', payout, multiplierCents);
     return { bet: betView(settled), ...(await this.state(userId)) };
   },

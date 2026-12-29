@@ -34,7 +34,6 @@ export function crashDurationMs(crashCents: number): number {
   return Math.max(0, Math.ceil(Math.log(Math.max(1, crashCents / 100)) / GROWTH_RATE * 1000));
 }
 
-export function payoutFor(amount: number, multiplierCents: number, maxPayout: number): number {
-  const payout = Math.floor((amount * multiplierCents + 50) / 100);
-  return Math.min(maxPayout, Math.max(0, payout));
+export function payoutFor(amount: number, multiplierCents: number): number {
+  return Math.max(0, Math.floor((amount * multiplierCents + 50) / 100));
 }

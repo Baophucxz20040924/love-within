@@ -77,6 +77,20 @@ export const formatEmber = (value: number) => EMBER_FORMAT.format(value);
 export const chipLabel = (value: number) => (value >= 1000 && value % 1000 === 0 ? `${value / 1000}K` : String(value));
 export const signedEmber = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatEmber(Math.abs(value))}`;
 
+const UNITS = [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']] as const;
+function shortForm(decimals: number): (value: number) => string {
+  const format = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: decimals });
+  return value => {
+    const unit = UNITS.find(([size]) => value >= size);
+    return unit ? `${format.format(value / unit[0])}${unit[1]}` : String(value);
+  };
+}
+/** Ember in a small space (a held stack, a caption): 950, 1,5K, 25K, 1,2M, 46,5B. */
+export const shortEmber = shortForm(1);
+const toThousandths = shortForm(3);
+/** A stake where every digit may not fit: whole below a million, then 1,625M or 46,487B, so one more small chip still shows. */
+export const stakeLabel = (value: number) => (value < 1_000_000 ? formatEmber(value) : toThousandths(value));
+
 /** Longest run of the same winner in a road (oldest first), and its side. */
 export function longestStreak(results: readonly DerbyResult[]): { side: DerbySide; length: number } | null {
   let best: { side: DerbySide; length: number } | null = null;
