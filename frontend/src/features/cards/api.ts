@@ -1,5 +1,5 @@
 import { apiRequest } from '../../lib/apiClient';
-import type { Action, Board, BuyResult, Catalog, Difficulty, EmberDuelInbox, MatchResult, OpenResult, PlayerView, PvpChallengeList, PvpMatchView, RandomPackResult, UpgradeResult, WriteResult } from './types';
+import type { Action, Board, BuyResult, Catalog, Difficulty, EmberDuelInbox, MatchResult, OpenResult, PlayerView, PvpChallengeList, PvpMatchView, RandomPackResult, Shrine, ShrineTitleView, UpgradeResult, WriteResult } from './types';
 import type { AviatorState, AviatorBet, AviatorRound } from './aviatorTypes';
 import type { DerbyBet, DerbyHistory, DerbyRound, DerbyStakes, DerbyState } from './derbyTypes';
 import type { CrazyBet, CrazyHistory, CrazyRound, CrazyStakes, CrazyState, Flapper } from './crazyTypes';
@@ -29,6 +29,10 @@ export const cardsApi = {
   markInboxSeen: (ids: string[]) => apiRequest<{ ok: true }>(`${base}/inbox/seen`, { method: 'POST', body: { ids }, timeoutMs: 15_000 }),
   claimGift: (op: Operation, noticeId: string) => post<{ noticeId: string; packId: string; count: number }>(`inbox/${encodeURIComponent(noticeId)}/claim`, op),
   board: (cursor?: string, signal?: AbortSignal) => apiRequest<Board>(`${base}/leaderboard?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { signal, timeoutMs: 15_000 }),
+  /** Lò Thiêng: tiers and who burned most; burning (for good) and wearing a title. */
+  shrine: (signal?: AbortSignal) => apiRequest<Shrine>(`${base}/shrine`, { signal, timeoutMs: 15_000 }),
+  burnEmber: (op: Operation, amount: number) => post<{ amount: number; burned: number; reached: ShrineTitleView | null }>('shrine/burn', { ...op, amount }),
+  wearTitle: (op: Operation, titleId: string | null) => post<{ title: ShrineTitleView | null }>('shrine/title', { ...op, titleId }),
   onboard: (op: Operation) => post<{ ember: number; packId: string; packs: number; deckId: string }>('onboard', op),
   claimLogin: (op: Operation) => post<{ ember: number }>('daily/claim-login', op),
   claimQuest: (op: Operation, questId: string) => post<{ ember: number; questId: string }>('daily/claim-quest', { ...op, questId }),

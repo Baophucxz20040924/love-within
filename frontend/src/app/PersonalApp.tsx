@@ -30,7 +30,7 @@ import {
   FriendEventPage, FriendEventsPage, FriendOutingsPage, FriendOutingPage, FriendPostPage,
   FriendProfilePage, FriendsBlockedPage, FriendsFeedPage, FriendsInvitesPage, FriendsLayout,
   FriendsMePage, FriendsNotificationSettingsPage, FriendsNotificationsPage, FriendsPeoplePage, InviteLandingPage, ScamGamePage,
-  CardsHubPage, CardsInboxPage, CollectionPage, DecksPage, DeckBuilderPage, PacksPage, UpgradePage, BattlePage, PvpBattlePage,
+  CardsHubPage, CardsInboxPage, CollectionPage, DecksPage, DeckBuilderPage, PacksPage, UpgradePage, ShrinePage, BattlePage, PvpBattlePage,
   SportsBettingPage, EsportLobbyPage, ValorantPage, AviatorPage, DerbyPage, CrazyPage, CasinoLobbyPage, BlackjackTablePage, SicboPage, BaccaratPage, StockPage, FunkyPage, IcefishPage, TycoonPage, SlotPage, SlotLobbyPage, MistPage, AviaPage,
 } from '../features/friends/lazyPages';
 
@@ -134,6 +134,7 @@ function PersonalContent() {
         <Route path="cards/decks/:id" element={<DeckBuilderPage />} />
         <Route path="cards/packs" element={<PacksPage />} />
         <Route path="cards/upgrade" element={<UpgradePage />} />
+        <Route path="cards/shrine" element={<ShrinePage />} />
         <Route path="cards/battle" element={<BattlePage />} />
         <Route path="cards/pvp/:matchId" element={<PvpBattlePage />} />
         <Route path="cards/aviator" element={<AviatorPage />} />

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Avatar } from '../../components/Avatar';
 import { Icon } from '../../components/Icon';
 import { useToast } from '../../components/Toast';
 import { ErrorState, Page, Skeleton } from '../../components/StatusViews';
@@ -17,6 +16,7 @@ import type { CardDef, Catalog, Difficulty, FormationSnapshot, PackCard, PackDef
 import { useCardOps, useCardState, useCatalog } from './useCardGame';
 import { CardsInboxBell, EmberDuelTicker } from './CardsInboxPage';
 import { useCardInbox } from './useCardGame';
+import { FramedAvatar, TitleBadge, sayEmber } from './ShrineTitle';
 import './cards.css';
 import './formation.css';
 
@@ -98,6 +98,11 @@ export function CardsHubPage() {
               <strong>Mở pack</strong>
               {unopened > 0 && <span className="cards-tile__badge" aria-hidden="true">{unopened}</span>}
               <span className="cards-tile__desc">{unopened > 0 ? `${unopened} pack chưa mở` : `${Math.floor(p.ember / (catalog.packs[0]?.price ?? 100))} pack mua được`} · từ {Math.min(...catalog.packs.map(x => x.price))} {EMBER}</span>
+            </Link>
+            <Link to="/friends/cards/shrine" className="cards-shrine-entry">
+              <span className="cards-shrine-entry__icon" aria-hidden="true">🔥</span>
+              <span className="cards-shrine-entry__text"><strong>Lò Thiêng</strong><small>{p.shrine?.burned ? `Bạn đã đốt ${sayEmber(p.shrine.burned)} Ember` : 'Đốt Ember để nhận danh hiệu và khung ảnh'}</small></span>
+              <TitleBadge title={p.shrine?.title} />
             </Link>
           </nav>
           <RandomPackLobby p={p} catalog={catalog} byId={byId} />
@@ -413,8 +418,9 @@ function Leaderboard() {
           {board.data.items.map(item => (
             <li key={item.player.id} className={item.player.id === me?.user.id ? 'is-me' : ''}>
               <span className="cards-board__rank">#{item.rank}</span>
-              <Avatar name={item.player.displayName} src={item.player.avatarUrl} size={32} />
-              <span className="cards-board__name">{item.player.displayName}{item.player.id === me?.user.id ? ' (bạn)' : ''}</span>
+              <FramedAvatar name={item.player.displayName} src={item.player.avatarUrl} size={32} title={item.title} />
+              <span className={`cards-board__name${item.title ? ` shrine-name shrine-name--${item.title.id}` : ''}`}>{item.player.displayName}{item.player.id === me?.user.id ? ' (bạn)' : ''}</span>
+              <TitleBadge title={item.title} />
               <strong>{item.wins} thắng</strong>
             </li>
           ))}

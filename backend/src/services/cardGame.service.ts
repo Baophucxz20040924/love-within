@@ -4,6 +4,7 @@ import { LEGACY_BALANCE_SET_VERSION, SET_VERSION, type CardBalanceSnapshot } fro
 import { AI_DECKS, STARTER_DECK_CARDS, STARTER_DECK_NAME } from '../config/cardGame/decks.js';
 import { REWARDS } from '../config/cardGame/economy.js';
 import { ONBOARDING_PACK_ID, PACKS_VERSION, PACK_BY_ID } from '../config/cardGame/packs.js';
+import { SHRINE_MIN_BURN, SHRINE_TIERS, shrineTierOf, shrineTitle } from '../config/cardGame/shrine.js';
 import { DIFFICULTIES, RULES, RULE_VERSION, type Difficulty } from '../config/cardGame/rules.js';
 import type { CardPlayer, Deck } from '../models/CardGamePlayer.js';
 import type { CardLogKind } from '../models/CardGameLog.js';
@@ -46,6 +47,7 @@ export function view(p: CardPlayer) {
     packs: p.packs, packsSinceLegendary: p.packsSinceLegendary, legendaryPityIn: Math.max(0, (PACK_BY_ID.get(ONBOARDING_PACK_ID)?.legendaryPity ?? 100) - p.packsSinceLegendary),
     stats: p.stats, daily: { ...p.daily, freeSpinUsed: p.daily.freeSpinUsed === true, resetsAt: nextDayStart() },
     match: p.match ? matchView(p.match) : null,
+    shrine: { burned: p.shrine?.burned ?? 0, burns: p.shrine?.burns ?? 0, title: shrineTitle(p.shrine?.title) },
     recentOperations: p.receipts.map(r => r.operationId),
   };
 }
@@ -390,6 +392,48 @@ export const cardGameService = {
     return commit(p, next, result, log);
   },
 
+  /** Lò Thiêng: Ember burned here is gone for good. A title just reached is put on at once. */
+  async burnEmber(userId: Types.ObjectId, op: CardOperation, amount: number) {
+    const p = await settled(userId), hash = fingerprint('burnEmber', op, amount);
+    const done = replay(p, op, hash); if (done) return done;
+    check(p, op); requireOnboarded(p);
+    if (!Number.isSafeInteger(amount) || amount < SHRINE_MIN_BURN) throw Errors.badRequest(`Mỗi lần đốt ít nhất ${SHRINE_MIN_BURN.toLocaleString('vi-VN')} Ember.`);
+    if (p.ember < amount) throw new AppError(422, 'CARD_INSUFFICIENT_EMBER', 'Không đủ Ember.');
+    const before = p.shrine?.burned ?? 0, burned = before + amount;
+    if (!Number.isSafeInteger(burned)) throw Errors.badRequest('Số Ember không hợp lệ.');
+    const tier = shrineTierOf(burned);
+    const reached = tier && before < tier.burned ? tier : null;
+    const next = copy(p);
+    next.ember -= amount;
+    next.shrine = { burned, burns: (p.shrine?.burns ?? 0) + 1, title: reached?.id ?? p.shrine?.title ?? null };
+    const result = { amount, burned, reached: shrineTitle(reached?.id) };
+    receipt(next, op, hash, result);
+    return commit(p, next, result, { kind: 'ember', operationId: op.operationId, payload: { source: 'shrine', ember: -amount, before: p.ember, after: next.ember, burned, reached: reached?.id ?? null } });
+  },
+  /** Wears a title the player has reached, or none. */
+  async wearTitle(userId: Types.ObjectId, op: CardOperation, titleId: string | null) {
+    const p = await settled(userId), hash = fingerprint('wearTitle', op, titleId);
+    const done = replay(p, op, hash); if (done) return done;
+    check(p, op); requireOnboarded(p);
+    const tier = SHRINE_TIERS.find(item => item.id === titleId);
+    if (titleId !== null && (!tier || (p.shrine?.burned ?? 0) < tier.burned)) throw new AppError(422, 'CARD_TITLE_LOCKED', 'Bạn chưa mở danh hiệu này.');
+    const next = copy(p);
+    next.shrine = { burned: p.shrine?.burned ?? 0, burns: p.shrine?.burns ?? 0, title: titleId };
+    const result = { title: shrineTitle(titleId) };
+    receipt(next, op, hash, result);
+    return commit(p, next, result);
+  },
+  /** The tiers, and the friends who burned most (the viewer included). */
+  async shrine(userId: Types.ObjectId) {
+    const blocked = await friendBlockRepository.blockedIdsFor(userId);
+    const rows = await cardGameRepository.shrineBoard(userId, [...blocked], 20);
+    const profiles = await profileService.load(rows.map(r => r._id), { skipMissing: true });
+    return {
+      minBurn: SHRINE_MIN_BURN, tiers: SHRINE_TIERS,
+      board: rows.filter(r => profiles.has(String(r._id))).map(r => ({ player: profileOf(profiles, r._id), burned: r.burned, title: shrineTitle(r.title) })),
+    };
+  },
+
   async leaderboard(userId: Types.ObjectId, limit: number, cursor?: string) {
     const scope = `cards:friends:${RULE_VERSION}:${userId}`;
     let after: { wins: number; id: string } | undefined;
@@ -406,7 +450,7 @@ export const cardGameService = {
     const page = rows.slice(0, limit), last = page[page.length - 1];
     const profiles = await profileService.load(page.map(r => r._id), { skipMissing: true });
     return {
-      items: page.filter(r => profiles.has(String(r._id))).map(r => ({ player: profileOf(profiles, r._id), wins: r.wins, packs: r.packs, rank: r.rank })),
+      items: page.filter(r => profiles.has(String(r._id))).map(r => ({ player: profileOf(profiles, r._id), wins: r.wins, packs: r.packs, rank: r.rank, title: shrineTitle(r.title) })),
       nextCursor: rows.length > limit && last ? Buffer.from(JSON.stringify([scope, last.wins, String(last._id)])).toString('base64url') : null,
     };
   },

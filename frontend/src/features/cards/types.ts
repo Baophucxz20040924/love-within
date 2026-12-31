@@ -86,6 +86,12 @@ export interface MatchView {
   ai: { hp: number; maxHp: number; mana: number; poisonStacks: number; formation: FormationSnapshot; phase: BattlePhase; formationActionUsed: boolean; deckCount: number; handCount: number; board: Minion[]; trapCount: number; fatigue: number; turns: number; deckName: string };
   legal: LegalMoves;
 }
+/** A Lò Thiêng title as worn: the tier's id (its colours) and name. */
+export interface ShrineTitleView { id: string; name: string }
+export interface Shrine {
+  minBurn: number; tiers: { id: string; name: string; burned: number }[];
+  board: { player: { id: string; displayName: string; avatarUrl: string | null }; burned: number; title: ShrineTitleView | null }[];
+}
 export interface PlayerView {
   balanceVersion: number;
   revision: number; serverNow: number; setVersion: string; packVersion: string; ruleVersion: number; onboarded: boolean; ember: number;
@@ -94,6 +100,8 @@ export interface PlayerView {
   stats: { wins: number; losses: number; draws: number; conceded: number; packsOpened: number; packsBought: number; upgradesOk: number; upgradesFail: number; firstWin: Record<Difficulty, boolean> };
   daily: { dayKey: string; loginClaimed: boolean; freeSpinUsed: boolean; quests: QuestState[]; resetsAt: number };
   match: MatchView | null;
+  /** Absent from a server older than Lò Thiêng. */
+  shrine?: { burned: number; burns: number; title: ShrineTitleView | null };
   recentOperations: string[];
 }
 export interface LogEvent {
@@ -138,4 +146,4 @@ export type Action =
   | { type: 'position'; iid: number }
   | { type: 'endTurn' }
   | { type: 'concede' };
-export interface Board { items: { player: { id: string; displayName: string; avatarUrl: string | null }; wins: number; packs: number; rank: number }[]; nextCursor: string | null }
+export interface Board { items: { player: { id: string; displayName: string; avatarUrl: string | null }; wins: number; packs: number; rank: number; title?: ShrineTitleView | null }[]; nextCursor: string | null }

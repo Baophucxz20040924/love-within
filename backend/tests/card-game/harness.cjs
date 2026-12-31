@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const root = path.resolve(__dirname, '../../src');
 const allowed = new Set([
-  'config/cardGame/cards.ts', 'config/cardGame/rules.ts', 'config/cardGame/economy.ts', 'config/cardGame/decks.ts', 'config/cardGame/packs.ts',
+  'config/cardGame/cards.ts', 'config/cardGame/rules.ts', 'config/cardGame/economy.ts', 'config/cardGame/decks.ts', 'config/cardGame/packs.ts', 'config/cardGame/shrine.ts',
   'services/cardGame/engine/types.ts', 'services/cardGame/engine/rng.ts', 'services/cardGame/engine/engine.ts', 'services/cardGame/engine/ai.ts', 'services/cardGame/engine/view.ts',
   'services/cardGame/engine/formation.ts',
   'services/cardGame/economy.ts', 'services/cardGame/time.ts', 'services/cardGame.service.ts', 'routes/cardGame.routes.ts', 'utils/errors.ts',

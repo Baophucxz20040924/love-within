@@ -28,6 +28,7 @@ import { tycoonBetLimiter, tycoonWatchLimiter } from '../middleware/rateLimit.js
 import { ACTION_TYPES } from '../services/blackjack/logic.js';
 import { slotService } from '../services/slot.service.js';
 import { RULES } from '../config/cardGame/rules.js';
+import { SHRINE_MIN_BURN } from '../config/cardGame/shrine.js';
 import { ok } from '../utils/response.js';
 import { abortOnClose } from '../utils/heldRequests.js';
 
@@ -82,6 +83,12 @@ cardGameRouter.post('/inbox/:noticeId/claim', cardWriteLimiter, validate({ param
   asyncHandler(async (req, res) => ok(res, await cardGameService.claimGift(me(req), req.body, req.params.noticeId as string))));
 cardGameRouter.get('/leaderboard', expensiveReadLimiter, validate({ query: z.object({ limit: z.coerce.number().int().min(1).max(50).default(20), cursor: z.string().min(1).max(1024).optional() }) }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.leaderboard(me(req), Number(req.query.limit), req.query.cursor as string | undefined))));
+// Lò Thiêng: burn Ember for good, wear the titles it earns.
+cardGameRouter.get('/shrine', expensiveReadLimiter, asyncHandler(async (req, res) => ok(res, await cardGameService.shrine(me(req)))));
+cardGameRouter.post('/shrine/burn', cardWriteLimiter, validate({ body: base.extend({ amount: z.number().int().min(SHRINE_MIN_BURN).max(Number.MAX_SAFE_INTEGER) }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.burnEmber(me(req), req.body, req.body.amount))));
+cardGameRouter.post('/shrine/title', cardWriteLimiter, validate({ body: base.extend({ titleId: z.string().regex(/^[a-z]{1,20}$/).nullable() }) }),
+  asyncHandler(async (req, res) => ok(res, await cardGameService.wearTitle(me(req), req.body, req.body.titleId))));
 cardGameRouter.get('/cards/:cardId/upgrade-quote', expensiveReadLimiter, validate({ params: z.object({ cardId }), query: z.object({ level: level.optional() }) }),
   asyncHandler(async (req, res) => ok(res, await cardGameService.upgradeQuote(me(req), req.params.cardId as string, (req.query as { level?: number }).level))));
 

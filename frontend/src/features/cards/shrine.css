@@ -1,0 +1,72 @@
+/*
+ * Lò Thiêng: the burning room, and the titles and avatar frames it gives (also worn on the hub's leaderboard).
+ * Each tier sets three colours; frames, badges and names are drawn from them.
+ */
+.shrine-title, .shrine-frame, .shrine-name { --t1: #9ca8bf; --t2: #5b6478; --ink: #e5e9f3; }
+.shrine-title--keeper, .shrine-frame--keeper, .shrine-name--keeper { --t1: #f0a35e; --t2: #7a3b16; --ink: #ffd9b5; }
+.shrine-title--smith, .shrine-frame--smith, .shrine-name--smith { --t1: #ff8a3d; --t2: #8f2d0c; --ink: #ffcfae; }
+.shrine-title--general, .shrine-frame--general, .shrine-name--general { --t1: #ff5d5d; --t2: #7d1227; --ink: #ffc9c9; }
+.shrine-title--king, .shrine-frame--king, .shrine-name--king { --t1: #ffd35c; --t2: #9a5b00; --ink: #ffeab0; }
+.shrine-title--phoenix, .shrine-frame--phoenix, .shrine-name--phoenix { --t1: #ffb52e; --t2: #e0245e; --ink: #fff0d0; }
+
+.shrine-title { display: inline-block; max-width: 100%; padding: 2px 9px; overflow: hidden; border: 1px solid var(--t1); border-radius: 999px; background: linear-gradient(120deg, var(--t2), color-mix(in srgb, var(--t2) 45%, #151b2e)); color: var(--ink); font-size: 11px; font-weight: 700; line-height: 1.5; white-space: nowrap; text-overflow: ellipsis; }
+.shrine-title--phoenix { background: linear-gradient(110deg, #b3123f, #d9480f, #b3123f); background-size: 200% 100%; animation: shrine-shift 4s linear infinite; }
+.shrine-title--king { background: linear-gradient(110deg, #7a4300, #c98a12, #7a4300); background-size: 200% 100%; color: #fff6d8; animation: shrine-shift 4s linear infinite; }
+.shrine-frame { display: inline-grid; flex: 0 0 auto; padding: 3px; border-radius: 50%; background: linear-gradient(145deg, var(--t1), var(--t2)); }
+.shrine-frame--general { box-shadow: 0 0 10px -1px var(--t1); }
+.shrine-frame--phoenix, .shrine-frame--king { box-shadow: 0 0 14px 0 var(--t1); animation: shrine-glow 2.4s ease-in-out infinite; }
+.shrine-name { color: var(--t1); font-weight: 700; }
+.shrine-name--ash { color: inherit; }
+.shrine-name--phoenix, .shrine-name--king { text-shadow: 0 0 10px rgba(255, 140, 40, .55); }
+
+.shrine-page > .card { margin-bottom: 12px; }
+.shrine-fire { display: grid; justify-items: center; gap: 6px; text-align: center; }
+.shrine-fire p { margin: 0; }
+.shrine-fire__total { font-size: 30px; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.shrine-fire__bar { width: min(100%, 360px); margin-top: 6px; }
+.shrine-flames { width: 160px; height: 120px; overflow: visible; }
+.shrine-flames__outer, .shrine-flames__inner { transform-origin: 80px 96px; animation: shrine-flicker 1.7s ease-in-out infinite; }
+.shrine-flames__inner { animation-duration: 1.2s; }
+.shrine-flames__outer, .shrine-flames__inner { transition: scale .5s cubic-bezier(.2, .8, .3, 1); }
+.shrine-fire.is-flaring .shrine-flames__outer { scale: 1.35; }
+.shrine-fire.is-flaring .shrine-flames__inner { scale: 1.5; }
+
+.shrine-burn { display: grid; gap: 10px; }
+.shrine-burn p { margin: 0; }
+.shrine-burn__field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.shrine-burn__field .input { font-size: 20px; font-variant-numeric: tabular-nums; }
+.shrine-burn__steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.shrine-burn__steps .chip { min-height: 38px; padding-inline: 13px; border: 0; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.shrine-burn__steps .chip:disabled { opacity: .4; cursor: not-allowed; }
+
+.shrine-tiers ul, .shrine-board ol { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
+.shrine-tiers li, .shrine-board li { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 6px 8px; border-radius: 12px; }
+.shrine-tiers li.is-locked .shrine-frame, .shrine-tiers li.is-locked .shrine-title { opacity: .5; animation: none; box-shadow: none; }
+.shrine-tiers__name { display: grid; flex: 1; justify-items: start; gap: 3px; min-width: 0; }
+.shrine-tiers__name small { color: var(--text-muted); font-size: 12px; }
+.shrine-board li { gap: 10px; }
+.shrine-board li.is-me { background: rgba(38, 52, 83, .7); }
+.shrine-board__name { display: grid; flex: 1; justify-items: start; gap: 2px; min-width: 0; }
+.shrine-board__name > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shrine-board li > strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.shrine-confirm { display: grid; gap: 8px; margin: 0 0 12px; }
+.shrine-confirm > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.shrine-confirm dt { color: var(--text-muted); }
+.shrine-confirm dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.shrine-confirm__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* The hub's way in: one row under the other shortcuts. */
+.cards-shrine-entry { display: flex; grid-column: 1 / -1; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #a6532f; border-radius: var(--radius-lg); background: linear-gradient(110deg, #571f12, #2a1626 70%); color: #fff1e4; text-decoration: none; }
+.cards-shrine-entry:hover, .cards-shrine-entry:focus-visible { border-color: #ffb347; }
+.cards-shrine-entry__icon { font-size: 24px; line-height: 1; }
+.cards-shrine-entry__text { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.cards-shrine-entry__text strong { font-size: 14px; }
+.cards-shrine-entry__text small { color: #e3bfae; font-size: 12px; }
+
+@keyframes shrine-flicker { 0%, 100% { transform: scale(1, 1); } 35% { transform: scale(.96, 1.06); } 70% { transform: scale(1.03, .97); } }
+@keyframes shrine-glow { 50% { box-shadow: 0 0 20px 3px var(--t1); } }
+@keyframes shrine-shift { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .shrine-title--phoenix, .shrine-title--king, .shrine-frame--phoenix, .shrine-frame--king, .shrine-flames__outer, .shrine-flames__inner { animation: none; transition: none; }
+}

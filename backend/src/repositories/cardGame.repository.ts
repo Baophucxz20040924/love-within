@@ -20,7 +20,7 @@ function boardEligibility(viewer: Types.ObjectId, blocked: string[]): PipelineSt
   const viewerId = String(viewer);
   return [
     { $match: { ruleVersion: RULE_VERSION, onboardedAt: { $ne: null }, _id: { $nin: blocked.map(id => new Types.ObjectId(id)) } } },
-    { $project: { _id: 1, wins: '$stats.wins', packs: '$stats.packsOpened' } },
+    { $project: { _id: 1, wins: '$stats.wins', packs: '$stats.packsOpened', burned: { $ifNull: ['$shrine.burned', 0] }, title: { $ifNull: ['$shrine.title', null] } } },
     { $addFields: { pairKey: { $cond: [
       { $lt: [{ $toString: '$_id' }, viewerId] },
       { $concat: [{ $toString: '$_id' }, ':', viewerId] },
@@ -30,10 +30,11 @@ function boardEligibility(viewer: Types.ObjectId, blocked: string[]): PipelineSt
     { $match: { $or: [{ _id: viewer }, { friendship: { $elemMatch: { status: 'accepted' } } }] } },
     { $lookup: { from: User.collection.name, localField: '_id', foreignField: '_id', as: 'member' } },
     { $match: { member: { $elemMatch: { friendsJoinedAt: { $exists: true, $ne: null } } } } },
-    { $project: { _id: 1, wins: 1, packs: 1 } },
+    { $project: { _id: 1, wins: 1, packs: 1, burned: 1, title: 1 } },
   ];
 }
-export interface BoardRow { _id: Types.ObjectId; wins: number; packs: number; rank: number }
+export interface BoardRow { _id: Types.ObjectId; wins: number; packs: number; title: string | null; rank: number }
+export interface ShrineRow { _id: Types.ObjectId; burned: number; title: string | null }
 
 export const cardGameRepository = {
   async get(userId: Types.ObjectId, dayKey: string): Promise<CardPlayer> {
@@ -58,9 +59,17 @@ export const cardGameRepository = {
     try { await CardGameLog.create({ userId, kind, operationId: `${kind}:${operationId}`, payload }); }
     catch (error) { if ((error as { code?: number })?.code !== 11000) logger.warn('card game log failed', { kind, code: (error as { code?: string | number })?.code }); }
   },
+  /** Who burned most at Lò Thiêng, among the same people as the leaderboard. */
+  async shrineBoard(viewer: Types.ObjectId, blocked: string[], limit: number): Promise<ShrineRow[]> {
+    return CardGamePlayer.aggregate<ShrineRow>([
+      { $match: { 'shrine.burned': { $gt: 0 } } },
+      ...boardEligibility(viewer, blocked),
+      { $sort: { burned: -1, _id: 1 } }, { $limit: limit }, { $project: { _id: 1, burned: 1, title: 1 } },
+    ]).option({ maxTimeMS: 3000 }).exec();
+  },
   async leaderboard(viewer: Types.ObjectId, blocked: string[], limit: number, after?: { wins: number; id: string }): Promise<BoardRow[]> {
     const eligible = boardEligibility(viewer, blocked);
-    const rows = await CardGamePlayer.aggregate<{ _id: Types.ObjectId; wins: number; packs: number }>([
+    const rows = await CardGamePlayer.aggregate<{ _id: Types.ObjectId; wins: number; packs: number; title: string | null }>([
       ...eligible,
       ...(after ? [{ $match: { $or: [{ wins: { $lt: after.wins } }, { wins: after.wins, _id: { $gt: new Types.ObjectId(after.id) } }] } }] : []),
       { $sort: { wins: -1, _id: 1 } }, { $limit: limit + 1 },

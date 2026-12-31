@@ -25,6 +25,7 @@ function fixture(nowFn = () => Date.now()) {
     log: async (id, kind, operationId, payload) => { logs.push({ kind, operationId, payload }); },
     markNoticesSeen: async (id, ids) => { if (stored) stored.seenNoticeIds = [...new Set([...(stored.seenNoticeIds ?? []), ...ids])]; },
     leaderboard: async () => [],
+    shrineBoard: async () => [],
   };
   const FakeDate = class extends Date { constructor(...a) { super(...(a.length ? a : [nowFn()])); } static now() { return nowFn(); } };
   const load = loader({
@@ -100,6 +101,37 @@ test('revision fence: a stale expectedRevision is rejected without side effects'
   const fresh = await service.claimLogin(user, op());
   assert.equal(fresh.player.ember, 340); assert.equal(fresh.result.ember, 40);
   await assert.rejects(service.claimLogin(user, op()), code('CARD_ALREADY_CLAIMED'));
+});
+
+test('Lò Thiêng: burned Ember goes once, titles follow the total, only reached ones can be worn', async () => {
+  const { service, op, get, set, logs } = fixture();
+  await service.state(user);
+  await assert.rejects(service.burnEmber(user, op(), 1_000_000), code('CARD_NOT_ONBOARDED'));
+  await service.onboard(user, op());
+  await assert.rejects(service.burnEmber(user, op(), 1_000_000), code('CARD_INSUFFICIENT_EMBER'));
+  set(p => { p.ember = 380_000_000_000; });
+  for (const bad of [0, -5, 999_999, 1_000_000.5]) await assert.rejects(service.burnEmber(user, op(), bad), code('BAD_REQUEST'));
+  const first = op();
+  const small = await service.burnEmber(user, first, 99_000_000);
+  assert.equal(small.result.reached, null); assert.equal(small.player.shrine.title, null);
+  await service.burnEmber(user, first, 99_000_000);
+  assert.equal(get().ember, 380_000_000_000 - 99_000_000, 'a replay burns nothing more');
+  const ash = await service.burnEmber(user, op(), 1_000_000);
+  assert.equal(ash.result.reached.id, 'ash', 'the total counts, not one burn');
+  const big = await service.burnEmber(user, op(), 299_900_000_000);
+  assert.equal(big.result.reached.id, 'phoenix'); assert.equal(big.player.shrine.burned, 300_000_000_000);
+  assert.equal(big.player.ember, 80_000_000_000);
+  await assert.rejects(service.wearTitle(user, op(), 'king'), code('CARD_TITLE_LOCKED'));
+  const top = await service.burnEmber(user, op(), 50_000_000_000);
+  assert.equal(top.result.reached.id, 'king', '350 billion is the top title'); assert.equal(top.player.ember, 30_000_000_000);
+  assert.equal((await service.wearTitle(user, op(), 'ash')).player.shrine.title.name, 'Tàn Tro');
+  const more = await service.burnEmber(user, op(), 1_000_000);
+  assert.equal(more.result.reached, null); assert.equal(more.player.shrine.title.id, 'ash', 'a burn that reaches nothing new keeps the chosen title');
+  assert.equal((await service.wearTitle(user, op(), null)).player.shrine.title, null);
+  await assert.rejects(service.wearTitle(user, op(), 'nope'), code('CARD_TITLE_LOCKED'));
+  set(p => { p.shrine.burned = 1_000_000_000; });
+  await assert.rejects(service.wearTitle(user, op(), 'king'), code('CARD_TITLE_LOCKED'));
+  assert.equal(logs.filter(l => l.payload?.source === 'shrine').length, 5);
 });
 
 test('everything but state and onboarding requires onboarding', async () => {

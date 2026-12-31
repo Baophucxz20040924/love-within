@@ -52,6 +52,8 @@ export interface DerbyTicket {
  * service from overwriting it with a stale copy.
  */
 export interface SlotPointer { seedId: string; nonce: number }
+/** Lò Thiêng: Ember burned for good in total, how many times, and the title the player wears (a tier id, or none). */
+export interface ShrineRecord { burned: number; burns: number; title: string | null }
 /** One bounded document per friends member. All writes go through the revision fence (CAS). No couple wallet link. */
 export interface CardPlayer {
   _id: Types.ObjectId;
@@ -97,6 +99,8 @@ export interface CardPlayer {
   tycoonTickets?: DerbyTicket[];
   /** Ember Slot: active seed and next nonce. Absent until the player opens the slot. */
   slot?: SlotPointer;
+  /** Absent until the player burns Ember at Lò Thiêng. */
+  shrine?: ShrineRecord;
 }
 
 const schema = new Schema<CardPlayer>({
@@ -163,6 +167,7 @@ const schema = new Schema<CardPlayer>({
     roundId: { type: String, required: true }, amount: { type: Number, required: true }, acceptedAt: { type: Date, required: true },
   }, { _id: false })], default: undefined },
   slot: { type: new Schema<SlotPointer>({ seedId: { type: String, required: true }, nonce: { type: Number, required: true, min: 0 } }, { _id: false }), default: undefined },
+  shrine: { type: new Schema<ShrineRecord>({ burned: { type: Number, required: true, min: 0 }, burns: { type: Number, required: true, min: 0 }, title: { type: String, default: null } }, { _id: false }), default: undefined },
 }, { versionKey: false, minimize: false });
 schema.index({ ruleVersion: 1, 'stats.wins': -1, _id: 1 });
 export const CardGamePlayer = model<CardPlayer>('CardGamePlayer', schema);
