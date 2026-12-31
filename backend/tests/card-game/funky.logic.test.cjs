@@ -130,8 +130,8 @@ test('Leo Thang: always ends (four black balls, 45 balls or every ladder on top)
     assert.equal(ladder.balls.filter(ball => ball === 'black').length, blacks);
     for (let color = 0; color < 3; color++) {
       const of = ball => ball !== 'black' && ball.color === color;
-      assert.ok(ladder.balls.filter(ball => of(ball) && ball.step === 1).length <= 18);
-      assert.ok(ladder.balls.filter(ball => of(ball) && ball.step === 2).length <= 8);
+      assert.ok(ladder.balls.filter(ball => of(ball) && ball.step === 1).length <= 14);
+      assert.ok(ladder.balls.filter(ball => of(ball) && ball.step === 2).length <= 6);
     }
   }
   assert.ok(maxBalls <= 45);
@@ -139,12 +139,12 @@ test('Leo Thang: always ends (four black balls, 45 balls or every ladder on top)
   assert.equal(logic.RUNGS[19], 1000);
 });
 
-test('Vũ Trường and VIP: the floor, five ×2 squares, a dance that leaves the floor within 40 steps, the total by the rules', () => {
+test('Vũ Trường and VIP: the floor, two ×2 squares, a dance that leaves the floor within 40 steps, the total by the rules', () => {
   for (const [kind, squares] of [['disco', 37], ['vip', 63]]) {
     for (let n = 0; n < 400; n++) {
       const { disco } = logic.buildScript(seedOf(n), `${kind}${n}`, { outcome: kind });
       assert.equal(disco.squares.filter(square => square !== null).length, squares, `${kind} floor`);
-      assert.equal(disco.squares.filter(square => square === 'double').length, 5);
+      assert.equal(disco.squares.filter(square => square === 'double').length, 2);
       assert.equal(disco.squares[disco.start], 0, 'the dancer starts on the middle square');
       assert.ok(disco.steps.length >= 1 && disco.steps.length <= 40);
       const last = disco.steps[disco.steps.length - 1];

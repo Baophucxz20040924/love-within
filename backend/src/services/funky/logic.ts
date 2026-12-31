@@ -4,10 +4,10 @@ import { SeedStream } from '../shared/seedStream.js';
  * Funky Ember (plan/EMBER_FUNKY.md): a 64-segment disco wheel (1, twelve letters, four bonus games), a few stage
  * lights that drop a multiplier on wheel segments before every spin, and the bonus games' scripts. Everything about a
  * round is drawn from its own server seed when the round opens (players' glass and ladder picks aside), so the whole
- * round can be replayed from the seed published after it. The draws are plain random for fun: nothing here is tuned
- * towards a return.
+ * round can be replayed from the seed published after it. The draws are plain random; the ladder's bag and the two
+ * dance floors are set so those games give back a little less than is staked on them (v2; v1 paid several times it).
  */
-export const FUNKY_ALGORITHM = 'hmac-sha256-funky-v1';
+export const FUNKY_ALGORITHM = 'hmac-sha256-funky-v2';
 
 /** Twelve different letters, read as three words: FUNK · BEAT · GLOW. */
 export const LETTERS = ['F', 'U', 'N', 'K', 'B', 'E', 'A', 'T', 'G', 'L', 'O', 'W'] as const;
@@ -50,10 +50,10 @@ export interface BarScript { glasses: number[]; extra: { glass: number; factor: 
 
 /** Leo Thang: 20 rungs; every ladder starts on the first. */
 export const RUNGS = [5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 100, 150, 200, 250, 300, 500, 600, 700, 800, 1000] as const;
-/** The bag: per colour 18 one-step and 8 two-step balls, and 12 black ones (90 in all). Four black balls end it. */
-const STEP_ONE_BALLS = 18;
-const STEP_TWO_BALLS = 8;
-const BLACK_BALLS = 12;
+/** The bag: per colour 14 one-step and 6 two-step balls, and 30 black ones (90 in all). Four black balls end it. */
+const STEP_ONE_BALLS = 14;
+const STEP_TWO_BALLS = 6;
+const BLACK_BALLS = 30;
 export const BLACKS_TO_END = 4;
 /** Balls drawn at most (the lights go out after the last one). */
 export const MAX_BALLS = 45;
@@ -62,7 +62,7 @@ export type Ball = { color: number; step: 1 | 2 } | 'black';
 export interface LadderScript { balls: Ball[]; rungs: number[]; results: number[] }
 
 /**
- * Vũ Trường and Vũ Trường VIP: a floor of squares with multipliers and five ×2 squares; the dancer starts in the
+ * Vũ Trường and Vũ Trường VIP: a floor of squares with multipliers and two ×2 squares; the dancer starts in the
  * middle; a wheel of 8 arrows (up, right, down, left, twice each) sends them one square at a time; the first visit to
  * a square adds its multiplier to the sum, the first visit to a ×2 square doubles the end total (a square visited
  * again adds nothing); stepping off the floor ends it.
@@ -70,9 +70,9 @@ export interface LadderScript { balls: Ball[]; rungs: number[]; results: number[
 export interface FloorShape { width: number; height: number; rows: readonly number[] }
 export const DISCO_FLOOR: FloorShape = { width: 7, height: 7, rows: [3, 5, 7, 7, 7, 5, 3] };
 export const VIP_FLOOR: FloorShape = { width: 9, height: 7, rows: [9, 9, 9, 9, 9, 9, 9] };
-const DISCO_TABLE: readonly (readonly [number, number])[] = [[1, 20], [2, 25], [3, 20], [4, 12], [5, 10], [7, 6], [10, 4], [15, 2], [25, 1]];
-const VIP_TABLE: readonly (readonly [number, number])[] = [[2, 20], [3, 20], [5, 18], [7, 12], [10, 10], [15, 8], [20, 5], [30, 3], [50, 2], [100, 1]];
-export const DOUBLE_SQUARES = 5;
+const DISCO_TABLE: readonly (readonly [number, number])[] = [[1, 70], [2, 20], [3, 7], [5, 3]];
+const VIP_TABLE: readonly (readonly [number, number])[] = [[1, 30], [2, 30], [3, 20], [5, 12], [10, 6], [25, 2]];
+export const DOUBLE_SQUARES = 2;
 export const MAX_STEPS = 40;
 /** The arrow wheel clockwise from the top: up, right, down, left, twice. */
 export const ARROWS = ['up', 'right', 'down', 'left', 'up', 'right', 'down', 'left'] as const;
